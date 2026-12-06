@@ -11,6 +11,7 @@ from .. import config
 from ..client import generate_json, run_with_fallback
 from ..prompts import SOIL_VISION_SYSTEM_PROMPT
 from ..schemas import CropOption, LanguageCode, SoilCropPlan
+from ..validation import require_ds_id, require_finite_positive, require_lang
 
 # Mirrors data/crops.json (Member 4, feature/data-qa-pitch, v1.1): 5 verified crops,
 # cost_per_acre_rs in LKR per acre (team assumptions, one season).
@@ -191,10 +192,10 @@ def plan_from_soil(
     lang: LanguageCode = "si",
 ) -> SoilCropPlan:
     """Assess soil from image and compute deterministic multi-acre crop cost plan."""
-    if acres <= 0:
-        raise ValueError("acres must be greater than 0")
-    if budget_rs <= 0:
-        raise ValueError("budget_rs must be greater than 0")
+    require_lang(lang)
+    require_ds_id(ds_id)
+    acres = require_finite_positive("acres", acres)
+    budget_rs = require_finite_positive("budget_rs", budget_rs)
 
     catalog = _load_crops_catalog()
     payload = {
