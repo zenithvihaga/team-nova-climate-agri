@@ -1,19 +1,76 @@
+import hmac
+import json
+import logging
 import re
 import sqlite3
+from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
 from ..constants import VALID_DS_IDS
+from ..config import settings
 from ..db import get_connection
 from ..envelope import error, ok
-from ..security import ExpiredTokenError, InvalidTokenError, create_access_token, hash_password, verify_password  # noqa: F401
+from ..security import (  # noqa: F401
+    ExpiredTokenError,
+    InvalidTokenError,
+    create_access_token,
+    dummy_verify,
+    hash_password,
+    verify_password,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _CLAIM_CODE_RE = re.compile(r"^AGRI-([A-Z]{3})-([A-Z]{3})-2026$")
 
+
+# ---------------------------------------------------------------------------
+# D1 — Officer claim codes loaded from secret source at module load
+# ---------------------------------------------------------------------------
+
+def _load_claim_codes(nova_data_dir: str) -> dict[str, str] | None:
+    """Load officer claim codes from data/officer_codes.json if it exists."""
+    codes_path = Path(nova_data_dir) / "officer_codes.json"
+    if not codes_path.exists():
+        return None
+    try:
+        with open(codes_path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            logger.error("officer_codes.json must be a JSON object mapping ds_id to code")
+            return None
+        return {str(k): str(v) for k, v in data.items()}
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Failed to load officer_codes.json: %s", exc)
+        return None
+
+
+_CLAIM_CODES: dict[str, str] | None = _load_claim_codes(settings.nova_data_dir)
+
+if _CLAIM_CODES is not None:
+    _CODES_MODE = "secret"
+elif settings.demo_mode:
+    _CODES_MODE = "demo"
+    logger.warning(
+        "DEMO MODE active: officer claim codes are not verified against a secret source. "
+        "data/officer_codes.json was not found. This configuration is UNSAFE for production."
+    )
+else:
+    _CODES_MODE = "locked"
+    logger.error(
+        "Officer provisioning is LOCKED: data/officer_codes.json not found and DEMO_MODE is 0. "
+        "Create data/officer_codes.json or set DEMO_MODE=1 to allow officer registration."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Request models
+# ---------------------------------------------------------------------------
 
 class OfficerClaimRequest(BaseModel):
     phone: str
@@ -33,8 +90,22 @@ class LoginRequest(BaseModel):
     password: str
 
 
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
 @router.post("/officer-claim", status_code=201)
 def officer_claim(body: OfficerClaimRequest) -> JSONResponse:
+    if _CODES_MODE == "locked":
+        return JSONResponse(
+            status_code=503,
+            content=error(
+                "SERVICE_UNAVAILABLE",
+                "Officer provisioning requires administrator-issued claim codes. "
+                "Contact the system administrator.",
+            ),
+        )
+
     m = _CLAIM_CODE_RE.match(body.claim_code)
     if not m:
         return JSONResponse(
@@ -48,6 +119,20 @@ def officer_claim(body: OfficerClaimRequest) -> JSONResponse:
             status_code=400,
             content=error("BAD_REQUEST", "DS division is not in the pilot scope"),
         )
+
+    # D1 — verify against secret source with constant-time comparison
+    if _CODES_MODE == "secret":
+        expected = _CLAIM_CODES.get(ds_id)  # type: ignore[union-attr]
+        if expected is None:
+            return JSONResponse(
+                status_code=400,
+                content=error("BAD_REQUEST", "No claim code has been issued for this DS division"),
+            )
+        if not hmac.compare_digest(body.claim_code, expected):
+            return JSONResponse(
+                status_code=400,
+                content=error("BAD_REQUEST", "Invalid officer claim code"),
+            )
 
     try:
         pw_hash = hash_password(body.password)
@@ -101,8 +186,15 @@ def login(body: LoginRequest) -> JSONResponse:
     finally:
         conn.close()
 
-    # Identical response for wrong phone and wrong password — do not reveal existence
-    if row is None or not verify_password(body.password, row["pw_hash"]):
+    if row is None:
+        # D3 — run bcrypt verify on dummy hash so timing matches the known-user path
+        dummy_verify(body.password)
+        return JSONResponse(
+            status_code=401,
+            content=error("UNAUTHORIZED", "Invalid credentials"),
+        )
+
+    if not verify_password(body.password, row["pw_hash"]):
         return JSONResponse(
             status_code=401,
             content=error("UNAUTHORIZED", "Invalid credentials"),
