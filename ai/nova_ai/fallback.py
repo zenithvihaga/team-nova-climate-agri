@@ -126,7 +126,7 @@ _RISK_GENERIC: dict[LanguageCode, dict[str, Any]] = {
 
 _PLANT_DOCTOR_GENERIC: dict[LanguageCode, dict[str, Any]] = {
     "si": {
-        "disease_id": "leaf_spot_general",
+        "disease_id": "unknown",
         "name": "පත්‍ර ලප / ආතති රෝග ලක්ෂණ",
         "confidence": 0.45,
         "spray_now": False,
@@ -139,7 +139,7 @@ _PLANT_DOCTOR_GENERIC: dict[LanguageCode, dict[str, Any]] = {
         "is_fallback": True,
     },
     "ta": {
-        "disease_id": "leaf_spot_general",
+        "disease_id": "unknown",
         "name": "இலைப் புள்ளி / பயிர் அழுத்த அறிகுறி",
         "confidence": 0.45,
         "spray_now": False,
@@ -152,7 +152,7 @@ _PLANT_DOCTOR_GENERIC: dict[LanguageCode, dict[str, Any]] = {
         "is_fallback": True,
     },
     "en": {
-        "disease_id": "leaf_spot_general",
+        "disease_id": "unknown",
         "name": "General Leaf Stress / Spot",
         "confidence": 0.45,
         "spray_now": False,
