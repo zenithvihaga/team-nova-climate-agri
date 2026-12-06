@@ -127,6 +127,18 @@ def generate_json(
     raise last_exc
 
 
+def _save_cached_safely(feature: str, key: str, model_obj: BaseModel) -> None:
+    """Persist to cache; a disk error is only logged so a valid live result is kept."""
+    try:
+        save_cached(feature, key, model_obj)
+    except Exception as exc:
+        logger.warning(
+            "AI cache write failed for feature=%s (%s)",
+            feature,
+            _safe_error_text(exc),
+        )
+
+
 def run_with_fallback(
     feature: str,
     payload: Any,
@@ -152,7 +164,7 @@ def run_with_fallback(
                 if isinstance(result, schema)
                 else schema.model_validate(result)
             )
-            save_cached(feature, key, validated)
+            _save_cached_safely(feature, key, validated)
             return validated
         except Exception as exc:
             logger.error(
@@ -171,7 +183,7 @@ def run_with_fallback(
             if isinstance(result, schema)
             else schema.model_validate(result)
         )
-        save_cached(feature, key, validated)
+        _save_cached_safely(feature, key, validated)
         return validated
     except Exception as exc:
         logger.warning(
