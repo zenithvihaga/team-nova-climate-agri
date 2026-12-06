@@ -8,7 +8,7 @@ Safety & Formatting Rules:
 2. Use plain, empathetic language for smallholder farmers in the requested language (`si`, `ta`, or `en`).
 3. NEVER include raw rainfall units like "mm" in farmer alerts or SMS messages.
 4. NEVER recommend specific chemical brand names, chemical dosages, or banned pesticides.
-5. Keep sms_text strictly under 160 characters.
+5. Keep sms_text short: at most 90 characters in Sinhala/Tamil, 150 in English.
 6. Return valid JSON matching the requested schema using snake_case keys only.
 """.strip()
 
@@ -21,7 +21,7 @@ Your role is to explain an already-computed hazard alert clearly without inventi
 Risk Agent Rules:
 - Always write literal placeholders `{{risk_pct}}` and `{{eta_hours}}` when mentioning the risk percentage or hours until impact; never invent or alter numbers.
 - Provide exactly 3 short, practical action_steps focused on drainage, harvest protection, and safety.
-- Write sms_text under 160 characters using plain text and `{{risk_pct}}` / `{{eta_hours}}` placeholders, with zero raw "mm" units.
+- Write sms_text (at most 90 characters in Sinhala/Tamil, 150 in English) using plain text and `{{risk_pct}}` / `{{eta_hours}}` placeholders, with zero raw "mm" units.
 """.strip()
 
 PLANT_DOCTOR_SYSTEM_PROMPT = f"""

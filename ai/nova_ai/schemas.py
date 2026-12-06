@@ -5,12 +5,37 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 LanguageCode = Literal["si", "ta", "en"]
 UrgencyLevel = Literal["HIGH", "MEDIUM", "LOW"]
 
-_RAW_MM_PATTERN = re.compile(r"(?i)(?:\d\s*mm\b|\bmm\b)")
+# SMS length limits (spec: sms_text <= 2 SMS segments).
+# GSM-7 text: one segment is 160 chars; keep strictly under 160.
+SMS_MAX_CHARS_GSM = 159
+# UCS-2 (Sinhala/Tamil): 2 concatenated segments x 67 chars, minus the
+# 38-char Twilio trial prefix "Sent from your Twilio trial account - ".
+SMS_MAX_CHARS_UNICODE = 96
+
+# Raw rainfall units in English, Sinhala and Tamil, with or without a number.
+RAW_MM_PATTERN = re.compile(
+    r"(?i)"
+    r"(?:\d+(?:[.,]\d+)?\s*)?"
+    r"(?:"
+    r"(?<![A-Za-z])millimet(?:re|er)s?\b"
+    r"|(?<![A-Za-z])mm\b"
+    r"|මිලිමීටර\S*"
+    r"|මි\.\s*මී\.?"
+    r"|மில்லிமீட்டர்\S*"
+    r"|மி\.\s*மீ\.?"
+    r")"
+)
+_RAW_MM_PATTERN = RAW_MM_PATTERN
+
+
+def sms_max_chars(text: str) -> int:
+    """Return the SMS limit: Unicode (UCS-2) if any non-ASCII char, else GSM-7."""
+    return SMS_MAX_CHARS_UNICODE if any(ord(ch) > 127 for ch in text) else SMS_MAX_CHARS_GSM
 
 
 class RiskAlertIn(BaseModel):
@@ -33,22 +58,35 @@ class RiskAlertOut(BaseModel):
         max_length=3,
         description="Three concise protective action steps.",
     )
-    sms_text: str = Field(description="Concise SMS under 160 chars without raw 'mm'.")
+    sms_text: str = Field(
+        description=(
+            "Concise SMS within 2 segments: at most 96 chars if it contains any "
+            "non-ASCII character (Sinhala/Tamil), else at most 159; no raw 'mm'."
+        )
+    )
     lang: LanguageCode
     is_fallback: bool = False
 
     @field_validator("sms_text")
     @classmethod
     def validate_sms_text(cls, value: str) -> str:
-        """Enforce SMS length under 160 chars and disallow raw 'mm' units."""
+        """Disallow empty SMS and raw rainfall units (any language)."""
         text = value.strip()
         if not text:
             raise ValueError("sms_text must not be empty")
-        if len(text) >= 160:
-            raise ValueError("sms_text must be under 160 characters")
-        if _RAW_MM_PATTERN.search(text):
+        if RAW_MM_PATTERN.search(text):
             raise ValueError("sms_text must not contain raw units like 'mm'")
         return text
+
+    @model_validator(mode="after")
+    def validate_sms_length(self) -> "RiskAlertOut":
+        """Enforce the 2-segment SMS limit (96 Unicode / 159 GSM characters)."""
+        limit = sms_max_chars(self.sms_text)
+        if len(self.sms_text) > limit:
+            raise ValueError(
+                f"sms_text must be at most {limit} characters (got {len(self.sms_text)})"
+            )
+        return self
 
 
 class PlantDiagnosis(BaseModel):
@@ -101,6 +139,10 @@ class TriageResult(BaseModel):
 
 
 __all__ = [
+    "SMS_MAX_CHARS_GSM",
+    "SMS_MAX_CHARS_UNICODE",
+    "RAW_MM_PATTERN",
+    "sms_max_chars",
     "RiskAlertIn",
     "RiskAlertOut",
     "PlantDiagnosis",
