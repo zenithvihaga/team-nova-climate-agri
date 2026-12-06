@@ -12,43 +12,59 @@ from ..client import generate_json, run_with_fallback
 from ..prompts import SOIL_VISION_SYSTEM_PROMPT
 from ..schemas import CropOption, LanguageCode, SoilCropPlan
 
+# Mirrors data/crops.json (Member 4, feature/data-qa-pitch, v1.1): 5 verified crops,
+# cost_per_acre_rs in LKR per acre (team assumptions, one season).
 _BUILTIN_CROPS: dict[str, dict[str, float | str]] = {
-    "rice_bg300": {
-        "name": "Rice (BG 300)",
+    "paddy": {
+        "name": "Paddy (Rice)",
         "seed_rs": 12000.0,
-        "fertilizer_rs": 18000.0,
-        "labor_rs": 15000.0,
+        "fertilizer_rs": 28000.0,
+        "labor_rs": 48000.0,
+        "other_rs": 22000.0,
+        "total_rs": 110000.0,
     },
-    "mung_bean_mi6": {
-        "name": "Mung Bean (MI 6)",
-        "seed_rs": 7000.0,
-        "fertilizer_rs": 9000.0,
-        "labor_rs": 12000.0,
+    "chilli": {
+        "name": "Chilli",
+        "seed_rs": 18000.0,
+        "fertilizer_rs": 52000.0,
+        "labor_rs": 115000.0,
+        "other_rs": 40000.0,
+        "total_rs": 225000.0,
     },
-    "maize_pacific": {
-        "name": "Maize",
-        "seed_rs": 9500.0,
-        "fertilizer_rs": 16500.0,
-        "labor_rs": 14000.0,
-    },
-    "tea_tri2025": {
-        "name": "Tea (TRI 2025)",
+    "tomato": {
+        "name": "Tomato",
         "seed_rs": 22000.0,
-        "fertilizer_rs": 24000.0,
-        "labor_rs": 26000.0,
+        "fertilizer_rs": 55000.0,
+        "labor_rs": 105000.0,
+        "other_rs": 48000.0,
+        "total_rs": 230000.0,
     },
-    "potato_granola": {
-        "name": "Potato (Granola)",
-        "seed_rs": 35000.0,
-        "fertilizer_rs": 25000.0,
-        "labor_rs": 22000.0,
+    "carrot": {
+        "name": "Carrot",
+        "seed_rs": 32000.0,
+        "fertilizer_rs": 58000.0,
+        "labor_rs": 110000.0,
+        "other_rs": 35000.0,
+        "total_rs": 235000.0,
     },
-    "chilli_mich1": {
-        "name": "Chilli (MI-CH1)",
-        "seed_rs": 8500.0,
-        "fertilizer_rs": 15500.0,
-        "labor_rs": 18000.0,
+    "potato": {
+        "name": "Potato",
+        "seed_rs": 145000.0,
+        "fertilizer_rs": 72000.0,
+        "labor_rs": 118000.0,
+        "other_rs": 45000.0,
+        "total_rs": 380000.0,
     },
+}
+
+_COST_KEYS = ("seed_rs", "fertilizer_rs", "labor_rs", "other_rs", "total_rs")
+_MAX_DEFAULT_CROPS = 3
+_DEFAULT_SUITABILITY_PCT = 50
+
+_DEFAULT_CROP_REASONS: dict[LanguageCode, str] = {
+    "si": "ප්‍රදේශයට ගැළපෙන පොදු බෝගයකි; ඔබේ කෘෂිකර්ම නිලධාරීගෙන් තහවුරු කරගන්න.",
+    "ta": "இப்பகுதிக்கு ஏற்ற பொதுவான பயிர்; உங்கள் விவசாய அலுவலரிடம் உறுதிப்படுத்தவும்.",
+    "en": "Common crop for this division; please confirm with your agriculture officer.",
 }
 
 
@@ -65,26 +81,61 @@ class _SoilVisionLLMOut(BaseModel):
 
     soil_type: str
     top_crops: list[_SoilCropCandidate]
+
+
+class _SoilRunOut(_SoilVisionLLMOut):
+    """Internal run result: LLM fields plus the fallback flag set by Python only."""
+
     is_fallback: bool = False
 
 
 def _normalize_crop_entry(crop_id: str, entry: dict[str, Any]) -> dict[str, float | str]:
-    """Extract deterministic per-acre cost breakdown for a single crop."""
-    seed = float(entry.get("seed_rs", entry.get("seed_cost_rs", 10000.0)))
-    fert = float(entry.get("fertilizer_rs", entry.get("fertilizer_cost_rs", 15000.0)))
-    labor = float(entry.get("labor_rs", entry.get("labor_cost_rs", 14000.0)))
-    if "est_cost_per_acre_rs" in entry and not any(
-        k in entry for k in ("seed_rs", "fertilizer_rs", "labor_rs")
-    ):
-        total = float(entry["est_cost_per_acre_rs"])
+    """Extract a deterministic per-acre cost breakdown (LKR) for a single crop.
+
+    Accepts the Document 01 field ``cost_per_acre_rs`` (a dict with seed,
+    fertilizer, labour, other, total, or a plain number), the legacy
+    ``est_cost_per_acre_rs`` total, or flat ``seed_rs``/``fertilizer_rs``/``labor_rs``.
+    """
+    name = str(entry.get("name_en") or entry.get("name") or crop_id)
+    per_acre = entry.get("cost_per_acre_rs")
+    if isinstance(per_acre, dict):
+        seed = float(per_acre.get("seed", 0.0))
+        fert = float(per_acre.get("fertilizer", 0.0))
+        labor = float(per_acre.get("labour", per_acre.get("labor", 0.0)))
+        other = float(per_acre.get("other", 0.0))
+        total = float(per_acre.get("total", seed + fert + labor + other))
+        return {
+            "name": name,
+            "seed_rs": seed,
+            "fertilizer_rs": fert,
+            "labor_rs": labor,
+            "other_rs": other,
+            "total_rs": total,
+        }
+    if isinstance(per_acre, (int, float)) or "est_cost_per_acre_rs" in entry:
+        total = float(per_acre if isinstance(per_acre, (int, float)) else entry["est_cost_per_acre_rs"])
         seed = round(total * 0.25, 2)
         fert = round(total * 0.40, 2)
         labor = round(total - seed - fert, 2)
+        return {
+            "name": name,
+            "seed_rs": seed,
+            "fertilizer_rs": fert,
+            "labor_rs": labor,
+            "other_rs": 0.0,
+            "total_rs": total,
+        }
+    seed = float(entry.get("seed_rs", entry.get("seed_cost_rs", 0.0)))
+    fert = float(entry.get("fertilizer_rs", entry.get("fertilizer_cost_rs", 0.0)))
+    labor = float(entry.get("labor_rs", entry.get("labor_cost_rs", 0.0)))
+    other = float(entry.get("other_rs", 0.0))
     return {
-        "name": str(entry.get("name", crop_id)),
+        "name": name,
         "seed_rs": seed,
         "fertilizer_rs": fert,
         "labor_rs": labor,
+        "other_rs": other,
+        "total_rs": seed + fert + labor + other,
     }
 
 
@@ -123,18 +174,13 @@ def _crop_per_acre_costs(
     crop_id: str,
     catalog: dict[str, dict[str, float | str]],
 ) -> dict[str, float]:
-    """Return per-acre seed, fertilizer, labor, and total costs in LKR."""
-    entry = catalog.get(crop_id) or next(iter(catalog.values()))
-    seed = float(entry["seed_rs"])
-    fert = float(entry["fertilizer_rs"])
-    labor = float(entry["labor_rs"])
-    total = seed + fert + labor
-    return {
-        "seed_rs": seed,
-        "fertilizer_rs": fert,
-        "labor_rs": labor,
-        "total_rs": total,
-    }
+    """Return per-acre cost breakdown in LKR for exactly this crop_id.
+
+    Raises KeyError for an unknown crop_id: a cost is never borrowed from
+    another crop.
+    """
+    entry = catalog[crop_id]
+    return {key: float(entry.get(key, 0.0)) for key in _COST_KEYS}
 
 
 def plan_from_soil(
@@ -147,6 +193,8 @@ def plan_from_soil(
     """Assess soil from image and compute deterministic multi-acre crop cost plan."""
     if acres <= 0:
         raise ValueError("acres must be greater than 0")
+    if budget_rs <= 0:
+        raise ValueError("budget_rs must be greater than 0")
 
     catalog = _load_crops_catalog()
     payload = {
@@ -169,25 +217,34 @@ def plan_from_soil(
         f"Context JSON:\n{json.dumps(prompt_context, ensure_ascii=False)}"
     )
 
-    def _live_call() -> _SoilVisionLLMOut:
-        return generate_json(
+    def _live_call() -> _SoilRunOut:
+        llm_out = generate_json(
             prompt=prompt,
             schema=_SoilVisionLLMOut,
             images=[image_bytes],
             system_instruction=SOIL_VISION_SYSTEM_PROMPT,
         )
+        return _SoilRunOut(**llm_out.model_dump(), is_fallback=False)
 
-    llm_result = run_with_fallback("soil_vision", payload, _SoilVisionLLMOut, _live_call)
+    llm_result = run_with_fallback("soil_vision", payload, _SoilRunOut, _live_call)
 
-    candidates = llm_result.top_crops
+    # Drop crop_ids the catalog does not know (and duplicates); never re-pair costs.
+    candidates: list[_SoilCropCandidate] = []
+    seen: set[str] = set()
+    for candidate in llm_result.top_crops:
+        cid = candidate.crop_id.strip()
+        if cid in catalog and cid not in seen:
+            seen.add(cid)
+            candidates.append(candidate.model_copy(update={"crop_id": cid}))
     if not candidates:
-        fallback_cid = next(iter(catalog.keys()))
+        reason = _DEFAULT_CROP_REASONS.get(lang, _DEFAULT_CROP_REASONS["en"])
         candidates = [
             _SoilCropCandidate(
-                crop_id=fallback_cid,
-                suitability_pct=80,
-                reason="Default local crop suited to division conditions.",
+                crop_id=cid,
+                suitability_pct=_DEFAULT_SUITABILITY_PCT,
+                reason=reason,
             )
+            for cid in list(catalog.keys())[:_MAX_DEFAULT_CROPS]
         ]
 
     crop_options: list[CropOption] = []
