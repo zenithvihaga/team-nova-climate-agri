@@ -1,0 +1,106 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import settings
+from .db import get_connection, init_schema
+from .deps import AuthException
+from .envelope import error, ok
+from .routes.ai_features import router as ai_router
+from .routes.alerts import router as alerts_router
+from .routes.auth import router as auth_router
+from .routes.features import router as features_router
+from .routes.weather import router as weather_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    conn = get_connection()
+    try:
+        init_schema(conn)
+    finally:
+        conn.close()
+    if settings.demo_mode:
+        logger.warning("DEMO_MODE=1: demo identities are active; never use this mode in production")
+    if not settings.sms_dry_run:
+        logger.warning("SMS_DRY_RUN=0: real SMS may be sent for production officers")
+    yield
+
+
+app = FastAPI(
+    title="Team Nova API",
+    version="0.2.0",
+    description=(
+        "Climate, disaster and crop-protection backend. All responses use the locked "
+        "envelope {status, data, error}. Use the Authorize button with the token from "
+        "/api/auth/login or /api/auth/officer-claim."
+    ),
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
+
+app.include_router(auth_router)
+app.include_router(weather_router)
+app.include_router(features_router)
+app.include_router(alerts_router)
+app.include_router(ai_router)
+
+
+@app.exception_handler(AuthException)
+async def auth_exception_handler(request: Request, exc: AuthException) -> JSONResponse:
+    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+    return JSONResponse(status_code=exc.status_code, content=error(exc.error_code, exc.detail), headers=headers)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    if exc.status_code == 404:
+        return JSONResponse(status_code=404, content=error("NOT_FOUND", "The requested resource was not found"))
+    if exc.status_code == 405:
+        return JSONResponse(status_code=405, content=error("METHOD_NOT_ALLOWED", "Method not allowed"))
+    if isinstance(exc.detail, dict) and "code" in exc.detail:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error(exc.detail["code"], exc.detail.get("message", "")),
+        )
+    return JSONResponse(status_code=exc.status_code, content=error("HTTP_ERROR", str(exc.detail)))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    fields = sorted({".".join(str(p) for p in e.get("loc", ())[1:]) or "body" for e in exc.errors()})
+    message = "Request validation failed"
+    if fields:
+        message += ": " + ", ".join(fields[:5])
+    return JSONResponse(status_code=422, content=error("VALIDATION_ERROR", message))
+
+
+@app.exception_handler(Exception)
+async def generic_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content=error("INTERNAL_ERROR", "An unexpected error occurred"))
+
+
+@app.get("/health", tags=["health"])
+def health() -> dict:
+    return ok({
+        "service": "nova-api",
+        "status": "healthy",
+        "sms_dry_run": settings.sms_dry_run,
+        "demo_mode": settings.demo_mode,
+        "ai_mode": settings.ai_mode,
+    })

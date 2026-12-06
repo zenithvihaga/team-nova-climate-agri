@@ -1,0 +1,15 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.14.4
+bcrypt==5.1.0
+PyJWT==2.15.1
+python-multipart==0.0.20
+httpx==0.28.1
+twilio==9.4.1
+apscheduler==3.10.4
+pytest==8.3.4
+pytest-anyio==0.0.0
+anyio[trio]==4.16.0
+python-dotenv==1.2.4
+# Required by the M1 nova_ai package (ai/) used by /api/crop-plan and /api/plant-doctor
+google-genai==3.7.0
