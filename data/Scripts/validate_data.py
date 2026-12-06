@@ -123,6 +123,9 @@ def check_ds_divisions(doc):
                 err(f"{tag}: crop id '{c}' should be '{KNOWN_MISSPELLINGS[c]}'")
             elif not SNAKE_RE.match(c):
                 err(f"{tag}: crop id '{c}' must be lowercase snake_case")
+        cc = d.get("core_crops")
+        if cc is not None and set(cc) - CORE_CROPS:
+            err(f"{tag}: core_crops may only contain {sorted(CORE_CROPS)}")
         for name_key in ("name_si", "district_si"):
             v = d.get(name_key)
             if v and not re.search(r"[඀-෿]", v):
@@ -175,6 +178,128 @@ def check_sample_farmers(doc):
                 err(f"{tag}.plots[{j}]: crop '{crop}' should be '{KNOWN_MISSPELLINGS[crop]}'")
 
 
+WEATHER_REQUIRED_KEYS = ["ds_id", "risk_pct", "risk_level", "eta_hours", "human_alert_si", "human_alert_ta", "spray_window_48h"]
+DASHBOARD_REQUIRED_KEYS = ["ds_markers", "relief_queue", "crop_balance", "claim_slip_data"]
+REPORT_REQUIRED_KEYS = ["report_id", "triage_priority", "ds_id"]
+DOSAGE_RE = re.compile(r"\b\d+(\.\d+)?\s*(ml|mL|g|kg|l|L|cc|ppm)\b(\s*(/|per)\s*\w+)?")
+
+
+def expected_level(pct):
+    return "green" if pct < 40 else ("yellow" if pct < 80 else "red")
+
+
+def check_crops(doc):
+    f = "crops.json"
+    crops = doc.get("crops") if isinstance(doc, dict) else None
+    if not isinstance(crops, list):
+        err(f"{f}: top-level 'crops' list missing")
+        return set()
+    ids = [c.get("crop_id") for c in crops]
+    if set(ids) != CORE_CROPS or len(ids) != 5:
+        err(f"{f}: crop_id set must be exactly {sorted(CORE_CROPS)}, found {ids}")
+    for c in crops:
+        tag = f"{f}[{c.get('crop_id')}]"
+        for k in ("name_si", "name_ta", "name_en", "cost_per_acre_rs", "source"):
+            if not c.get(k):
+                err(f"{tag}: missing '{k}'")
+        cost = c.get("cost_per_acre_rs", {})
+        if not isinstance(cost, dict) or not all(isinstance(v, (int, float)) and v >= 0 for v in cost.values()):
+            err(f"{tag}: cost_per_acre_rs must be an object of non-negative numbers")
+        elif "total" in cost and cost["total"] != sum(v for k, v in cost.items() if k != "total"):
+            err(f"{tag}: cost_per_acre_rs.total does not equal the sum of its parts")
+        if c.get("cost_basis") not in ("assumption", "published"):
+            warn(f"{tag}: add cost_basis ('assumption' or 'published') so judges see where costs come from")
+        for s in c.get("seasons", []):
+            if s not in ("yala", "maha"):
+                err(f"{tag}: season '{s}' should be 'yala' or 'maha'")
+    return set(ids)
+
+
+def check_diseases(doc, crop_ids):
+    f = "diseases.json"
+    items = doc.get("diseases") if isinstance(doc, dict) else None
+    if not isinstance(items, list):
+        err(f"{f}: top-level 'diseases' list missing")
+        return
+    if not 6 <= len(items) <= 8:
+        err(f"{f}: expected 6-8 diseases, found {len(items)}")
+    seen = set()
+    for d in items:
+        tag = f"{f}[{d.get('disease_id')}]"
+        if d.get("disease_id") in seen:
+            err(f"{tag}: duplicate disease_id")
+        seen.add(d.get("disease_id"))
+        if d.get("crop_id") not in (crop_ids or CORE_CROPS):
+            err(f"{tag}: crop_id '{d.get('crop_id')}' not in crops.json")
+        for k in ("name_si", "name_ta", "name_en", "symptoms", "general_treatment"):
+            if not d.get(k):
+                err(f"{tag}: missing '{k}'")
+        text = json.dumps(d.get("general_treatment", []), ensure_ascii=False)
+        if DOSAGE_RE.search(text):
+            err(f"{tag}: general_treatment contains a dosage ('{DOSAGE_RE.search(text).group(0)}'); keep advice general")
+    missing = CORE_CROPS - {d.get("crop_id") for d in items}
+    if missing:
+        warn(f"{f}: no disease for crop(s) {sorted(missing)}")
+
+
+def check_envelope(name, doc):
+    if not isinstance(doc, dict) or set(doc) != {"status", "data", "error"}:
+        err(f"{name}: envelope must be exactly {{status, data, error}}, found {sorted(doc) if isinstance(doc, dict) else type(doc).__name__}")
+        return None
+    if doc["status"] != "ok" or doc["error"] is not None:
+        err(f"{name}: success mock should have status 'ok' and error null")
+    data = doc.get("data")
+    if not isinstance(data, dict) or data.get("demo_data") is not True:
+        err(f"{name}: data must contain \"demo_data\": true")
+        return None
+    return data
+
+
+def check_weather_mock(name, data):
+    for k in WEATHER_REQUIRED_KEYS:
+        if k not in data:
+            err(f"{name}: missing Doc 00 weather key '{k}'")
+    if data.get("ds_id") not in EXPECTED_DS:
+        err(f"{name}: ds_id '{data.get('ds_id')}' not in pilot")
+    pct, lvl = data.get("risk_pct"), data.get("risk_level")
+    if isinstance(pct, (int, float)) and lvl != expected_level(pct):
+        err(f"{name}: risk_level '{lvl}' does not match risk_pct {pct} (expected '{expected_level(pct)}')")
+    hourly = data.get("hourly_72h")
+    if isinstance(hourly, list):
+        if len(hourly) != 72:
+            err(f"{name}: hourly_72h has {len(hourly)} entries, expected 72")
+        total = round(sum(x.get("rain_mm", 0) for x in hourly), 1)
+        fc = (data.get("history_summary") or {}).get("forecast_72h_rain_mm")
+        if fc is not None and abs(fc - total) > 0.5:
+            err(f"{name}: history_summary.forecast_72h_rain_mm {fc} != sum of hourly rain_mm {total}")
+
+
+def check_dashboard_mock(name, data):
+    for k in DASHBOARD_REQUIRED_KEYS:
+        if k not in data:
+            err(f"{name}: missing Doc 00 dashboard key '{k}'")
+    markers = data.get("ds_markers", [])
+    ids = [m.get("ds_id") for m in markers]
+    if sorted(ids) != sorted(EXPECTED_DS):
+        err(f"{name}: ds_markers must list all 12 pilot DS exactly once, found {ids}")
+    for m in markers:
+        pct, lvl = m.get("risk_pct"), m.get("risk_level")
+        if isinstance(pct, (int, float)) and lvl != expected_level(pct):
+            err(f"{name}[{m.get('ds_id')}]: risk_level '{lvl}' does not match risk_pct {pct}")
+        box = DISTRICT_BBOX.get(EXPECTED_DS.get(m.get("ds_id")))
+        if box and not in_box(m.get("lat", 0), m.get("lon", 0), box):
+            err(f"{name}[{m.get('ds_id')}]: marker lat/lon outside its district")
+    for r in data.get("relief_queue", []):
+        for k in REPORT_REQUIRED_KEYS:
+            if k not in r:
+                err(f"{name}: relief_queue item missing '{k}'")
+        if r.get("triage_priority") not in ("HIGH", "MEDIUM", "LOW"):
+            err(f"{name}: triage_priority must be HIGH/MEDIUM/LOW")
+        box = DISTRICT_BBOX.get(EXPECTED_DS.get(r.get("ds_id")))
+        if box and "lat" in r and not in_box(r["lat"], r["lon"], box):
+            err(f"{name}: report {r.get('report_id')} lat/lon outside its district")
+
+
 def check_fallback_weather():
     single = DATA_DIR / "fallback_weather.json"
     per_ds = DATA_DIR / "fallback"
@@ -212,8 +337,19 @@ def main():
         err("ds_divisions.json is missing")
     if "sample_farmers.json" in docs:
         check_sample_farmers(docs["sample_farmers.json"])
+    crop_ids = check_crops(docs["crops.json"]) if "crops.json" in docs else set()
+    if "diseases.json" in docs:
+        check_diseases(docs["diseases.json"], crop_ids)
     for name, doc in docs.items():
-        if (name.startswith("mock/") or name in ("supply_demand.json", "flood_scenario.json")) \
+        if name.startswith("mock/"):
+            data = check_envelope(name, doc)
+            if data is None:
+                continue
+            if name.startswith("mock/weather_"):
+                check_weather_mock(name, data)
+            elif name == "mock/dashboard.json":
+                check_dashboard_mock(name, data)
+        elif name in ("supply_demand.json", "flood_scenario.json") \
                 and not (isinstance(doc, dict) and doc.get("demo_data") is True):
             err(f"{name}: demo file must contain \"demo_data\": true")
     check_fallback_weather()

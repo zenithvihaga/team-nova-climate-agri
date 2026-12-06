@@ -1,10 +1,11 @@
 {
   "meta": {
-    "version": "1.1",
+    "version": "1.2",
     "updated": "2026-12-06",
     "pilot_scope": "3 districts x 4 DS = 12 DS",
     "soil_zone_source": "Department of Agriculture agro-ecological zone map (DS-level approximation); entries marked needs_check must be confirmed on the DOA map before the pitch",
-    "officer_code_note": "Demo codes only. Officer claim also requires officer_id + password (POST /api/auth/officer-claim)."
+    "officer_code_note": "Demo codes only. Officer claim also requires officer_id + password (POST /api/auth/officer-claim).",
+    "crop_note": "main_crops = what the DS actually grows (any crop, Universal Explorer). core_crops = the subset that joins to crops.json crop_id."
   },
   "ds_divisions": [
     {
@@ -33,6 +34,9 @@
         "rubber",
         "cinnamon",
         "banana"
+      ],
+      "core_crops": [
+        "paddy"
       ]
     },
     {
@@ -61,6 +65,9 @@
         "rubber",
         "cinnamon",
         "banana"
+      ],
+      "core_crops": [
+        "paddy"
       ]
     },
     {
@@ -89,6 +96,9 @@
         "rubber",
         "tea",
         "cinnamon"
+      ],
+      "core_crops": [
+        "paddy"
       ]
     },
     {
@@ -117,6 +127,9 @@
         "coconut",
         "cinnamon",
         "banana"
+      ],
+      "core_crops": [
+        "paddy"
       ]
     },
     {
@@ -124,8 +137,8 @@
       "district": "Anuradhapura",
       "district_si": "අනුරාධපුරය",
       "district_ta": "அனுராதபுரம்",
-      "name_si": "නුවරගම් පළාත",
-      "name_ta": "நுவரகம் பளாத்த",
+      "name_si": "නුවරගම් පළාත නැගෙනහිර",
+      "name_ta": "நுவரகம் பளாத்த கிழக்கு",
       "name_en": "Nuwaragam Palatha East",
       "lat": 8.4186,
       "lon": 80.3557,
@@ -145,6 +158,10 @@
         "maize",
         "chilli",
         "big_onion"
+      ],
+      "core_crops": [
+        "paddy",
+        "chilli"
       ]
     },
     {
@@ -172,6 +189,10 @@
         "big_onion",
         "maize",
         "tomato"
+      ],
+      "core_crops": [
+        "paddy",
+        "tomato"
       ]
     },
     {
@@ -198,6 +219,11 @@
       "main_crops": [
         "paddy",
         "banana",
+        "tomato",
+        "chilli"
+      ],
+      "core_crops": [
+        "paddy",
         "tomato",
         "chilli"
       ]
@@ -228,6 +254,10 @@
         "maize",
         "chilli",
         "groundnut"
+      ],
+      "core_crops": [
+        "paddy",
+        "chilli"
       ]
     },
     {
@@ -256,6 +286,10 @@
         "carrot",
         "cabbage",
         "leeks"
+      ],
+      "core_crops": [
+        "potato",
+        "carrot"
       ]
     },
     {
@@ -284,6 +318,10 @@
         "tomato",
         "beans",
         "tea"
+      ],
+      "core_crops": [
+        "potato",
+        "tomato"
       ]
     },
     {
@@ -310,6 +348,11 @@
       "main_crops": [
         "tomato",
         "beans",
+        "carrot",
+        "paddy"
+      ],
+      "core_crops": [
+        "tomato",
         "carrot",
         "paddy"
       ]
@@ -339,6 +382,10 @@
         "tea",
         "paddy",
         "beans",
+        "tomato"
+      ],
+      "core_crops": [
+        "paddy",
         "tomato"
       ]
     }
