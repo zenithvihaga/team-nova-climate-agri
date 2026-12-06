@@ -256,7 +256,7 @@ def test_explain_risk_positional_call_and_risk_level(monkeypatch: pytest.MonkeyP
     assert isinstance(out, RiskAlertOut) and out.lang == "si"
     out2 = explain_risk("KAL-BUL", 88, 6, "flood", ["paddy"], "en", risk_level="yellow")
     assert isinstance(out2, RiskAlertOut)
-    assert risk_agent._normalize_risk_level("YELLOW") == "AMBER"
+    assert risk_agent._normalize_risk_level("AMBER") == "YELLOW"
     with pytest.raises(ValueError):
         explain_risk("KAL-BUL", 88, 6, "flood", ["paddy"], "en", risk_level="HIGH")
 
@@ -274,7 +274,7 @@ def test_low_confidence_si_uses_sinhala_consult(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_unknown_disease_id_maps_to_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    _plant_llm(monkeypatch, disease_id="rice_magic_rot", confidence=0.95)
+    _plant_llm(monkeypatch, disease_id="paddy_magic_rot", confidence=0.95)
     diag = diagnose(IMG, "paddy", rain_prob_48h=10, rain_mm_48h=0.0, lang="en")
     assert diag.disease_id == "unknown"
     assert diag.confidence <= 0.49
