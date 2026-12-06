@@ -1,9 +1,9 @@
-"""Schema tests. Run from repo root: python -m pytest ai_agents/tests -q"""
+"""Schema tests. Run from repo root: python -m pytest ai/tests -q"""
 
 import pytest
 from pydantic import ValidationError
 
-from ai_agents.schemas import (
+from nova_ai.schemas import (
     CropExplorerOut,
     DamageReportIn,
     Envelope,

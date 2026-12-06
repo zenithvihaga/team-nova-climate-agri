@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nova_ai"
+version = "0.1.0"
+description = "Team Nova Gemini AI agents"
+requires-python = ">=3.11"
+dependencies = [
+    "google-genai>=1.0",
+    "google-adk>=1.0",
+    "pydantic>=2.6",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["nova_ai*"]
+
+[tool.setuptools.package-data]
+nova_ai = ["prompts/*.md", "cache/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -230,3 +230,5 @@ __marimo__/
 node_modules/
 frontend/dist/
 .DS_Store
+backend/uploads/
+data/officer_codes.json
