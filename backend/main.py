@@ -1,12 +1,25 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
 from .db import get_connection, init_schema
 from .envelope import error, ok
+from .routes.auth import router as auth_router
 
-app = FastAPI(title="Team Nova API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    conn = get_connection()
+    init_schema(conn)
+    conn.close()
+    yield
+
+
+app = FastAPI(title="Team Nova API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,12 +29,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 
-@app.on_event("startup")
-def startup() -> None:
-    conn = get_connection()
-    init_schema(conn)
-    conn.close()
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content=error("VALIDATION_ERROR", "Request validation failed"),
+    )
 
 
 @app.exception_handler(404)
@@ -54,49 +70,46 @@ def health() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Route stubs — bodies pending API schema expansion (docs/api_contract.md)
+# Route stubs — HTTP 501 until API schema expansion is complete
 # ---------------------------------------------------------------------------
 
-@app.post("/api/auth/officer-claim")
-def officer_claim() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
-
-
-@app.post("/api/auth/login")
-def login() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def _not_implemented() -> JSONResponse:
+    return JSONResponse(
+        status_code=501,
+        content=error("NOT_IMPLEMENTED", "Endpoint pending API schema definition"),
+    )
 
 
 @app.get("/api/weather/{ds_id}")
-def weather(ds_id: str) -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def weather(ds_id: str) -> JSONResponse:
+    return _not_implemented()
 
 
 @app.post("/api/crop-plan")
-def crop_plan() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def crop_plan() -> JSONResponse:
+    return _not_implemented()
 
 
 @app.post("/api/plant-doctor")
-def plant_doctor() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def plant_doctor() -> JSONResponse:
+    return _not_implemented()
 
 
 @app.post("/api/todo-complete")
-def todo_complete() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def todo_complete() -> JSONResponse:
+    return _not_implemented()
 
 
 @app.post("/api/alerts/send")
-def alerts_send() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def alerts_send() -> JSONResponse:
+    return _not_implemented()
 
 
 @app.post("/api/damage-report")
-def damage_report() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def damage_report() -> JSONResponse:
+    return _not_implemented()
 
 
 @app.get("/api/officer/dashboard")
-def officer_dashboard() -> dict:
-    return error("NOT_IMPLEMENTED", "Endpoint pending API schema definition")
+def officer_dashboard() -> JSONResponse:
+    return _not_implemented()

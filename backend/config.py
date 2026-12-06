@@ -25,7 +25,7 @@ class Settings:
     twilio_from_number: str = ""
 
     def __init__(self) -> None:
-        self.jwt_secret = os.getenv("JWT_SECRET", "")
+        self.jwt_secret = _require("JWT_SECRET")
         self.db_path = os.getenv("DB_PATH", "backend/nova.db")
         self.nova_data_dir = os.getenv("NOVA_DATA_DIR", "data")
         raw_cors = os.getenv("CORS_ORIGINS", "http://localhost:5173")
