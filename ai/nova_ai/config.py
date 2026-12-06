@@ -41,7 +41,7 @@ def _parse_int(raw: str | None, default: int) -> int:
 
 
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL: str = (os.getenv("GEMINI_MODEL") or "gemini-4-hydrogen").strip()
+GEMINI_MODEL: str = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash").strip()
 AI_MODE: Literal["live", "cache", "auto"] = _parse_ai_mode(os.getenv("AI_MODE"))
 AI_TIMEOUT_S: int = _parse_int(os.getenv("AI_TIMEOUT_S"), 12)
 NOVA_DATA_DIR: Path = Path((os.getenv("NOVA_DATA_DIR") or "data").strip())
