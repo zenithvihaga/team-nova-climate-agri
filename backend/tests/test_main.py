@@ -1,27 +1,41 @@
-import os
-import tempfile
+import importlib
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
 
+_TEST_JWT_SECRET = "test_main_secret_key_32bytes_long"
+
+_MODULES_TO_RELOAD = [
+    "backend.config",
+    "backend.envelope",
+    "backend.db",
+    "backend.constants",
+    "backend.security",
+    "backend.routes.auth",
+    "backend.routes.features",
+    "backend.routes.weather",
+    "backend.deps",
+    "backend.main",
+]
+
 
 @pytest.fixture(autouse=True)
-def isolated_db(tmp_path, monkeypatch):
-    db_file = tmp_path / "test_nova.db"
-    monkeypatch.setenv("DB_PATH", str(db_file))
+def isolated_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "main_test.db"))
+    monkeypatch.setenv("JWT_SECRET", _TEST_JWT_SECRET)
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173")
-    monkeypatch.setenv("JWT_SECRET", "test_secret")
-    # Re-import to pick up patched env before app creation
-    import importlib
-    import backend.config as cfg
-    importlib.reload(cfg)
-    cfg.settings.__init__()
+    monkeypatch.setenv("SMS_DRY_RUN", "1")
+    monkeypatch.setenv("NOVA_DATA_DIR", str(tmp_path))
+    for mod_name in _MODULES_TO_RELOAD:
+        if mod_name in sys.modules:
+            importlib.reload(sys.modules[mod_name])
 
 
 @pytest.fixture
-def client(isolated_db):
-    from backend.main import app
-    with TestClient(app) as c:
+def client(isolated_env):
+    import backend.main as main_mod
+    with TestClient(main_mod.app) as c:
         yield c
 
 
@@ -45,13 +59,12 @@ def test_unknown_route_returns_failure_envelope(client):
     assert isinstance(body["error"]["message"], str)
 
 
-def test_schema_creates_expected_tables(isolated_db, tmp_path):
-    import sqlite3
+def test_schema_creates_expected_tables(isolated_env, tmp_path):
     import os
     db_path = os.getenv("DB_PATH")
-    from backend.db import get_connection, init_schema
-    from backend import config as cfg
+    import backend.config as cfg
     cfg.settings.db_path = db_path
+    from backend.db import get_connection, init_schema
     conn = get_connection()
     init_schema(conn)
     cursor = conn.execute(
