@@ -2,23 +2,18 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
 import json
 import re
+import typing
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Callable, TypeVar
 
 from pydantic import BaseModel
 
-from .schemas import (
-    CropExplorerOut,
-    CropOption,
-    LanguageCode,
-    PlantDiagnosis,
-    RiskAlertOut,
-    SoilCropPlan,
-    TriageResult,
-)
+from .schemas import CropOption, LanguageCode
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -297,15 +292,6 @@ _FEATURE_FALLBACKS: dict[str, dict[LanguageCode, dict[str, Any]]] = {
     "triage": _TRIAGE_GENERIC,
 }
 
-_DEFAULT_SCHEMAS: dict[str, type[BaseModel]] = {
-    "risk": RiskAlertOut,
-    "plant_doctor": PlantDiagnosis,
-    "soil_vision": SoilCropPlan,
-    "crop_explorer": CropExplorerOut,
-    "triage": TriageResult,
-}
-
-
 def load_generic_fallback(
     feature: str,
     schema: type[T],
@@ -322,7 +308,48 @@ def load_generic_fallback(
     return schema.model_validate(payload)
 
 
+def with_fallback(
+    feature: str,
+    *,
+    schema: type[BaseModel] | None = None,
+) -> Callable[[Callable[..., T]], Callable[..., T]]:
+    """Decorate a live AI call so it runs through ``run_with_fallback(feature, ...)``.
+
+    Thin wrapper (Document 01): the bound call arguments form the cache payload
+    (so ``lang`` selects the generic fallback language) and ``schema`` defaults
+    to the function's return annotation. Behaviour is identical to calling
+    ``run_with_fallback`` directly.
+    """
+
+    def decorator(func: Callable[..., T]) -> Callable[..., T]:
+        target = schema
+        if target is None:
+            target = typing.get_type_hints(func).get("return")
+        if not (isinstance(target, type) and issubclass(target, BaseModel)):
+            raise TypeError("with_fallback needs a Pydantic schema or return annotation")
+        signature = inspect.signature(func)
+
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> T:
+            from .client import run_with_fallback  # local import avoids a cycle
+
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            payload = dict(bound.arguments)
+            return run_with_fallback(  # type: ignore[return-value]
+                feature,
+                payload,
+                target,
+                lambda: func(*args, **kwargs),
+            )
+
+        return wrapper
+
+    return decorator
+
+
 __all__ = [
+    "with_fallback",
     "cache_key",
     "load_cached",
     "save_cached",
