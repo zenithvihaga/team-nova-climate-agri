@@ -1,0 +1,73 @@
+{
+  "ds_id": "NUE-NUE",
+  "name": "Nuwara Eliya",
+  "latitude": 6.9708,
+  "longitude": 80.7832,
+  "fetched_at": "2026-12-06T14:24:52.694066+00:00",
+  "source": "open-meteo-fallback",
+  "current": {
+    "time": "2026-12-06T19:45",
+    "interval": 900,
+    "temperature_2m": 16.0,
+    "relative_humidity_2m": 100,
+    "precipitation": 0.03,
+    "weather_code": 51,
+    "wind_speed_10m": 11.8
+  },
+  "daily": {
+    "time": [
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12"
+    ],
+    "weather_code": [
+      81,
+      80,
+      80,
+      53,
+      51,
+      80,
+      53
+    ],
+    "temperature_2m_max": [
+      18.4,
+      17.5,
+      19.0,
+      18.5,
+      17.9,
+      18.1,
+      20.1
+    ],
+    "temperature_2m_min": [
+      15.3,
+      15.5,
+      15.6,
+      13.5,
+      13.6,
+      14.5,
+      14.2
+    ],
+    "precipitation_sum": [
+      17.0,
+      14.4,
+      7.8,
+      6.2,
+      3.0,
+      8.7,
+      6.6
+    ],
+    "precipitation_probability_max": [
+      100,
+      100,
+      100,
+      91,
+      71,
+      69,
+      86
+    ]
+  }
+}

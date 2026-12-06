@@ -1,0 +1,17 @@
+{
+  "note": "Example officer codes only. Real production codes live in gitignored data/officer_codes.json",
+  "officer_codes": [
+    { "ds_id": "KAL-BUL", "officer_code": "AGRI-KAL-BUL-2026" },
+    { "ds_id": "KAL-AGA", "officer_code": "AGRI-KAL-AGA-2026" },
+    { "ds_id": "KAL-PAL", "officer_code": "AGRI-KAL-PAL-2026" },
+    { "ds_id": "KAL-BER", "officer_code": "AGRI-KAL-BER-2026" },
+    { "ds_id": "ANU-NUW", "officer_code": "AGRI-ANU-NUW-2026" },
+    { "ds_id": "ANU-KEK", "officer_code": "AGRI-ANU-KEK-2026" },
+    { "ds_id": "ANU-THA", "officer_code": "AGRI-ANU-THA-2026" },
+    { "ds_id": "ANU-MED", "officer_code": "AGRI-ANU-MED-2026" },
+    { "ds_id": "NUE-NUE", "officer_code": "AGRI-NUE-NUE-2026" },
+    { "ds_id": "NUE-WAL", "officer_code": "AGRI-NUE-WAL-2026" },
+    { "ds_id": "NUE-HAN", "officer_code": "AGRI-NUE-HAN-2026" },
+    { "ds_id": "NUE-KOT", "officer_code": "AGRI-NUE-KOT-2026" }
+  ]
+}

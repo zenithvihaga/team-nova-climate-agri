@@ -1,0 +1,73 @@
+{
+  "ds_id": "ANU-MED",
+  "name": "Medawachchiya",
+  "latitude": 8.5786,
+  "longitude": 80.485,
+  "fetched_at": "2026-12-06T14:24:52.694066+00:00",
+  "source": "open-meteo-fallback",
+  "current": {
+    "time": "2026-12-06T19:45",
+    "interval": 900,
+    "temperature_2m": 24.5,
+    "relative_humidity_2m": 96,
+    "precipitation": 0.03,
+    "weather_code": 51,
+    "wind_speed_10m": 12.7
+  },
+  "daily": {
+    "time": [
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12"
+    ],
+    "weather_code": [
+      81,
+      80,
+      95,
+      51,
+      3,
+      3,
+      51
+    ],
+    "temperature_2m_max": [
+      26.6,
+      26.2,
+      27.7,
+      29.2,
+      29.0,
+      27.8,
+      28.8
+    ],
+    "temperature_2m_min": [
+      23.7,
+      23.2,
+      22.8,
+      23.1,
+      22.6,
+      24.3,
+      24.3
+    ],
+    "precipitation_sum": [
+      9.2,
+      11.1,
+      15.2,
+      0.6,
+      0.0,
+      0.0,
+      2.4
+    ],
+    "precipitation_probability_max": [
+      100,
+      97,
+      96,
+      61,
+      14,
+      19,
+      22
+    ]
+  }
+}

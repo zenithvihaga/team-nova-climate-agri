@@ -11,9 +11,12 @@ def load_divisions(path: str) -> list[dict]:
     with open(path, "r", encoding="utf-8") as f:
         raw = json.load(f)
 
-    items = raw.get("divisions", raw) if isinstance(raw, dict) else raw
-    divisions = []
+    if isinstance(raw, dict):
+        items = raw.get("ds_divisions") or raw.get("divisions") or raw
+    else:
+        items = raw
 
+    divisions = []
     if isinstance(items, dict):
         for ds_id, info in items.items():
             entry = dict(info) if isinstance(info, dict) else {"name": str(info)}
@@ -44,6 +47,10 @@ def fetch_open_meteo(lat: float, lon: float) -> dict:
 
 def main() -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
+    for old_file in os.listdir(OUT_DIR):
+        if old_file.endswith(".json"):
+            os.remove(os.path.join(OUT_DIR, old_file))
+
     divisions = load_divisions(DS_FILE)
     fetched_at = datetime.now(timezone.utc).isoformat()
 
@@ -59,7 +66,7 @@ def main() -> None:
         weather_raw = fetch_open_meteo(lat, lon)
         payload = {
             "ds_id": ds_id,
-            "name": div.get("name") or div.get("name_en") or ds_id,
+            "name": div.get("name_en") or div.get("name") or ds_id,
             "latitude": lat,
             "longitude": lon,
             "fetched_at": fetched_at,

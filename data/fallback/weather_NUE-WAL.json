@@ -1,0 +1,73 @@
+{
+  "ds_id": "NUE-WAL",
+  "name": "Walapane",
+  "latitude": 7.0759,
+  "longitude": 80.8913,
+  "fetched_at": "2026-12-06T14:24:52.694066+00:00",
+  "source": "open-meteo-fallback",
+  "current": {
+    "time": "2026-12-06T19:45",
+    "interval": 900,
+    "temperature_2m": 19.9,
+    "relative_humidity_2m": 99,
+    "precipitation": 0.2,
+    "weather_code": 53,
+    "wind_speed_10m": 1.4
+  },
+  "daily": {
+    "time": [
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12"
+    ],
+    "weather_code": [
+      81,
+      81,
+      81,
+      81,
+      81,
+      80,
+      55
+    ],
+    "temperature_2m_max": [
+      20.9,
+      20.7,
+      21.8,
+      20.6,
+      19.7,
+      20.3,
+      22.2
+    ],
+    "temperature_2m_min": [
+      19.2,
+      19.1,
+      19.2,
+      18.8,
+      18.4,
+      19.0,
+      19.4
+    ],
+    "precipitation_sum": [
+      44.1,
+      36.4,
+      18.9,
+      33.3,
+      29.9,
+      28.8,
+      13.5
+    ],
+    "precipitation_probability_max": [
+      100,
+      100,
+      100,
+      100,
+      86,
+      97,
+      94
+    ]
+  }
+}
