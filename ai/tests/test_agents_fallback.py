@@ -60,7 +60,7 @@ def test_risk_agent_offline_cache(lang: str) -> None:
         risk_pct=87,
         eta_hours=5,
         hazard="flash_flood",
-        crops=["rice", "tea"],
+        crops=["paddy", "chilli"],
         lang=lang,  # type: ignore[arg-type]
     )
     assert isinstance(out, RiskAlertOut)
@@ -77,7 +77,7 @@ def test_plant_doctor_rain_guard_and_low_confidence_guard() -> None:
     """High rain probability forces spray_now=False; low confidence advises officer consult."""
     diag = diagnose(
         image_bytes=b"sample-leaf-image-bytes",
-        crop="rice",
+        crop="paddy",
         rain_prob_48h=75,
         rain_mm_48h=48.0,
         lang="en",

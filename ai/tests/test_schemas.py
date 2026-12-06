@@ -33,7 +33,7 @@ def test_all_schemas_valid() -> None:
         risk_pct=85,
         eta_hours=6,
         hazard="flash_flood",
-        crops=["rice", "tea"],
+        crops=["paddy", "chilli"],
     )
     assert alert_in.lang == "si"
 
@@ -51,8 +51,8 @@ def test_all_schemas_valid() -> None:
     assert len(alert_out.sms_text) < 160
 
     diagnosis = PlantDiagnosis(
-        disease_id="rice_blast",
-        name="Rice Blast",
+        disease_id="paddy_blast",
+        name="Paddy Blast (Leaf & Neck Blast)",
         confidence=0.92,
         spray_now=False,
         rain_warning="Heavy rain expected within 4 hours; delay spraying.",
@@ -61,7 +61,7 @@ def test_all_schemas_valid() -> None:
     assert diagnosis.spray_now is False
 
     option = CropOption(
-        crop_id="rice_bg300",
+        crop_id="paddy",
         suitability_pct=90,
         est_cost_rs=42000.0,
         reason="Short-duration variety suited to alluvial lowlands.",
@@ -71,10 +71,10 @@ def test_all_schemas_valid() -> None:
         top_crops=[option],
         cost_plan={"seed": 12000.0, "fertilizer": 30000.0},
     )
-    assert soil_plan.top_crops[0].crop_id == "rice_bg300"
+    assert soil_plan.top_crops[0].crop_id == "paddy"
 
     explorer = CropExplorerOut(
-        crop="rice",
+        crop="paddy",
         verified=True,
         guide="Maintain bund heights and keep drainage outlets unobstructed.",
         sources=["Department of Agriculture Sri Lanka"],
