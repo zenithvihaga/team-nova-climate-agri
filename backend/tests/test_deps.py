@@ -10,18 +10,7 @@ from fastapi.testclient import TestClient
 _TEST_JWT_SECRET = "test_deps_secret_key_32bytes_long"
 _OTHER_SECRET = "other_secret_key_that_is_different_32b"
 
-_MODULES_TO_RELOAD = [
-    "backend.config",
-    "backend.envelope",
-    "backend.db",
-    "backend.constants",
-    "backend.security",
-    "backend.routes.auth",
-    "backend.routes.features",
-    "backend.routes.weather",
-    "backend.deps",
-    "backend.main",
-]
+from backend.tests._helpers import BACKEND_MODULES as _MODULES_TO_RELOAD
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +61,8 @@ def _make_token(user_id: int, role: str, ds_id: str, secret: str = _TEST_JWT_SEC
         "sub": str(user_id),
         "role": role,
         "ds_id": ds_id,
+        "iss": "team-nova-api",
+        "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
         "exp": datetime.now(tz=timezone.utc) + timedelta(hours=exp_offset_h),
     }
     for claim in (omit_claims or []):

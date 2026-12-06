@@ -1,0 +1,554 @@
+"""Weather retrieval, validation, caching and deterministic derived fields.
+
+Sources (always labelled explicitly in responses):
+- live      : fetched from Open-Meteo on this request
+- cached    : served from the in-memory cache inside the freshness window
+- stale     : provider failed; served an older cached reading (<= STALE_TTL_S)
+- fallback  : provider failed and no cache; served data/fallback/weather_{ds_id}.json
+
+Coordinates come from data/ds_divisions.json (coordinate_source "dataset"), or
+from the verbatim M4 snapshot in constants.py ("dataset_snapshot").
+
+Risk %, hazard and ETA are NOT computed: no deterministic formula is approved.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import threading
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from .config import settings
+from .constants import (
+    DS_COORDS_SNAPSHOT,
+    DS_COORDS_SNAPSHOT_VERSION,
+    SL_LAT_RANGE,
+    SL_LON_RANGE,
+    VALID_DS_IDS,
+)
+
+logger = logging.getLogger(__name__)
+
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+MAX_ATTEMPTS = 2
+RETRY_BACKOFF_S = 0.5
+FRESH_TTL_S = 10 * 60
+STALE_TTL_S = 6 * 60 * 60
+HISTORY_TTL_S = 24 * 60 * 60
+HISTORY_YEARS = 10
+COLOMBO_TZ = timezone(timedelta(hours=5, minutes=30))
+
+# Spray window rule from data/mock/weather_KAL-BUL.json (M4):
+# daylight 06:00-18:00, rain_mm == 0, rain_prob_pct < 30, wind_kmh < 15,
+# at least 3 consecutive hours within the next 48h.
+SPRAY_RULE = (
+    "daylight 06:00-18:00, rain_mm == 0, rain_prob_pct < 30, wind_kmh < 15, "
+    "at least 3 consecutive hours within the next 48h"
+)
+SPRAY_DAY_START_H = 6
+SPRAY_DAY_END_H = 18
+SPRAY_MAX_PROB = 30
+SPRAY_MAX_WIND = 15
+SPRAY_MIN_RUN = 3
+
+_EXPECTED_HOURLY_UNITS = {
+    "temperature_2m": ("°C",),
+    "relative_humidity_2m": ("%",),
+    "precipitation": ("mm",),
+    "precipitation_probability": ("%",),
+    "wind_speed_10m": ("km/h",),
+}
+
+_WMO_CONDITIONS = {
+    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Depositing rime fog",
+    51: "Light drizzle", 53: "Moderate drizzle", 55: "Dense drizzle",
+    61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
+    80: "Slight rain showers", 81: "Moderate rain showers", 82: "Violent rain showers",
+    95: "Thunderstorm", 96: "Thunderstorm with slight hail", 99: "Thunderstorm with heavy hail",
+}
+
+
+class WeatherProviderError(Exception):
+    """Provider unreachable or returned a malformed / implausible payload."""
+
+
+class WeatherUnavailableError(Exception):
+    """No live, cached or fallback weather exists for the DS."""
+
+
+# ---------------------------------------------------------------------------
+# Coordinates
+# ---------------------------------------------------------------------------
+
+def _valid_coord(lat: Any, lon: Any) -> bool:
+    if isinstance(lat, bool) or isinstance(lon, bool):
+        return False
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return False
+    return SL_LAT_RANGE[0] <= lat <= SL_LAT_RANGE[1] and SL_LON_RANGE[0] <= lon <= SL_LON_RANGE[1]
+
+
+def load_ds_catalog(nova_data_dir: str) -> tuple[dict[str, dict], str]:
+    """Return ({ds_id: {lat, lon, names...}}, coordinate_source)."""
+    path = Path(nova_data_dir) / "ds_divisions.json"
+    if path.is_file():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            entries = raw.get("ds_divisions") if isinstance(raw, dict) else None
+            if not isinstance(entries, list):
+                raise ValueError("ds_divisions must be a list")
+            catalog: dict[str, dict] = {}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError("entry must be an object")
+                ds_id = entry.get("ds_id")
+                if ds_id not in VALID_DS_IDS:
+                    raise ValueError(f"unknown ds_id {ds_id!r}")
+                if not _valid_coord(entry.get("lat"), entry.get("lon")):
+                    raise ValueError(f"invalid coordinates for {ds_id}")
+                catalog[ds_id] = {
+                    "lat": float(entry["lat"]),
+                    "lon": float(entry["lon"]),
+                    "district": entry.get("district"),
+                    "name_en": entry.get("name_en"),
+                    "name_si": entry.get("name_si"),
+                    "name_ta": entry.get("name_ta"),
+                }
+            if set(catalog) != set(VALID_DS_IDS):
+                raise ValueError("dataset does not cover all 12 pilot DS divisions")
+            return catalog, "dataset"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ds_divisions.json rejected (%s); using approved snapshot", exc)
+    snapshot = {
+        ds: {"lat": lat, "lon": lon, "district": None, "name_en": None, "name_si": None, "name_ta": None}
+        for ds, (lat, lon) in DS_COORDS_SNAPSHOT.items()
+    }
+    return snapshot, "dataset_snapshot"
+
+
+_catalog_lock = threading.Lock()
+_catalog_cache: tuple[dict[str, dict], str] | None = None
+
+
+def ds_catalog() -> tuple[dict[str, dict], str]:
+    global _catalog_cache
+    with _catalog_lock:
+        if _catalog_cache is None:
+            _catalog_cache = load_ds_catalog(settings.nova_data_dir)
+        return _catalog_cache
+
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+def _http_get(url: str, params: dict) -> dict:
+    """Single GET with timeout. Tests monkeypatch this function."""
+    resp = httpx.get(url, params=params, timeout=settings.weather_timeout_s)
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, dict):
+        raise WeatherProviderError("provider returned non-object JSON")
+    return data
+
+
+def _get_with_retries(url: str, params: dict) -> dict:
+    last: Exception | None = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            return _http_get(url, params)
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            logger.warning("Weather GET attempt %d failed: %s", attempt + 1, type(exc).__name__)
+            if attempt + 1 < MAX_ATTEMPTS:
+                time.sleep(RETRY_BACKOFF_S)
+    raise WeatherProviderError(f"provider failed after {MAX_ATTEMPTS} attempts") from last
+
+
+# ---------------------------------------------------------------------------
+# Parsing and validation
+# ---------------------------------------------------------------------------
+
+def _num(value: Any, lo: float, hi: float) -> float | None:
+    """Return a plausible finite number or None; raise on wrong types."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise WeatherProviderError("non-numeric weather value")
+    if not math.isfinite(value) or not lo <= value <= hi:
+        raise WeatherProviderError("implausible weather value")
+    return float(value)
+
+
+def _local_iso(raw_time: Any, offset_s: int) -> str:
+    if not isinstance(raw_time, str):
+        raise WeatherProviderError("time must be a string")
+    try:
+        naive = datetime.fromisoformat(raw_time)
+    except ValueError as exc:
+        raise WeatherProviderError("invalid time format") from exc
+    if naive.tzinfo is not None:
+        return naive.isoformat()
+    return naive.replace(tzinfo=timezone(timedelta(seconds=offset_s))).isoformat()
+
+
+def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
+    """Validate an Open-Meteo forecast payload and normalise it to snake_case."""
+    if not isinstance(raw, dict):
+        raise WeatherProviderError("payload must be an object")
+    offset = raw.get("utc_offset_seconds", 0)
+    if isinstance(offset, bool) or not isinstance(offset, int) or abs(offset) > 14 * 3600:
+        raise WeatherProviderError("invalid utc_offset_seconds")
+
+    units = raw.get("hourly_units")
+    if isinstance(units, dict):
+        for key, allowed in _EXPECTED_HOURLY_UNITS.items():
+            if key in units and units[key] not in allowed:
+                raise WeatherProviderError(f"unexpected unit for {key}: {units[key]!r}")
+
+    current = raw.get("current")
+    hourly = raw.get("hourly")
+    daily = raw.get("daily")
+    if not isinstance(current, dict) or not isinstance(hourly, dict) or not isinstance(daily, dict):
+        raise WeatherProviderError("missing current/hourly/daily blocks")
+
+    weather_code = current.get("weather_code")
+    if weather_code is not None and (isinstance(weather_code, bool) or not isinstance(weather_code, int)):
+        raise WeatherProviderError("invalid weather_code")
+    current_out = {
+        "observed_at": _local_iso(current.get("time"), offset),
+        "temp_c": _num(current.get("temperature_2m"), -30, 60),
+        "humidity_pct": _num(current.get("relative_humidity_2m"), 0, 100),
+        "rain_mm": _num(current.get("precipitation"), 0, 500),
+        "wind_kmh": _num(current.get("wind_speed_10m"), 0, 400),
+        "weather_code": weather_code,
+        "condition": _WMO_CONDITIONS.get(weather_code, "Unknown") if weather_code is not None else None,
+    }
+
+    times = hourly.get("time")
+    if not isinstance(times, list) or not times:
+        raise WeatherProviderError("hourly.time missing")
+    series = {}
+    for key in _EXPECTED_HOURLY_UNITS:
+        values = hourly.get(key)
+        if not isinstance(values, list) or len(values) != len(times):
+            raise WeatherProviderError(f"hourly.{key} missing or misaligned")
+        series[key] = values
+
+    now_local = (now or datetime.now(tz=timezone.utc)).astimezone(timezone(timedelta(seconds=offset)))
+    current_hour = now_local.replace(minute=0, second=0, microsecond=0)
+    # Validate the WHOLE series first: corrupt data anywhere rejects the payload.
+    all_hours: list[dict] = []
+    for i, raw_t in enumerate(times):
+        all_hours.append({
+            "time": _local_iso(raw_t, offset),
+            "temp_c": _num(series["temperature_2m"][i], -30, 60),
+            "humidity_pct": _num(series["relative_humidity_2m"][i], 0, 100),
+            "rain_mm": _num(series["precipitation"][i], 0, 500),
+            "rain_prob_pct": _num(series["precipitation_probability"][i], 0, 100),
+            "wind_kmh": _num(series["wind_speed_10m"][i], 0, 400),
+        })
+    hourly_out = [h for h in all_hours if datetime.fromisoformat(h["time"]) >= current_hour][:72]
+    if len(hourly_out) < 48:
+        raise WeatherProviderError("forecast covers fewer than 48 future hours")
+
+    d_times = daily.get("time")
+    if not isinstance(d_times, list):
+        raise WeatherProviderError("daily.time missing")
+    daily_keys = ("precipitation_sum", "precipitation_probability_max", "temperature_2m_max", "temperature_2m_min")
+    for key in daily_keys:
+        if not isinstance(daily.get(key), list) or len(daily[key]) != len(d_times):
+            raise WeatherProviderError(f"daily.{key} missing or misaligned")
+    daily_out = []
+    for i, d in enumerate(d_times):
+        if not isinstance(d, str):
+            raise WeatherProviderError("invalid daily date")
+        daily_out.append({
+            "date": d,
+            "rain_mm": _num(daily["precipitation_sum"][i], 0, 2000),
+            "rain_prob_max_pct": _num(daily["precipitation_probability_max"][i], 0, 100),
+            "temp_max_c": _num(daily["temperature_2m_max"][i], -30, 60),
+            "temp_min_c": _num(daily["temperature_2m_min"][i], -30, 60),
+        })
+
+    return {"current": current_out, "hourly_72h": hourly_out, "daily": daily_out}
+
+
+# ---------------------------------------------------------------------------
+# Deterministic derived values
+# ---------------------------------------------------------------------------
+
+def rain_totals(hourly: list[dict], hours: int) -> dict:
+    """Sum of rain_mm and max rain_prob_pct over the first `hours` entries.
+
+    Missing values are reported, never silently treated as zero.
+    """
+    window = hourly[:hours]
+    rain_values = [h["rain_mm"] for h in window if h.get("rain_mm") is not None]
+    prob_values = [h["rain_prob_pct"] for h in window if h.get("rain_prob_pct") is not None]
+    return {
+        "hours": len(window),
+        "rain_mm": round(sum(rain_values), 1),
+        "max_rain_prob_pct": max(prob_values) if prob_values else None,
+        "missing_values": (len(window) - len(rain_values)) + (len(window) - len(prob_values)),
+    }
+
+
+def _spray_ok(h: dict) -> bool:
+    try:
+        t = datetime.fromisoformat(h["time"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    rain, prob, wind = h.get("rain_mm"), h.get("rain_prob_pct"), h.get("wind_kmh")
+    if rain is None or prob is None or wind is None:
+        return False
+    return (
+        SPRAY_DAY_START_H <= t.hour < SPRAY_DAY_END_H
+        and rain == 0
+        and prob < SPRAY_MAX_PROB
+        and wind < SPRAY_MAX_WIND
+    )
+
+
+def spray_window_48h(hourly: list[dict]) -> dict:
+    window = hourly[:48]
+    runs: list[tuple[int, int]] = []
+    start = None
+    for i, h in enumerate(window):
+        ok_hour = _spray_ok(h)
+        if ok_hour and start is None:
+            start = i
+        if (not ok_hour or i == len(window) - 1) and start is not None:
+            end = i if ok_hour else i - 1
+            if end - start + 1 >= SPRAY_MIN_RUN:
+                runs.append((start, end))
+            start = None
+    first = runs[0] if runs else None
+    next_start = window[first[0]]["time"] if first else None
+    next_end = None
+    if first:
+        next_end = (datetime.fromisoformat(window[first[1]]["time"]) + timedelta(hours=1)).isoformat()
+    return {
+        "is_safe_now": bool(first and first[0] == 0),
+        "next_safe_start": next_start,
+        "next_safe_end": next_end,
+        "rule": SPRAY_RULE,
+    }
+
+
+# ---------------------------------------------------------------------------
+# History (10-year same-calendar-window baseline)
+# ---------------------------------------------------------------------------
+
+def _same_day(year: int, ref: date) -> date:
+    try:
+        return ref.replace(year=year)
+    except ValueError:  # 29 Feb in a non-leap year
+        return ref.replace(year=year, day=28)
+
+
+def compute_history(raw: dict, today: date, forecast_72h_rain_mm: float | None) -> dict:
+    daily = raw.get("daily") if isinstance(raw, dict) else None
+    if not isinstance(daily, dict):
+        raise WeatherProviderError("archive daily block missing")
+    times, sums = daily.get("time"), daily.get("precipitation_sum")
+    if not isinstance(times, list) or not isinstance(sums, list) or len(times) != len(sums):
+        raise WeatherProviderError("archive series missing or misaligned")
+    by_day: dict[str, float | None] = {}
+    for t, v in zip(times, sums):
+        if not isinstance(t, str):
+            raise WeatherProviderError("invalid archive date")
+        by_day[t] = _num(v, 0, 2000)
+
+    window_totals: list[float] = []
+    daily_max: float | None = None
+    for year in range(today.year - HISTORY_YEARS, today.year):
+        start = _same_day(year, today)
+        values = [by_day.get((start + timedelta(days=k)).isoformat()) for k in range(3)]
+        if any(v is None for v in values):
+            continue  # incomplete year: excluded, not zero-filled
+        window_totals.append(sum(values))  # type: ignore[arg-type]
+        local_max = max(values)  # type: ignore[type-var]
+        daily_max = local_max if daily_max is None else max(daily_max, local_max)
+
+    if not window_totals:
+        raise WeatherProviderError("no complete historical windows")
+    avg = round(sum(window_totals) / len(window_totals), 1)
+    anomaly = None
+    if forecast_72h_rain_mm is not None and avg > 0:
+        anomaly = round((forecast_72h_rain_mm / avg - 1) * 100)
+    return {
+        "years_analyzed": len(window_totals),
+        "baseline_period": f"{today.year - HISTORY_YEARS}-{today.year - 1} (same 3-day calendar window)",
+        "historical_72h_avg_rain_mm": avg,
+        "forecast_72h_rain_mm": forecast_72h_rain_mm,
+        "anomaly_pct": anomaly,
+        "max_historical_24h_rain_mm": daily_max,
+        "history_is_illustrative": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Cache + orchestration
+# ---------------------------------------------------------------------------
+
+_cache_lock = threading.Lock()
+_forecast_cache: dict[str, tuple[float, dict]] = {}
+_history_cache: dict[str, tuple[float, dict]] = {}
+
+
+def clear_caches() -> None:
+    global _catalog_cache
+    with _cache_lock:
+        _forecast_cache.clear()
+        _history_cache.clear()
+    with _catalog_lock:
+        _catalog_cache = None
+
+
+def _fetch_forecast(lat: float, lon: float) -> dict:
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,wind_speed_10m",
+        "daily": "precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min",
+        "forecast_days": 4,
+        "timezone": "Asia/Colombo",
+        "wind_speed_unit": "kmh",
+        "precipitation_unit": "mm",
+        "temperature_unit": "celsius",
+    }
+    return parse_forecast(_get_with_retries(FORECAST_URL, params))
+
+
+def _fetch_history(lat: float, lon: float, today: date, forecast_72h: float | None) -> dict:
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "start_date": date(today.year - HISTORY_YEARS, 1, 1).isoformat(),
+        "end_date": date(today.year - 1, 12, 31).isoformat(),
+        "daily": "precipitation_sum",
+        "timezone": "Asia/Colombo",
+        "precipitation_unit": "mm",
+    }
+    return compute_history(_get_with_retries(ARCHIVE_URL, params), today, forecast_72h)
+
+
+def _load_fallback_file(ds_id: str) -> dict | None:
+    path = Path(settings.nova_data_dir) / "fallback" / f"weather_{ds_id}.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        data = raw.get("data", raw) if isinstance(raw, dict) else None
+        if not isinstance(data, dict) or not isinstance(data.get("hourly_72h"), list):
+            raise ValueError("fallback file lacks hourly_72h")
+        if not isinstance(data.get("current"), dict):
+            raise ValueError("fallback file lacks current")
+        return {
+            "current": data["current"],
+            "hourly_72h": data["hourly_72h"],
+            "daily": data.get("daily", []),
+            "generated_at": data.get("generated_at") or data.get("fetched_at"),
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Fallback weather file for %s rejected: %s", ds_id, exc)
+        return None
+
+
+def get_forecast(ds_id: str) -> tuple[dict, str, float]:
+    """Return (forecast, source, age_s). Raises WeatherUnavailableError."""
+    catalog, _ = ds_catalog()
+    entry = catalog[ds_id]
+    now = time.time()
+    with _cache_lock:
+        cached = _forecast_cache.get(ds_id)
+    if cached and now - cached[0] < FRESH_TTL_S:
+        return cached[1], "cached", now - cached[0]
+    try:
+        forecast = _fetch_forecast(entry["lat"], entry["lon"])
+        with _cache_lock:
+            _forecast_cache[ds_id] = (now, forecast)
+        return forecast, "live", 0.0
+    except WeatherProviderError as exc:
+        logger.warning("Live forecast unavailable for %s: %s", ds_id, exc)
+    if cached and now - cached[0] < STALE_TTL_S:
+        return cached[1], "stale", now - cached[0]
+    fallback = _load_fallback_file(ds_id)
+    if fallback is not None:
+        return fallback, "fallback", -1.0
+    raise WeatherUnavailableError(ds_id)
+
+
+def get_history(ds_id: str, forecast_72h: float | None) -> tuple[dict | None, str]:
+    catalog, _ = ds_catalog()
+    entry = catalog[ds_id]
+    now = time.time()
+    with _cache_lock:
+        cached = _history_cache.get(ds_id)
+    if cached and now - cached[0] < HISTORY_TTL_S:
+        hist = dict(cached[1])
+        hist["forecast_72h_rain_mm"] = forecast_72h
+        avg = hist.get("historical_72h_avg_rain_mm")
+        hist["anomaly_pct"] = (
+            round((forecast_72h / avg - 1) * 100) if forecast_72h is not None and avg else None
+        )
+        return hist, "cached"
+    try:
+        today = datetime.now(tz=COLOMBO_TZ).date()
+        hist = _fetch_history(entry["lat"], entry["lon"], today, forecast_72h)
+        with _cache_lock:
+            _history_cache[ds_id] = (now, hist)
+        return hist, "live"
+    except WeatherProviderError as exc:
+        logger.warning("Historical weather unavailable for %s: %s", ds_id, exc)
+        return None, "unavailable"
+
+
+def build_weather_payload(ds_id: str, include_history: bool = True) -> dict:
+    """Assemble the GET /api/weather/{ds_id} data object."""
+    catalog, coord_source = ds_catalog()
+    entry = catalog[ds_id]
+    forecast, source, age_s = get_forecast(ds_id)
+    hourly = forecast.get("hourly_72h", [])
+    totals_72 = rain_totals(hourly, 72)
+    totals_48 = rain_totals(hourly, 48)
+    history, history_source = (get_history(ds_id, totals_72["rain_mm"]) if include_history else (None, "skipped"))
+    return {
+        "ds_id": ds_id,
+        "district": entry.get("district"),
+        "name_en": entry.get("name_en"),
+        "name_si": entry.get("name_si"),
+        "name_ta": entry.get("name_ta"),
+        "source": source,
+        "data_age_s": round(age_s) if age_s >= 0 else None,
+        "coordinate_source": coord_source,
+        "coordinate_dataset": "data/ds_divisions.json" if coord_source == "dataset" else DS_COORDS_SNAPSHOT_VERSION,
+        "coordinates": {"lat": entry["lat"], "lon": entry["lon"]},
+        "units": {"temp": "celsius", "rain": "mm", "wind": "km/h", "probability": "percent"},
+        "timezone": "Asia/Colombo",
+        "current": forecast.get("current"),
+        "hourly_72h": hourly,
+        "daily": forecast.get("daily", []),
+        "rain_48h": totals_48,
+        "rain_72h": totals_72,
+        "spray_window_48h": spray_window_48h(hourly),
+        "history_summary": history,
+        "history_source": history_source,
+        # Deterministic risk formula is not yet approved: never estimated.
+        "risk_pct": None,
+        "risk_level": None,
+        "hazard": None,
+        "eta_hours": None,
+        "risk_status": "formula_pending_approval",
+    }

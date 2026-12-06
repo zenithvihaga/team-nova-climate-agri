@@ -1,85 +1,93 @@
-from fastapi import Depends, Header, HTTPException
+"""Authentication and authorisation dependencies.
 
+All token failures return the same 401 envelope ("Authentication required") so
+clients cannot distinguish expired, forged, malformed or revoked tokens.
+Role, DS and demo status are always re-read from the database.
+"""
+
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from .config import settings
 from .db import get_connection
-from .envelope import error
-from .security import SUPPORTED_ROLES, ExpiredTokenError, InvalidTokenError, decode_access_token
+from .security import ExpiredTokenError, InvalidTokenError, decode_access_token
+
+AUTH_FAILURE_MESSAGE = "Authentication required"
+
+# auto_error=False so missing credentials produce our locked envelope, not FastAPI's.
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerAuth",
+    description="JWT from POST /api/auth/login or /api/auth/officer-claim",
+)
 
 
 class AuthException(HTTPException):
-    """HTTPException subclass that carries a locked-envelope error code.
-
-    main.py registers a handler that serialises this into the locked envelope
-    instead of FastAPI's default {"detail": "..."} shape.
-    """
+    """HTTPException subclass that carries a locked-envelope error code."""
 
     def __init__(self, status_code: int, error_code: str, message: str) -> None:
         self.error_code = error_code
         super().__init__(status_code=status_code, detail=message)
 
 
-def _extract_bearer(authorization: str | None) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise AuthException(401, "UNAUTHORIZED", "Missing or invalid Authorization header")
-    return authorization[len("Bearer "):]
+def _unauthorized() -> AuthException:
+    return AuthException(401, "UNAUTHORIZED", AUTH_FAILURE_MESSAGE)
 
 
-async def get_current_user(
-    authorization: str | None = Header(default=None),
+def identity_allowed(is_demo: int | bool) -> bool:
+    """Demo identities are valid only while DEMO_MODE=1."""
+    return settings.demo_mode or not bool(is_demo)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict:
-    """FastAPI dependency that extracts and validates a Bearer JWT.
+    """Validate the Bearer JWT and return {user_id, role, ds_id, is_demo}.
 
-    Returns a dict: {user_id: int, role: str, ds_id: str}.
-    Raises AuthException (401 or 403) on any failure.
-
-    Security guarantees:
-    - Rejects missing, malformed, expired, wrong-secret, alg=none, and structurally
-      incomplete tokens (decode_access_token validates required claims).
-    - Verifies the subject user still exists in the database and that the token
-      claims are consistent with the stored account state.
-    - ds_id is NEVER taken from the request body — always from the verified token
-      and confirmed against the database record.
+    ds_id is never taken from the request body; it comes from the verified token
+    and must match the database record.
     """
-    token = _extract_bearer(authorization)
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise _unauthorized()
 
     try:
-        claims = decode_access_token(token)
-    except ExpiredTokenError:
-        raise AuthException(401, "UNAUTHORIZED", "Token has expired")
-    except InvalidTokenError:
-        raise AuthException(401, "UNAUTHORIZED", "Token is invalid")
+        claims = decode_access_token(credentials.credentials)
+    except (ExpiredTokenError, InvalidTokenError):
+        raise _unauthorized() from None
 
-    try:
-        sub_id = int(claims["sub"])
-    except (ValueError, KeyError):
-        raise AuthException(401, "UNAUTHORIZED", "Token is invalid")
+    sub_id = int(claims["sub"])  # format validated in decode_access_token
 
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT id, role, ds_id FROM users WHERE id = ?",
+            "SELECT id, role, ds_id, is_demo FROM users WHERE id = ?",
             (sub_id,),
         ).fetchone()
     finally:
         conn.close()
 
     if row is None:
-        raise AuthException(401, "UNAUTHORIZED", "User account no longer exists")
-
+        raise _unauthorized()
     if row["role"] != claims["role"] or row["ds_id"] != claims["ds_id"]:
-        raise AuthException(401, "UNAUTHORIZED", "Token claims do not match account state")
+        raise _unauthorized()
+    if not identity_allowed(row["is_demo"]):
+        raise _unauthorized()
 
-    return {"user_id": row["id"], "role": row["role"], "ds_id": row["ds_id"]}
+    return {
+        "user_id": row["id"],
+        "role": row["role"],
+        "ds_id": row["ds_id"],
+        "is_demo": bool(row["is_demo"]),
+    }
 
 
 def require_officer(user: dict = Depends(get_current_user)) -> dict:
-    """Dependency that additionally requires the officer role."""
     if user["role"] != "officer":
         raise AuthException(403, "FORBIDDEN_ROLE", "This endpoint requires the officer role")
     return user
 
 
 def require_farmer(user: dict = Depends(get_current_user)) -> dict:
-    """Dependency that additionally requires the farmer role."""
     if user["role"] != "farmer":
         raise AuthException(403, "FORBIDDEN_ROLE", "This endpoint requires the farmer role")
     return user

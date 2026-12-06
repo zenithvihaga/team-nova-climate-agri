@@ -1,0 +1,94 @@
+"""Shared test helpers: ordered module reload list and token minting."""
+
+from datetime import datetime, timedelta, timezone
+
+import jwt as pyjwt
+
+# Dependency order: settings first, routers and app last.
+BACKEND_MODULES = [
+    "backend.config",
+    "backend.constants",
+    "backend.envelope",
+    "backend.db",
+    "backend.security",
+    "backend.ratelimit",
+    "backend.invites",
+    "backend.impact",
+    "backend.deps",
+    "backend.weather_service",
+    "backend.sms",
+    "backend.uploads",
+    "backend.ai_adapter",
+    "backend.routes.auth",
+    "backend.routes.weather",
+    "backend.routes.features",
+    "backend.routes.alerts",
+    "backend.routes.ai_features",
+    "backend.main",
+    "backend.manage",
+]
+
+
+TEST_SECRET = "qa005b_test_secret_value_Zx81Lp0Wq7"
+
+
+def reload_backend(monkeypatch, tmp_path, **env) -> None:
+    """Point the backend at an isolated DB/data dir and reload every module."""
+    import importlib
+    import sys
+
+    base = {
+        "DB_PATH": str(tmp_path / "test.db"),
+        "JWT_SECRET": TEST_SECRET,
+        "CORS_ORIGINS": "http://localhost:5173",
+        "SMS_DRY_RUN": "1",
+        "DEMO_MODE": "1",
+        "OFFICER_INVITES_ENABLED": "0",
+        "NOVA_DATA_DIR": str(tmp_path / "data"),
+        "SMS_COOLDOWN_MIN": "30",
+        "TWILIO_ACCOUNT_SID": "",
+        "TWILIO_AUTH_TOKEN": "",
+        "TWILIO_FROM_NUMBER": "",
+    }
+    base.update(env)
+    (tmp_path / "data").mkdir(exist_ok=True)
+    for key, value in base.items():
+        monkeypatch.setenv(key, value)
+    for name in BACKEND_MODULES:
+        if name in sys.modules:
+            importlib.reload(sys.modules[name])
+
+
+def seed_user(phone: str, role: str, ds_id: str, *, is_demo: int = 1, password: str | None = None) -> int:
+    from backend.db import get_connection, init_schema
+    from backend.security import hash_password
+
+    conn = get_connection()
+    try:
+        init_schema(conn)
+        pw_hash = hash_password(password) if password else "x"
+        with conn:
+            conn.execute(
+                "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance) VALUES (?,?,?,?,?,?)",
+                (phone, role, ds_id, pw_hash, is_demo, "test"),
+            )
+        return conn.execute("SELECT id FROM users WHERE phone = ?", (phone,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def bearer(user_id: int, role: str, ds_id: str) -> dict:
+    return {"Authorization": "Bearer " + mint_token(TEST_SECRET, {"sub": str(user_id), "role": role, "ds_id": ds_id})}
+
+
+def mint_token(secret: str, claims: dict, *, exp_offset_s: int = 3600, omit: tuple = ()) -> str:
+    now = datetime.now(tz=timezone.utc)
+    payload = {
+        "iss": "team-nova-api",
+        "iat": now - timedelta(seconds=5),
+        "exp": now + timedelta(seconds=exp_offset_s),
+        **claims,
+    }
+    for key in omit:
+        payload.pop(key, None)
+    return pyjwt.encode(payload, secret, algorithm="HS256")

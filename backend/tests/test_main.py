@@ -6,18 +6,7 @@ from fastapi.testclient import TestClient
 
 _TEST_JWT_SECRET = "test_main_secret_key_32bytes_long"
 
-_MODULES_TO_RELOAD = [
-    "backend.config",
-    "backend.envelope",
-    "backend.db",
-    "backend.constants",
-    "backend.security",
-    "backend.routes.auth",
-    "backend.routes.features",
-    "backend.routes.weather",
-    "backend.deps",
-    "backend.main",
-]
+from backend.tests._helpers import BACKEND_MODULES as _MODULES_TO_RELOAD
 
 
 @pytest.fixture(autouse=True)

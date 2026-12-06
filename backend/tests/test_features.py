@@ -7,18 +7,7 @@ from fastapi.testclient import TestClient
 
 _TEST_JWT_SECRET = "test_features_secret_key_32bytes_"
 
-_MODULES_TO_RELOAD = [
-    "backend.config",
-    "backend.envelope",
-    "backend.db",
-    "backend.constants",
-    "backend.security",
-    "backend.routes.auth",
-    "backend.routes.features",
-    "backend.routes.weather",
-    "backend.deps",
-    "backend.main",
-]
+from backend.tests._helpers import BACKEND_MODULES as _MODULES_TO_RELOAD
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +58,8 @@ def _token_for(user_id: int, role: str, ds_id: str) -> str:
             "sub": str(user_id),
             "role": role,
             "ds_id": ds_id,
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
         },
         _TEST_JWT_SECRET,
@@ -227,28 +218,36 @@ def test_todo_complete_success(tmp_path, client):
 
 
 def test_todo_complete_idempotent(tmp_path, client):
-    """Submitting the same action twice must not count the impact twice."""
+    """A retry with the same Idempotency-Key must not count the impact twice."""
     uid = _seed_user(tmp_path, "+94771600002", "farmer", "KAL-BUL")
     token = _token_for(uid, "farmer", "KAL-BUL")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "retry-key-0001"}
 
-    r1 = client.post(
-        "/api/todo-complete",
-        json={"action": "irrigated_field", "acres": 1.0},
-        headers={"Authorization": f"Bearer {token}"},
-    )
+    r1 = client.post("/api/todo-complete", json={"action": "irrigated_field", "acres": 1.0}, headers=headers)
     assert r1.status_code == 200
     assert r1.json()["data"]["already_completed"] is False
 
-    r2 = client.post(
-        "/api/todo-complete",
-        json={"action": "irrigated_field", "acres": 5.0},  # different acres — still idempotent
-        headers={"Authorization": f"Bearer {token}"},
-    )
+    r2 = client.post("/api/todo-complete", json={"action": "irrigated_field", "acres": 5.0}, headers=headers)
     assert r2.status_code == 200
     data2 = r2.json()["data"]
     assert data2["already_completed"] is True
-    # Acres from the FIRST submission must be used, not the second
+    assert data2["task_id"] == r1.json()["data"]["task_id"]
+    # Acres from the FIRST submission must be used, not the retry
     assert data2["acres"] == 1.0
+
+
+def test_todo_complete_recurring_occurrences_are_recorded(tmp_path, client):
+    """QA-005B: the same action on another day / plot is a new legitimate occurrence."""
+    uid = _seed_user(tmp_path, "+94771600012", "farmer", "KAL-BUL")
+    token = _token_for(uid, "farmer", "KAL-BUL")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    r1 = client.post("/api/todo-complete", json={"action": "clear_drainage", "acres": 1.0}, headers=headers)
+    r2 = client.post("/api/todo-complete", json={"action": "clear_drainage", "acres": 2.0}, headers=headers)
+    assert r1.status_code == r2.status_code == 200
+    assert r1.json()["data"]["task_id"] != r2.json()["data"]["task_id"]
+    assert r2.json()["data"]["already_completed"] is False
+    assert r2.json()["data"]["impact"]["water_saved_l"] == 8000.0
 
 
 def test_todo_complete_negative_acres_rejected(tmp_path, client):

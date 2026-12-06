@@ -1,4 +1,33 @@
+"""Environment-driven settings for the Team Nova backend.
+
+Fail-fast rules:
+- JWT_SECRET must be present, at least 32 bytes, and not a known placeholder.
+- Numeric settings must parse and stay inside sane bounds.
+
+The repository-root ``.env`` is read (never written) unless NOVA_SKIP_DOTENV=1.
+Variables already present in the process environment always win over ``.env``.
+"""
+
 import os
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+MIN_JWT_SECRET_BYTES = 32
+_PLACEHOLDER_MARKERS = ("change_me", "changeme", "your_", "placeholder", "example")
+
+
+def _load_dotenv_if_allowed() -> None:
+    if os.getenv("NOVA_SKIP_DOTENV", "0") == "1":
+        return
+    env_file = _REPO_ROOT / ".env"
+    if not env_file.is_file():
+        return
+    try:
+        from dotenv import load_dotenv
+    except ImportError:  # python-dotenv is optional
+        return
+    load_dotenv(dotenv_path=env_file, override=False)
 
 
 def _require(key: str) -> str:
@@ -8,35 +37,80 @@ def _require(key: str) -> str:
     return val
 
 
+def _validate_jwt_secret(secret: str) -> str:
+    if len(secret.encode("utf-8")) < MIN_JWT_SECRET_BYTES:
+        raise RuntimeError(
+            f"JWT_SECRET must be at least {MIN_JWT_SECRET_BYTES} bytes long"
+        )
+    lowered = secret.lower()
+    if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+        raise RuntimeError("JWT_SECRET looks like a placeholder value; set a random secret")
+    if len(set(secret)) < 8:
+        raise RuntimeError("JWT_SECRET has too little variety; set a random secret")
+    return secret
+
+
+def _int_env(key: str, default: int, minimum: int, maximum: int) -> int:
+    raw = os.getenv(key)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"Environment variable '{key}' must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise RuntimeError(f"Environment variable '{key}' must be between {minimum} and {maximum}")
+    return value
+
+
+def _flag(key: str, default: str) -> bool:
+    return os.getenv(key, default).strip() == "1"
+
+
 class Settings:
     jwt_secret: str = ""
     db_path: str = ""
     nova_data_dir: str = ""
+    nova_ai_path: str = ""
     cors_origins: list[str] = []
     sms_dry_run: bool = True
-    demo_mode: bool = True
+    demo_mode: bool = False
+    officer_invites_enabled: bool = False
     sms_cooldown_min: int = 30
+    sms_max_segments: int = 2
     risk_sms_threshold: int = 80
     ai_mode: str = "auto"
     gemini_model: str = ""
     ai_timeout_s: int = 12
+    weather_timeout_s: int = 8
+    max_upload_bytes: int = 5 * 1024 * 1024
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_from_number: str = ""
 
     def __init__(self) -> None:
-        self.jwt_secret = _require("JWT_SECRET")
+        _load_dotenv_if_allowed()
+        self.jwt_secret = _validate_jwt_secret(_require("JWT_SECRET"))
         self.db_path = os.getenv("DB_PATH", "backend/nova.db")
         self.nova_data_dir = os.getenv("NOVA_DATA_DIR", "data")
+        self.nova_ai_path = os.getenv("NOVA_AI_PATH", str(_REPO_ROOT / "ai"))
         raw_cors = os.getenv("CORS_ORIGINS", "http://localhost:5173")
         self.cors_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
-        self.sms_dry_run = os.getenv("SMS_DRY_RUN", "1") != "0"
-        self.demo_mode = os.getenv("DEMO_MODE", "1") != "0"
-        self.sms_cooldown_min = int(os.getenv("SMS_COOLDOWN_MIN", "30"))
-        self.risk_sms_threshold = int(os.getenv("RISK_SMS_THRESHOLD", "80"))
-        self.ai_mode = os.getenv("AI_MODE", "auto")
+        # Real SMS only when SMS_DRY_RUN is exactly "0".
+        self.sms_dry_run = os.getenv("SMS_DRY_RUN", "1").strip() != "0"
+        # Fail closed: demo identities only when DEMO_MODE is exactly "1".
+        self.demo_mode = _flag("DEMO_MODE", "0")
+        # Invitation-based officer provisioning is pending team approval: off by default.
+        self.officer_invites_enabled = _flag("OFFICER_INVITES_ENABLED", "0")
+        self.sms_cooldown_min = _int_env("SMS_COOLDOWN_MIN", 30, 0, 24 * 60)
+        self.sms_max_segments = _int_env("SMS_MAX_SEGMENTS", 2, 1, 10)
+        self.risk_sms_threshold = _int_env("RISK_SMS_THRESHOLD", 80, 0, 100)
+        ai_mode = os.getenv("AI_MODE", "auto").strip().lower()
+        self.ai_mode = ai_mode if ai_mode in ("auto", "live", "cache") else "auto"
         self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-        self.ai_timeout_s = int(os.getenv("AI_TIMEOUT_S", "12"))
+        self.ai_timeout_s = _int_env("AI_TIMEOUT_S", 12, 1, 120)
+        self.weather_timeout_s = _int_env("WEATHER_TIMEOUT_S", 8, 1, 60)
+        self.max_upload_bytes = _int_env("MAX_UPLOAD_BYTES", 5 * 1024 * 1024, 1024, 20 * 1024 * 1024)
         self.twilio_account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
         self.twilio_auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
         self.twilio_from_number = os.getenv("TWILIO_FROM_NUMBER", "")

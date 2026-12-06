@@ -1,71 +1,59 @@
-import hmac
-import json
+"""Officer claim and login.
+
+Officer provisioning modes (QA-005B):
+- Public pattern codes (AGRI-{DISTRICT}-{DS}-2026) are predictable, so they only
+  ever create DEMO officers (is_demo=1), and only while DEMO_MODE=1.
+- Production officers can only be created from a random, single-use, expiring,
+  DS-bound invitation (NOVA-INV-...), and only while OFFICER_INVITES_ENABLED=1
+  (pending team approval of the contract change).
+- With neither enabled, provisioning is locked (503 SERVICE_UNAVAILABLE).
+"""
+
 import logging
 import re
 import sqlite3
-from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from ..constants import VALID_DS_IDS
 from ..config import settings
+from ..constants import VALID_DS_IDS
 from ..db import get_connection
+from ..deps import identity_allowed
 from ..envelope import error, ok
-from ..security import (  # noqa: F401
-    ExpiredTokenError,
-    InvalidTokenError,
-    create_access_token,
-    dummy_verify,
-    hash_password,
-    verify_password,
-)
+from ..invites import consume_invite, looks_like_invite, peek_invite_ds
+from ..ratelimit import claim_ip_limiter, login_ip_limiter, login_phone_failure_limiter
+from ..security import create_access_token, dummy_verify, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _CLAIM_CODE_RE = re.compile(r"^AGRI-([A-Z]{3})-([A-Z]{3})-2026$")
+_PHONE_RE = re.compile(r"^\+?[0-9]{9,15}$")
+
+_INVALID_CODE = "Invalid or expired officer claim code"
+_INVALID_CREDENTIALS = "Invalid credentials"
 
 
-# ---------------------------------------------------------------------------
-# D1 — Officer claim codes loaded from secret source at module load
-# ---------------------------------------------------------------------------
-
-def _load_claim_codes(nova_data_dir: str) -> dict[str, str] | None:
-    """Load officer claim codes from data/officer_codes.json if it exists."""
-    codes_path = Path(nova_data_dir) / "officer_codes.json"
-    if not codes_path.exists():
-        return None
-    try:
-        with open(codes_path, encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            logger.error("officer_codes.json must be a JSON object mapping ds_id to code")
-            return None
-        return {str(k): str(v) for k, v in data.items()}
-    except Exception as exc:  # noqa: BLE001
-        logger.error("Failed to load officer_codes.json: %s", exc)
-        return None
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
-_CLAIM_CODES: dict[str, str] | None = _load_claim_codes(settings.nova_data_dir)
-
-if _CLAIM_CODES is not None:
-    _CODES_MODE = "secret"
-elif settings.demo_mode:
-    _CODES_MODE = "demo"
-    logger.warning(
-        "DEMO MODE active: officer claim codes are not verified against a secret source. "
-        "data/officer_codes.json was not found. This configuration is UNSAFE for production."
+def _rate_limited() -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content=error("RATE_LIMITED", "Too many attempts. Please wait and try again."),
     )
-else:
-    _CODES_MODE = "locked"
-    logger.error(
-        "Officer provisioning is LOCKED: data/officer_codes.json not found and DEMO_MODE is 0. "
-        "Create data/officer_codes.json or set DEMO_MODE=1 to allow officer registration."
-    )
+
+
+def _bad_code() -> JSONResponse:
+    return JSONResponse(status_code=400, content=error("BAD_REQUEST", _INVALID_CODE))
+
+
+def _locked(message: str) -> JSONResponse:
+    return JSONResponse(status_code=503, content=error("SERVICE_UNAVAILABLE", message))
 
 
 # ---------------------------------------------------------------------------
@@ -73,9 +61,9 @@ else:
 # ---------------------------------------------------------------------------
 
 class OfficerClaimRequest(BaseModel):
-    phone: str
-    password: str
-    claim_code: str
+    phone: str = Field(max_length=20, examples=["+94770000101"])
+    password: str = Field(max_length=128, examples=["OfficerPass#2026"])
+    claim_code: str = Field(max_length=128, examples=["AGRI-KAL-BUL-2026"])
 
     @field_validator("phone", "password", "claim_code")
     @classmethod
@@ -84,10 +72,18 @@ class OfficerClaimRequest(BaseModel):
             raise ValueError("field must not be blank")
         return v
 
+    @field_validator("phone")
+    @classmethod
+    def phone_format(cls, v: str) -> str:
+        v = v.strip()
+        if not _PHONE_RE.match(v):
+            raise ValueError("phone must be 9-15 digits with an optional leading +")
+        return v
+
 
 class LoginRequest(BaseModel):
-    phone: str
-    password: str
+    phone: str = Field(max_length=20, examples=["+94700000001"])
+    password: str = Field(max_length=128, examples=["NovaDemo#2026"])
 
 
 # ---------------------------------------------------------------------------
@@ -95,117 +91,138 @@ class LoginRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/officer-claim", status_code=201)
-def officer_claim(body: OfficerClaimRequest) -> JSONResponse:
-    if _CODES_MODE == "locked":
-        return JSONResponse(
-            status_code=503,
-            content=error(
-                "SERVICE_UNAVAILABLE",
-                "Officer provisioning requires administrator-issued claim codes. "
-                "Contact the system administrator.",
-            ),
-        )
+def officer_claim(body: OfficerClaimRequest, request: Request) -> JSONResponse:
+    if claim_ip_limiter.hit(_client_ip(request)):
+        return _rate_limited()
 
-    m = _CLAIM_CODE_RE.match(body.claim_code)
-    if not m:
-        return JSONResponse(
-            status_code=400,
-            content=error("BAD_REQUEST", "Invalid officer claim code format"),
-        )
-
-    ds_id = f"{m.group(1)}-{m.group(2)}"
-    if ds_id not in VALID_DS_IDS:
-        return JSONResponse(
-            status_code=400,
-            content=error("BAD_REQUEST", "DS division is not in the pilot scope"),
-        )
-
-    # D1 — verify against secret source with constant-time comparison
-    if _CODES_MODE == "secret":
-        expected = _CLAIM_CODES.get(ds_id)  # type: ignore[union-attr]
-        if expected is None:
+    code = body.claim_code.strip()
+    if looks_like_invite(code):
+        if not settings.officer_invites_enabled:
+            return _locked("Invitation-based officer provisioning is not enabled.")
+        is_demo, provenance = 0, "invite"
+        ds_id = None  # resolved from the invitation inside the transaction
+    else:
+        if not settings.demo_mode:
+            return _locked(
+                "Officer provisioning requires an administrator-issued invitation. "
+                "Contact the system administrator."
+            )
+        m = _CLAIM_CODE_RE.match(code)
+        if not m:
             return JSONResponse(
                 status_code=400,
-                content=error("BAD_REQUEST", "No claim code has been issued for this DS division"),
+                content=error("BAD_REQUEST", "Invalid officer claim code format"),
             )
-        if not hmac.compare_digest(body.claim_code, expected):
+        ds_id = f"{m.group(1)}-{m.group(2)}"
+        if ds_id not in VALID_DS_IDS:
             return JSONResponse(
                 status_code=400,
-                content=error("BAD_REQUEST", "Invalid officer claim code"),
+                content=error("BAD_REQUEST", "DS division is not in the pilot scope"),
             )
+        is_demo, provenance = 1, "demo_claim"
 
     try:
         pw_hash = hash_password(body.password)
     except ValueError as exc:
-        return JSONResponse(
-            status_code=400,
-            content=error("BAD_REQUEST", str(exc)),
-        )
+        return JSONResponse(status_code=400, content=error("BAD_REQUEST", str(exc)))
 
     conn = get_connection()
     try:
         try:
             with conn:
+                if is_demo == 0:
+                    ds_id = peek_invite_ds(conn, code)
+                    if ds_id is None:
+                        return _bad_code()
+                existing = conn.execute(
+                    "SELECT 1 FROM officer_claims WHERE ds_id = ? AND is_demo = ?",
+                    (ds_id, is_demo),
+                ).fetchone()
+                if existing:
+                    return JSONResponse(
+                        status_code=403,
+                        content=error("DS_ALREADY_CLAIMED", "This DS division has already been claimed"),
+                    )
                 user_id: int = conn.execute(
-                    "INSERT INTO users (phone, role, ds_id, pw_hash) VALUES (?, 'officer', ?, ?)",
-                    (body.phone, ds_id, pw_hash),
+                    "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance) "
+                    "VALUES (?, 'officer', ?, ?, ?, ?)",
+                    (body.phone, ds_id, pw_hash, is_demo, provenance),
                 ).lastrowid  # type: ignore[assignment]
+                if is_demo == 0:
+                    consumed_ds = consume_invite(conn, code, user_id)
+                    if consumed_ds != ds_id:
+                        raise _InviteRace()
                 conn.execute(
-                    "INSERT INTO officer_claims (ds_id, user_id) VALUES (?, ?)",
-                    (ds_id, user_id),
+                    "INSERT INTO officer_claims (ds_id, user_id, is_demo) VALUES (?, ?, ?)",
+                    (ds_id, user_id, is_demo),
                 )
+        except _InviteRace:
+            return _bad_code()
         except sqlite3.IntegrityError as exc:
-            msg = str(exc)
-            if "officer_claims.ds_id" in msg:
+            if "officer_claims" in str(exc):
                 return JSONResponse(
                     status_code=403,
                     content=error("DS_ALREADY_CLAIMED", "This DS division has already been claimed"),
                 )
+            # Duplicate phone. Status kept at 409 pending contract-owner decision.
             return JSONResponse(
                 status_code=409,
                 content=error("BAD_REQUEST", "Phone number is already registered"),
             )
-
-        token = create_access_token({"sub": str(user_id), "role": "officer", "ds_id": ds_id})
-        return JSONResponse(
-            status_code=201,
-            content=ok({"token": token, "role": "officer", "ds_id": ds_id}),
-        )
     finally:
         conn.close()
 
+    token = create_access_token({"sub": str(user_id), "role": "officer", "ds_id": ds_id})
+    return JSONResponse(
+        status_code=201,
+        content=ok({
+            "token": token,
+            "role": "officer",
+            "ds_id": ds_id,
+            "account_type": "demo" if is_demo else "production",
+        }),
+    )
+
+
+class _InviteRace(Exception):
+    """Invite was consumed concurrently between peek and consume."""
+
 
 @router.post("/login")
-def login(body: LoginRequest) -> JSONResponse:
+def login(body: LoginRequest, request: Request) -> JSONResponse:
+    if login_ip_limiter.hit(_client_ip(request)):
+        return _rate_limited()
+    phone_key = body.phone.strip()
+    if login_phone_failure_limiter.is_limited(phone_key):
+        return _rate_limited()
+
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT id, pw_hash, role, ds_id FROM users WHERE phone = ?",
-            (body.phone,),
+            "SELECT id, pw_hash, role, ds_id, is_demo FROM users WHERE phone = ?",
+            (phone_key,),
         ).fetchone()
     finally:
         conn.close()
 
     if row is None:
-        # D3 — run bcrypt verify on dummy hash so timing matches the known-user path
         dummy_verify(body.password)
-        return JSONResponse(
-            status_code=401,
-            content=error("UNAUTHORIZED", "Invalid credentials"),
-        )
+        login_phone_failure_limiter.hit(phone_key)
+        return JSONResponse(status_code=401, content=error("UNAUTHORIZED", _INVALID_CREDENTIALS))
 
-    if not verify_password(body.password, row["pw_hash"]):
-        return JSONResponse(
-            status_code=401,
-            content=error("UNAUTHORIZED", "Invalid credentials"),
-        )
+    password_ok = verify_password(body.password, row["pw_hash"])
+    if not password_ok or not identity_allowed(row["is_demo"]):
+        login_phone_failure_limiter.hit(phone_key)
+        return JSONResponse(status_code=401, content=error("UNAUTHORIZED", _INVALID_CREDENTIALS))
 
-    token = create_access_token({
-        "sub": str(row["id"]),
-        "role": row["role"],
-        "ds_id": row["ds_id"],
-    })
+    login_phone_failure_limiter.reset(phone_key)
+    token = create_access_token({"sub": str(row["id"]), "role": row["role"], "ds_id": row["ds_id"]})
     return JSONResponse(
         status_code=200,
-        content=ok({"token": token, "role": row["role"], "ds_id": row["ds_id"]}),
+        content=ok({
+            "token": token,
+            "role": row["role"],
+            "ds_id": row["ds_id"],
+            "account_type": "demo" if row["is_demo"] else "production",
+        }),
     )

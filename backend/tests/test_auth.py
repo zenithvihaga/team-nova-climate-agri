@@ -9,18 +9,7 @@ from fastapi.testclient import TestClient
 # A 32-byte key to avoid PyJWT InsecureKeyLengthWarning in tests
 _TEST_JWT_SECRET = "test_auth_secret_key_32bytes_long"
 
-_MODULES_TO_RELOAD = [
-    "backend.config",
-    "backend.envelope",
-    "backend.db",
-    "backend.constants",
-    "backend.security",
-    "backend.routes.auth",
-    "backend.routes.features",
-    "backend.routes.weather",
-    "backend.deps",
-    "backend.main",
-]
+from backend.tests._helpers import BACKEND_MODULES as _MODULES_TO_RELOAD
 
 
 @pytest.fixture(autouse=True)
@@ -128,19 +117,19 @@ def test_officer_claim_long_password_rejected(client):
 
 
 # ---------------------------------------------------------------------------
-# D1 regression — codes file verification
+# QA-005B regression — public codes never provision outside demo mode
 # ---------------------------------------------------------------------------
 
-def test_officer_claim_verified_against_codes_file(tmp_path, monkeypatch):
-    """When officer_codes.json exists, only the codes listed in it are accepted."""
-    codes = {"KAL-BUL": "AGRI-KAL-BUL-2026", "KAL-AGA": "AGRI-KAL-AGA-2026"}
+def test_public_code_locked_when_not_demo_even_with_codes_file(tmp_path, monkeypatch):
+    """officer_codes.json holding the public pattern must not re-enable provisioning."""
+    codes = {"KAL-BUL": "AGRI-KAL-BUL-2026"}
     (tmp_path / "officer_codes.json").write_text(json.dumps(codes), encoding="utf-8")
 
     monkeypatch.setenv("DB_PATH", str(tmp_path / "d1_test.db"))
     monkeypatch.setenv("JWT_SECRET", _TEST_JWT_SECRET)
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173")
     monkeypatch.setenv("SMS_DRY_RUN", "1")
-    monkeypatch.setenv("DEMO_MODE", "0")  # codes file present, demo mode off
+    monkeypatch.setenv("DEMO_MODE", "0")
     monkeypatch.setenv("NOVA_DATA_DIR", str(tmp_path))
 
     for mod_name in _MODULES_TO_RELOAD:
@@ -149,31 +138,13 @@ def test_officer_claim_verified_against_codes_file(tmp_path, monkeypatch):
 
     import backend.main as main_mod
     with TestClient(main_mod.app) as c:
-        # Correct code from the file → should succeed
         resp = c.post("/api/auth/officer-claim", json={
             "phone": "+94771000001",
             "password": "Pass2026!",
             "claim_code": "AGRI-KAL-BUL-2026",
         })
-        assert resp.status_code == 201, resp.json()
-
-        # Wrong code for the same ds_id → should fail even though format is valid
-        resp2 = c.post("/api/auth/officer-claim", json={
-            "phone": "+94771000002",
-            "password": "Pass2026!",
-            "claim_code": "AGRI-KAL-AGA-2026",  # valid ds_id but KAL-BUL already claimed
-        })
-        # KAL-AGA was not yet claimed, but this is a valid code — should succeed
-        assert resp2.status_code == 201, resp2.json()
-
-        # A ds_id not in the codes file → 400
-        resp3 = c.post("/api/auth/officer-claim", json={
-            "phone": "+94771000003",
-            "password": "Pass2026!",
-            "claim_code": "AGRI-KAL-PAL-2026",  # not in codes file
-        })
-        assert resp3.status_code == 400
-        assert resp3.json()["error"]["code"] == "BAD_REQUEST"
+        assert resp.status_code == 503, resp.json()
+        assert resp.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
 
 
 # ---------------------------------------------------------------------------
@@ -287,7 +258,9 @@ def test_decode_expired_token_raises(isolated_env):
             "sub": "1",
             "role": "officer",
             "ds_id": "KAL-BUL",
-            "exp": datetime.now(tz=timezone.utc) - timedelta(seconds=10),
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
+            "exp": datetime.now(tz=timezone.utc) - timedelta(minutes=10),
         },
         _TEST_JWT_SECRET,
         algorithm="HS256",
@@ -319,6 +292,8 @@ def test_decode_token_missing_ds_id_raises(isolated_env):
             "sub": "1",
             "role": "officer",
             # ds_id intentionally omitted
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
         },
         _TEST_JWT_SECRET,
@@ -339,6 +314,8 @@ def test_decode_token_invalid_role_raises(isolated_env):
             "sub": "1",
             "role": "admin",  # not in SUPPORTED_ROLES
             "ds_id": "KAL-BUL",
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
         },
         _TEST_JWT_SECRET,
@@ -359,6 +336,8 @@ def test_decode_token_invalid_ds_id_raises(isolated_env):
             "sub": "1",
             "role": "officer",
             "ds_id": "COL-COL",  # not in VALID_DS_IDS
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
         },
         _TEST_JWT_SECRET,
@@ -379,6 +358,8 @@ def test_decode_token_missing_sub_raises(isolated_env):
             # sub intentionally omitted
             "role": "officer",
             "ds_id": "KAL-BUL",
+            "iss": "team-nova-api",
+            "iat": datetime.now(tz=timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
         },
         _TEST_JWT_SECRET,
