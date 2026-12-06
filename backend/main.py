@@ -1,14 +1,18 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
 from .db import get_connection, init_schema
+from .deps import AuthException
 from .envelope import error, ok
 from .routes.auth import router as auth_router
+from .routes.features import router as features_router
+from .routes.weather import router as weather_router
 
 
 @asynccontextmanager
@@ -30,6 +34,29 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(features_router)
+app.include_router(weather_router)
+
+
+@app.exception_handler(AuthException)
+async def auth_exception_handler(request: Request, exc: AuthException) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error(exc.error_code, exc.detail),
+    )
+
+
+@app.exception_handler(FastAPIHTTPException)
+async def http_exception_handler(request: Request, exc: FastAPIHTTPException) -> JSONResponse:
+    if isinstance(exc.detail, dict) and "code" in exc.detail:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error(exc.detail["code"], exc.detail.get("message", "")),
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error("HTTP_ERROR", str(exc.detail)),
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -67,49 +94,3 @@ async def generic_handler(request: Request, exc: Exception) -> JSONResponse:
 @app.get("/health")
 def health() -> dict:
     return ok({"service": "nova-api", "status": "healthy"})
-
-
-# ---------------------------------------------------------------------------
-# Route stubs — HTTP 501 until API schema expansion is complete
-# ---------------------------------------------------------------------------
-
-def _not_implemented() -> JSONResponse:
-    return JSONResponse(
-        status_code=501,
-        content=error("NOT_IMPLEMENTED", "Endpoint pending API schema definition"),
-    )
-
-
-@app.get("/api/weather/{ds_id}")
-def weather(ds_id: str) -> JSONResponse:
-    return _not_implemented()
-
-
-@app.post("/api/crop-plan")
-def crop_plan() -> JSONResponse:
-    return _not_implemented()
-
-
-@app.post("/api/plant-doctor")
-def plant_doctor() -> JSONResponse:
-    return _not_implemented()
-
-
-@app.post("/api/todo-complete")
-def todo_complete() -> JSONResponse:
-    return _not_implemented()
-
-
-@app.post("/api/alerts/send")
-def alerts_send() -> JSONResponse:
-    return _not_implemented()
-
-
-@app.post("/api/damage-report")
-def damage_report() -> JSONResponse:
-    return _not_implemented()
-
-
-@app.get("/api/officer/dashboard")
-def officer_dashboard() -> JSONResponse:
-    return _not_implemented()
