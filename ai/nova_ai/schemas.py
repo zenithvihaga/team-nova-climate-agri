@@ -34,9 +34,31 @@ RAW_MM_PATTERN = re.compile(
 _RAW_MM_PATTERN = RAW_MM_PATTERN
 
 
+# GSM 03.38 default alphabet and its extension table (extension chars cost 2 units).
+GSM7_BASIC_CHARS = (
+    "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\x1bÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?"
+    "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+)
+GSM7_EXTENSION_CHARS = "^{}\\[~]|€"
+_GSM7_BASIC_SET = frozenset(GSM7_BASIC_CHARS)
+_GSM7_EXTENSION_SET = frozenset(GSM7_EXTENSION_CHARS)
+
+
+def sms_is_gsm7(text: str) -> bool:
+    """True if every character is encodable in GSM-7 (basic or extension table)."""
+    return all(ch in _GSM7_BASIC_SET or ch in _GSM7_EXTENSION_SET for ch in text)
+
+
+def sms_length(text: str) -> int:
+    """SMS length in encoding units: GSM-7 septets (extension = 2) or UTF-16 code units."""
+    if sms_is_gsm7(text):
+        return sum(2 if ch in _GSM7_EXTENSION_SET else 1 for ch in text)
+    return len(text.encode("utf-16-le")) // 2
+
+
 def sms_max_chars(text: str) -> int:
-    """Return the SMS limit: Unicode (UCS-2) if any non-ASCII char, else GSM-7."""
-    return SMS_MAX_CHARS_UNICODE if any(ord(ch) > 127 for ch in text) else SMS_MAX_CHARS_GSM
+    """Return the SMS limit: 96 if any non-GSM-7 char (UCS-2), else 159 (GSM-7)."""
+    return SMS_MAX_CHARS_GSM if sms_is_gsm7(text) else SMS_MAX_CHARS_UNICODE
 
 
 class RiskAlertIn(BaseModel):
@@ -61,8 +83,8 @@ class RiskAlertOut(BaseModel):
     )
     sms_text: str = Field(
         description=(
-            "Concise SMS within 2 segments: at most 96 chars if it contains any "
-            "non-ASCII character (Sinhala/Tamil), else at most 159; no raw 'mm'."
+            "Concise SMS within 2 segments: at most 96 UTF-16 units if it contains any "
+            "non-GSM-7 character (Sinhala/Tamil), else at most 159 GSM-7 units; no raw 'mm'."
         )
     )
     lang: LanguageCode
@@ -81,12 +103,11 @@ class RiskAlertOut(BaseModel):
 
     @model_validator(mode="after")
     def validate_sms_length(self) -> "RiskAlertOut":
-        """Enforce the 2-segment SMS limit (96 Unicode / 159 GSM characters)."""
+        """Enforce the 2-segment SMS limit (96 UTF-16 units / 159 GSM-7 units)."""
         limit = sms_max_chars(self.sms_text)
-        if len(self.sms_text) > limit:
-            raise ValueError(
-                f"sms_text must be at most {limit} characters (got {len(self.sms_text)})"
-            )
+        length = sms_length(self.sms_text)
+        if length > limit:
+            raise ValueError(f"sms_text must be at most {limit} SMS units (got {length})")
         return self
 
 
@@ -144,6 +165,8 @@ __all__ = [
     "SMS_MAX_CHARS_UNICODE",
     "RAW_MM_PATTERN",
     "sms_max_chars",
+    "sms_length",
+    "sms_is_gsm7",
     "RiskAlertIn",
     "RiskAlertOut",
     "PlantDiagnosis",
