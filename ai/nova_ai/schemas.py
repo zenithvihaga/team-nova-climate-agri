@@ -18,16 +18,17 @@ SMS_MAX_CHARS_GSM = 159
 SMS_MAX_CHARS_UNICODE = 96
 
 # Raw rainfall units in English, Sinhala and Tamil, with or without a number.
+_SI_TA_MM_UNITS = r"(?:මිලිමීටර\S*|මි\.\s*මී\.?|மில்லிமீட்டர்\S*|மி\.\s*மீ\.?)"
 RAW_MM_PATTERN = re.compile(
     r"(?i)"
-    r"(?:\d+(?:[.,]\d+)?\s*)?"
+    # Sinhala/Tamil unit written before its number ("මි.මී. 40"); never eats "88%".
+    rf"{_SI_TA_MM_UNITS}(?:\s*\d+(?:[.,]\d+)?(?![\d%]))?"
+    # Any unit with an optional preceding number ("25mm", "40 මි.මී.").
+    r"|(?:\d+(?:[.,]\d+)?\s*)?"
     r"(?:"
     r"(?<![A-Za-z])millimet(?:re|er)s?\b"
     r"|(?<![A-Za-z])mm\b"
-    r"|මිලිමීටර\S*"
-    r"|මි\.\s*මී\.?"
-    r"|மில்லிமீட்டர்\S*"
-    r"|மி\.\s*மீ\.?"
+    rf"|{_SI_TA_MM_UNITS}"
     r")"
 )
 _RAW_MM_PATTERN = RAW_MM_PATTERN
