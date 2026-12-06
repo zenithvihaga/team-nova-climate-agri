@@ -1,0 +1,346 @@
+{
+  "meta": {
+    "version": "1.1",
+    "updated": "2026-12-06",
+    "pilot_scope": "3 districts x 4 DS = 12 DS",
+    "soil_zone_source": "Department of Agriculture agro-ecological zone map (DS-level approximation); entries marked needs_check must be confirmed on the DOA map before the pitch",
+    "officer_code_note": "Demo codes only. Officer claim also requires officer_id + password (POST /api/auth/officer-claim)."
+  },
+  "ds_divisions": [
+    {
+      "ds_id": "KAL-BUL",
+      "district": "Kalutara",
+      "district_si": "කළුතර",
+      "district_ta": "களுத்துறை",
+      "name_si": "බුලත්සිංහල",
+      "name_ta": "புளத்சிங்கள",
+      "name_en": "Bulathsinhala",
+      "lat": 6.6525,
+      "lon": 80.1776,
+      "soil_zone": "WL1a",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-KAL-BUL-2026",
+      "gn_samples": [
+        "Bulathsinhala North",
+        "Delmella",
+        "Govinna North",
+        "Kobawaka North",
+        "Egaloya"
+      ],
+      "main_crops": [
+        "paddy",
+        "rubber",
+        "cinnamon",
+        "banana"
+      ]
+    },
+    {
+      "ds_id": "KAL-AGA",
+      "district": "Kalutara",
+      "district_si": "කළුතර",
+      "district_ta": "களுத்துறை",
+      "name_si": "අගලවත්ත",
+      "name_ta": "அகலவத்த",
+      "name_en": "Agalawatta",
+      "lat": 6.5108,
+      "lon": 80.1656,
+      "soil_zone": "WL1a",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-KAL-AGA-2026",
+      "gn_samples": [
+        "Agalawatta",
+        "Omatta",
+        "Pimbura",
+        "Kakulandala North",
+        "Wadurabba"
+      ],
+      "main_crops": [
+        "paddy",
+        "rubber",
+        "cinnamon",
+        "banana"
+      ]
+    },
+    {
+      "ds_id": "KAL-PAL",
+      "district": "Kalutara",
+      "district_si": "කළුතර",
+      "district_ta": "களுத்துறை",
+      "name_si": "පාලින්දනුවර",
+      "name_ta": "பாலிந்தநுவர",
+      "name_en": "Palindanuwara",
+      "lat": 6.5088,
+      "lon": 80.2749,
+      "soil_zone": "WL1a",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-KAL-PAL-2026",
+      "gn_samples": [
+        "Baduraliya",
+        "Bellana",
+        "Bellana East",
+        "Pelada",
+        "Morapitiya"
+      ],
+      "main_crops": [
+        "paddy",
+        "rubber",
+        "tea",
+        "cinnamon"
+      ]
+    },
+    {
+      "ds_id": "KAL-BER",
+      "district": "Kalutara",
+      "district_si": "කළුතර",
+      "district_ta": "களுத்துறை",
+      "name_si": "බේරුවල",
+      "name_ta": "பேருவளை",
+      "name_en": "Beruwala",
+      "lat": 6.4935,
+      "lon": 80.0058,
+      "soil_zone": "WL2a",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "needs_check",
+      "officer_code": "AGRI-KAL-BER-2026",
+      "gn_samples": [
+        "Beruwala Town",
+        "Payagala North",
+        "Maggona East",
+        "Maradana",
+        "Maligahena"
+      ],
+      "main_crops": [
+        "paddy",
+        "coconut",
+        "cinnamon",
+        "banana"
+      ]
+    },
+    {
+      "ds_id": "ANU-NUW",
+      "district": "Anuradhapura",
+      "district_si": "අනුරාධපුරය",
+      "district_ta": "அனுராதபுரம்",
+      "name_si": "නුවරගම් පළාත",
+      "name_ta": "நுவரகம் பளாத்த",
+      "name_en": "Nuwaragam Palatha East",
+      "lat": 8.4186,
+      "lon": 80.3557,
+      "soil_zone": "DL1b",
+      "soil_type": "reddish_brown_earth",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-ANU-NUW-2026",
+      "gn_samples": [
+        "Abhayawewa",
+        "Isurumuniya",
+        "Elayapattuwa",
+        "Pandulagama",
+        "Sucharithagama"
+      ],
+      "main_crops": [
+        "paddy",
+        "maize",
+        "chilli",
+        "big_onion"
+      ]
+    },
+    {
+      "ds_id": "ANU-KEK",
+      "district": "Anuradhapura",
+      "district_si": "අනුරාධපුරය",
+      "district_ta": "அனுராதபுரம்",
+      "name_si": "කැකිරාව",
+      "name_ta": "கெக்கிராவ",
+      "name_en": "Kekirawa",
+      "lat": 8.0672,
+      "lon": 80.6153,
+      "soil_zone": "DL1b",
+      "soil_type": "reddish_brown_earth",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-ANU-KEK-2026",
+      "gn_samples": [
+        "Kekirawa Town",
+        "Maradankadawala",
+        "Ganewalpola",
+        "Madatugama"
+      ],
+      "main_crops": [
+        "paddy",
+        "big_onion",
+        "maize",
+        "tomato"
+      ]
+    },
+    {
+      "ds_id": "ANU-THA",
+      "district": "Anuradhapura",
+      "district_si": "අනුරාධපුරය",
+      "district_ta": "அனுராதபுரம்",
+      "name_si": "තඹුත්තේගම",
+      "name_ta": "தம்புத்தேகம",
+      "name_en": "Thambuttegama",
+      "lat": 8.1509,
+      "lon": 80.3176,
+      "soil_zone": "DL1b",
+      "soil_type": "reddish_brown_earth",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-ANU-THA-2026",
+      "gn_samples": [
+        "Thambuttegama",
+        "Hurigaswewa",
+        "Helambawewa",
+        "Makulewa",
+        "Jayasirigama"
+      ],
+      "main_crops": [
+        "paddy",
+        "banana",
+        "tomato",
+        "chilli"
+      ]
+    },
+    {
+      "ds_id": "ANU-MED",
+      "district": "Anuradhapura",
+      "district_si": "අනුරාධපුරය",
+      "district_ta": "அனுராதபுரம்",
+      "name_si": "මැදවච්චිය",
+      "name_ta": "மதவாச்சி",
+      "name_en": "Medawachchiya",
+      "lat": 8.5786,
+      "lon": 80.485,
+      "soil_zone": "DL1b",
+      "soil_type": "reddish_brown_earth",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-ANU-MED-2026",
+      "gn_samples": [
+        "Medawachchiya West",
+        "Medawachchiya East",
+        "Poonewa",
+        "Prabodhagama",
+        "Kidawarankulama"
+      ],
+      "main_crops": [
+        "paddy",
+        "maize",
+        "chilli",
+        "groundnut"
+      ]
+    },
+    {
+      "ds_id": "NUE-NUE",
+      "district": "Nuwara Eliya",
+      "district_si": "නුවරඑළිය",
+      "district_ta": "நுவரெலியா",
+      "name_si": "නුවරඑළිය",
+      "name_ta": "நுவரெலியா",
+      "name_en": "Nuwara Eliya",
+      "lat": 6.9708,
+      "lon": 80.7832,
+      "soil_zone": "WU3",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "high",
+      "officer_code": "AGRI-NUE-NUE-2026",
+      "gn_samples": [
+        "Nuwara Eliya Central",
+        "Bambarakele",
+        "Nanuoya",
+        "Seethaeliya",
+        "Kandapola Central"
+      ],
+      "main_crops": [
+        "potato",
+        "carrot",
+        "cabbage",
+        "leeks"
+      ]
+    },
+    {
+      "ds_id": "NUE-WAL",
+      "district": "Nuwara Eliya",
+      "district_si": "නුවරඑළිය",
+      "district_ta": "நுவரெலியா",
+      "name_si": "වලපනේ",
+      "name_ta": "வலப்பனை",
+      "name_en": "Walapane",
+      "lat": 7.0759,
+      "lon": 80.8913,
+      "soil_zone": "IU3",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "needs_check",
+      "officer_code": "AGRI-NUE-WAL-2026",
+      "gn_samples": [
+        "Walapane",
+        "Padiyapelella",
+        "Highforest",
+        "Watagepatha",
+        "Udamadura"
+      ],
+      "main_crops": [
+        "potato",
+        "tomato",
+        "beans",
+        "tea"
+      ]
+    },
+    {
+      "ds_id": "NUE-HAN",
+      "district": "Nuwara Eliya",
+      "district_si": "නුවරඑළිය",
+      "district_ta": "நுவரெலியா",
+      "name_si": "හඟුරන්කෙත",
+      "name_ta": "ஹங்குராங்கெத்த",
+      "name_en": "Hanguranketha",
+      "lat": 7.123,
+      "lon": 80.7768,
+      "soil_zone": "IU3",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "needs_check",
+      "officer_code": "AGRI-NUE-HAN-2026",
+      "gn_samples": [
+        "Rikillagaskada",
+        "Madanwala",
+        "Karalliyadda",
+        "Dimbulkumbura",
+        "Bogahalanda"
+      ],
+      "main_crops": [
+        "tomato",
+        "beans",
+        "carrot",
+        "paddy"
+      ]
+    },
+    {
+      "ds_id": "NUE-KOT",
+      "district": "Nuwara Eliya",
+      "district_si": "නුවරඑළිය",
+      "district_ta": "நுவரெலியா",
+      "name_si": "කොත්මලේ",
+      "name_ta": "கொத்மலை",
+      "name_en": "Kotmale",
+      "lat": 7.043,
+      "lon": 80.6511,
+      "soil_zone": "WU2a",
+      "soil_type": "red_yellow_podzolic",
+      "soil_zone_confidence": "needs_check",
+      "officer_code": "AGRI-NUE-KOT-2026",
+      "gn_samples": [
+        "Mavela",
+        "Kadadora",
+        "Beramana North",
+        "Hapugasthalawa",
+        "Kolapathana"
+      ],
+      "main_crops": [
+        "tea",
+        "paddy",
+        "beans",
+        "tomato"
+      ]
+    }
+  ]
+}
