@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -11,6 +12,7 @@ from .. import config
 from ..client import generate_json, run_with_fallback
 from ..prompts import PLANT_DOCTOR_SYSTEM_PROMPT
 from ..schemas import RAW_MM_PATTERN, LanguageCode, PlantDiagnosis
+from ..validation import require_core_crop, require_lang, require_range
 
 # Rain Guard thresholds (deterministic): no spraying when either is reached.
 RAIN_GUARD_PROB_PCT = 60
@@ -62,6 +64,43 @@ _RAIN_WARNINGS: dict[LanguageCode, str] = {
     "ta": "மழை வாய்ப்பு அதிகமாக உள்ளதால் தற்போது தெளிப்பதைத் தவிர்க்கவும்.",
     "en": "Rain risk is high over the next 48 hours; do not spray now.",
 }
+
+
+_NO_HEAVY_RAIN: dict[LanguageCode, str] = {
+    "si": "ඉදිරි පැය 48 තුළ තද වැසි අපේක්ෂා නොකෙරේ.",
+    "ta": "அடுத்த 48 மணி நேரத்தில் கனமழை எதிர்பார்க்கப்படவில்லை.",
+    "en": "No heavy rain expected in the next 48 hours.",
+}
+
+_SAFE_STEPS: dict[LanguageCode, tuple[str, ...]] = {
+    "si": (
+        "ආසාදිත කොළ ඉවත් කර විනාශ කරන්න.",
+        "ජලාපවහනය සහ පැළ අතර ඉඩ වැඩි කරන්න.",
+        "අනුමත ප්‍රතිකාර සඳහා කෘෂිකර්ම උපදේශකවරයා හමුවන්න.",
+    ),
+    "ta": (
+        "பாதிக்கப்பட்ட இலைகளை அகற்றி அழிக்கவும்.",
+        "வடிகால் மற்றும் செடிகளுக்கிடையிலான இடைவெளியை மேம்படுத்தவும்.",
+        "அங்கீகரிக்கப்பட்ட சிகிச்சைக்கு விவசாய ஆலோசகரைச் சந்திக்கவும்.",
+    ),
+    "en": (
+        "Remove and destroy infected leaves.",
+        "Improve drainage and plant spacing.",
+        "Meet your agriculture advisor for an approved treatment.",
+    ),
+}
+MIN_TREATMENT_STEPS = 2
+
+# Chemical amounts / dosages: never shown to farmers (no dosages policy).
+_DOSAGE_RE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:ml|l|g|kg|mg|cc|tsp|tbsp|oz|ppm)(?![A-Za-z])"
+    r"|\d+(?:[.,]\d+)?\s*%"
+    r"|per\s+lit(?:re|er)|ml\s*/\s*l\b|g\s*/\s*l\b|/\s*l\b|per\s+acre|per\s+ha\b"
+    r"|මි\.ලී|ග්‍රෑම්|ලීටරයට"
+    r"|மி\.லி|கிராம்|லிட்டருக்கு",
+    re.IGNORECASE,
+)
+_SPRAY_RE = re.compile(r"spray|ඉසින්න|தெளி", re.IGNORECASE)
 
 
 class _PlantLLMOut(BaseModel):
@@ -145,10 +184,17 @@ def diagnose(
 ) -> PlantDiagnosis:
     """Diagnose crop leaf condition with deterministic weather and confidence guards.
 
-    The LLM only proposes ``disease_id``, ``confidence``, ``rain_warning`` and
-    ``treatment_steps``. Python maps ids outside the catalog to ``unknown``,
-    takes ``name`` from the catalog and computes ``spray_now`` deterministically.
+    The LLM only proposes ``disease_id``, ``confidence`` and ``treatment_steps``.
+    Python maps ids outside the catalog (or of another crop) to ``unknown``,
+    takes ``name`` from the catalog, computes ``spray_now`` and ``rain_warning``
+    deterministically and drops dosage or unsafe spray steps. Raises
+    ValueError for invalid caller input.
     """
+    require_lang(lang)
+    crop = require_core_crop(crop)
+    require_range("rain_prob_48h", rain_prob_48h, 0, 100)
+    require_range("rain_mm_48h", rain_mm_48h, 0, None)
+
     catalog = _load_diseases_catalog()
     by_id = _catalog_by_id(catalog)
     rain_words = _describe_rain_qualitative(rain_prob_48h, rain_mm_48h)
@@ -186,8 +232,10 @@ def diagnose(
 
     disease_id = result.disease_id.strip()
     confidence = float(result.confidence)
-    if disease_id in by_id:
-        name = _localized_name(by_id[disease_id], disease_id, lang)
+    entry = by_id.get(disease_id)
+    entry_crop = str(entry.get("crop_id") or entry.get("crop") or "").strip().lower() if entry else ""
+    if entry is not None and entry_crop == crop:
+        name = _localized_name(entry, disease_id, lang)
     else:
         disease_id = UNKNOWN_DISEASE_ID
         confidence = min(confidence, UNKNOWN_MAX_CONFIDENCE)
@@ -201,15 +249,23 @@ def diagnose(
         and confidence >= LOW_CONFIDENCE_THRESHOLD
     )
 
-    rain_warning = " ".join(RAW_MM_PATTERN.sub("", result.rain_warning).split())
-    if rain_guard and not rain_warning:
-        rain_warning = _RAIN_WARNINGS.get(lang, _RAIN_WARNINGS["en"])
+    # Deterministic rain warning: the model's rain_warning is ignored.
+    rain_warning = (_RAIN_WARNINGS if rain_guard else _NO_HEAVY_RAIN)[lang]
 
-    steps = [
-        " ".join(RAW_MM_PATTERN.sub("", step).split())
-        for step in result.treatment_steps
-    ]
-    steps = [step for step in steps if step]
+    steps: list[str] = []
+    for raw_step in result.treatment_steps:
+        if _DOSAGE_RE.search(raw_step):
+            continue
+        if not spray_now and _SPRAY_RE.search(raw_step):
+            continue
+        step = " ".join(RAW_MM_PATTERN.sub("", raw_step).split())
+        if step and step not in steps:
+            steps.append(step)
+    for safe_step in _SAFE_STEPS[lang]:
+        if len(steps) >= MIN_TREATMENT_STEPS:
+            break
+        if safe_step not in steps:
+            steps.append(safe_step)
 
     if confidence < LOW_CONFIDENCE_THRESHOLD:
         consult = _CONSULT_MESSAGES.get(lang, _CONSULT_MESSAGES["en"])
