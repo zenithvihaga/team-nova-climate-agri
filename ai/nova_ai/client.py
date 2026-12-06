@@ -26,6 +26,14 @@ def _safe_error_text(exc: BaseException) -> str:
     return msg
 
 
+def _is_quota_exhausted(exc: BaseException) -> bool:
+    """True for HTTP 429 / RESOURCE_EXHAUSTED errors from the Gemini API."""
+    if getattr(exc, "code", None) == 429:
+        return True
+    status = getattr(exc, "status", None)
+    return isinstance(status, str) and status.upper() == "RESOURCE_EXHAUSTED"
+
+
 def _detect_image_mime(data: bytes) -> str:
     """Detect common image MIME types from magic bytes."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -122,6 +130,9 @@ def generate_json(
                 config.GEMINI_MODEL,
                 _safe_error_text(exc),
             )
+            if _is_quota_exhausted(exc):
+                # Retrying a 429 only burns more quota; fail fast so fallback runs.
+                break
 
     assert last_exc is not None
     raise last_exc

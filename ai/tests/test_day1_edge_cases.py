@@ -343,3 +343,54 @@ def test_with_fallback_decorator(monkeypatch: pytest.MonkeyPatch) -> None:
     res = _broken("x")
     assert isinstance(res, TriageResult) and res.is_fallback is True
     assert res.reason == fallback._TRIAGE_GENERIC["ta"]["reason"]
+
+
+def test_generate_json_does_not_retry_on_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    import nova_ai.client as client
+    from google.genai import errors
+
+    calls: list[int] = []
+
+    class _Models:
+        def generate_content(self, **_: Any) -> None:
+            calls.append(1)
+            raise errors.ClientError(
+                429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}}
+            )
+
+    class _Client:
+        models = _Models()
+
+    monkeypatch.setattr(client, "get_client", lambda: _Client())
+    with pytest.raises(errors.ClientError):
+        client.generate_json("p", TriageResult)
+    assert len(calls) == 1
+
+    # In auto mode the 429 goes straight to the generic fallback.
+    res = client.run_with_fallback(
+        "triage", {"lang": "en"}, TriageResult, lambda: client.generate_json("p", TriageResult)
+    )
+    assert res.is_fallback is True
+    assert len(calls) == 2
+
+
+def test_generate_json_still_retries_on_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    import nova_ai.client as client
+    from google.genai import errors
+
+    calls: list[int] = []
+
+    class _Models:
+        def generate_content(self, **_: Any) -> None:
+            calls.append(1)
+            raise errors.ServerError(
+                503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "busy"}}
+            )
+
+    class _Client:
+        models = _Models()
+
+    monkeypatch.setattr(client, "get_client", lambda: _Client())
+    with pytest.raises(errors.ServerError):
+        client.generate_json("p", TriageResult)
+    assert len(calls) == 2
