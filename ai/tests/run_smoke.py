@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -133,13 +134,16 @@ def _has_raw_mm(*texts: str) -> bool:
     return any(RAW_MM_PATTERN.search(t) for t in texts)
 
 
-def _preflight() -> tuple[bool, str]:
-    """List models once; report whether GEMINI_MODEL is available."""
-    try:
+def _preflight(executor: ThreadPoolExecutor) -> tuple[bool, str]:
+    """List models once (same executor + timeout); report whether GEMINI_MODEL is available."""
+
+    def _list() -> list[str]:
         client = get_client()
-        names = [str(getattr(m, "name", "")) for m in client.models.list()]
-    except Exception as exc:  # noqa: BLE001
-        return False, f"models.list failed: {type(exc).__name__}: {_safe_error_text(exc)}"
+        return [str(getattr(m, "name", "")) for m in client.models.list()]
+
+    names, _, err = _timed(executor, _list)
+    if names is None:
+        return False, f"models.list failed: {err}"
     wanted = config.GEMINI_MODEL
     found = any(n == wanted or n.endswith("/" + wanted) for n in names)
     gemini = [n for n in names if "gemini" in n.lower()][:10]
@@ -281,11 +285,11 @@ def _check_grounding(executor: ThreadPoolExecutor) -> Row:
     return row
 
 
-def _check_empty_key(executor: ThreadPoolExecutor, image: bytes) -> list[Row]:
+def _check_empty_key(executor: ThreadPoolExecutor, image: bytes, cache_dir: Path) -> list[Row]:
     """Key emptied -> generic fallback (is_fallback=True), never an exception."""
     config.GEMINI_API_KEY = ""
     config.AI_MODE = "auto"
-    fallback._CACHE_DIR = Path(tempfile.mkdtemp(prefix="nova_smoke_emptykey_"))
+    fallback._CACHE_DIR = cache_dir
     calls: list[tuple[str, Callable[[], Any], type]] = [
         ("risk", lambda: explain_risk(*RISK_ARGS, "si"), RiskAlertOut),
         (
@@ -329,10 +333,19 @@ def _print_table(rows: list[Row]) -> None:
         )
 
 
-def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+EXIT_MEANINGS = {
+    0: "0 = all checks passed, model found, real labelled images >= 9/11 correct",
+    2: "2 = everything checkable passed, but identification is NOT VERIFIED (synthetic/no labels)",
+    1: "1 = something failed (schema, risk, empty-key, model not found or < 9/11 correct)",
+}
 
+
+def _count_cache_files(cache_dir: Path) -> int:
+    return sum(1 for p in cache_dir.rglob("*.json")) if cache_dir.is_dir() else 0
+
+
+def _run(executor: ThreadPoolExecutor, temp_dirs: list[Path]) -> int:
+    """Run every check and return the exit code (0, 1 or 2)."""
     data_dir = Path(config.NOVA_DATA_DIR)
     images_dir = data_dir / "test_images"
     key_set = bool((config.GEMINI_API_KEY or "").strip())
@@ -343,7 +356,7 @@ def main() -> int:
     print(f"data dir: {data_dir.resolve()}")
     print(f"key set: {'yes' if key_set else 'no'}")
 
-    found, pre_note = _preflight()
+    found, pre_note = _preflight(executor)
     print(f"preflight: {pre_note}")
 
     leaf_imgs, leaf_synth = _load_images(images_dir, "leaf", LEAF_COUNT)
@@ -353,23 +366,23 @@ def main() -> int:
     print(f"images: {'SYNTHETIC (test_images missing)' if synthetic else images_dir}")
     print(f"labels: {len(labels)} parsed from LABELS.md" if labels else "labels: none")
 
-    original_cache_dir = fallback._CACHE_DIR
+    real_cache_dir = fallback._CACHE_DIR
+    cache_before = _count_cache_files(real_cache_dir)
     if synthetic:
-        fallback._CACHE_DIR = Path(tempfile.mkdtemp(prefix="nova_smoke_cache_"))
-        print(f"cache dir (temp, synthetic run): {fallback._CACHE_DIR}")
+        temp_cache = Path(tempfile.mkdtemp(prefix="nova_smoke_cache_"))
+        temp_dirs.append(temp_cache)
+        fallback._CACHE_DIR = temp_cache
+        print(f"cache dir (temp, synthetic run): {temp_cache}")
 
     disease_ids = {
         str(d["disease_id"]) for d in plant_doctor_agent._load_diseases_catalog() if "disease_id" in d
     }
     crop_ids = set(soil_vision_agent._load_crops_catalog().keys())
 
-    executor = ThreadPoolExecutor(max_workers=4)
     config.AI_MODE = "live"
     risk_rows = [_check_risk(executor, lang) for lang in ("si", "ta", "en")]
     image_rows = [
-        _check_leaf(
-            executor, i, img, labels.get(f"leaf_{i:02d}"), leaf_synth, disease_ids
-        )
+        _check_leaf(executor, i, img, labels.get(f"leaf_{i:02d}"), leaf_synth, disease_ids)
         for i, img in enumerate(leaf_imgs, start=1)
     ] + [
         _check_soil(executor, i, img, labels.get(f"soil_{i:02d}"), soil_synth, crop_ids)
@@ -378,8 +391,11 @@ def main() -> int:
     grounding_row = _check_grounding(executor) if key_set else Row(
         "grounding", "google_search 1 call", note="skipped: key not set"
     )
-    fallback._CACHE_DIR = original_cache_dir
-    empty_rows = _check_empty_key(executor, leaf_imgs[0])
+    written = _count_cache_files(real_cache_dir) - cache_before
+
+    empty_cache = Path(tempfile.mkdtemp(prefix="nova_smoke_emptykey_"))
+    temp_dirs.append(empty_cache)
+    empty_rows = _check_empty_key(executor, leaf_imgs[0], empty_cache)
 
     print()
     _print_table(risk_rows + image_rows + [grounding_row] + empty_rows)
@@ -396,25 +412,51 @@ def main() -> int:
         f"RISK {risk_pass}/{len(risk_rows)} | EMPTY-KEY {empty_pass}/{len(empty_rows)} | "
         f"GROUNDING {grounding_row.schema if key_set else 'SKIPPED'}"
     )
-    if synthetic or not judged:
+    print(f"cache files written to {real_cache_dir}: {written} (do not commit them)")
+    verified = not synthetic and len(judged) == len(image_rows)
+    if not verified:
         print(
             "NOT VERIFIED: Test #1 '>= 9/11 images correctly identified' was NOT checked "
-            "(no real labelled test images were available; synthetic images used)."
+            "(no real labelled test images were available)."
         )
-    elif len(judged) < len(image_rows) or correct < 9:
+    elif correct < 9:
         print(f"Identification target >= 9/11 NOT met ({identified}).")
     if not found:
-        print("WARNING: GEMINI_MODEL not found in models.list (see preflight above).")
+        print("FAIL: GEMINI_MODEL not found in models.list (see preflight above).")
 
-    all_ok = (
-        schema_pass == len(image_rows)
+    checks_ok = (
+        found
+        and schema_pass == len(image_rows)
         and risk_pass == len(risk_rows)
         and empty_pass == len(empty_rows)
     )
+    if not checks_ok or (verified and correct < 9):
+        return 1
+    return 0 if verified else 2
+
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+
+    saved = (config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR)
+    temp_dirs: list[Path] = []
+    executor = ThreadPoolExecutor(max_workers=4)
+    code = 1
+    try:
+        code = _run(executor, temp_dirs)
+    except Exception as exc:  # noqa: BLE001
+        print(f"smoke run crashed: {type(exc).__name__}: {_safe_error_text(exc)}")
+        code = 1
+    finally:
+        config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR = saved
+        for path in temp_dirs:
+            shutil.rmtree(path, ignore_errors=True)
+        executor.shutdown(wait=False, cancel_futures=True)
+    print(f"exit code {code}: {EXIT_MEANINGS[code]}")
     sys.stdout.flush()
-    executor.shutdown(wait=False, cancel_futures=True)
-    # os._exit: do not wait for a timed-out worker thread still blocked on the network.
-    os._exit(0 if all_ok else 1)
+    # os._exit only so a hung network worker thread cannot block the exit.
+    os._exit(code)
 
 
 if __name__ == "__main__":
