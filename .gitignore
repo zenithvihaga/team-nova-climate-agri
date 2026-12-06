@@ -224,9 +224,17 @@ __marimo__/
 
 
 # Team Nova project ignores
-*.db
-*.pyc
+.env
+*.env
+!.env.example
 .venv/
+venv/
+__pycache__/
+*.pyc
+*.db
 node_modules/
 frontend/dist/
+dist/
+backend/uploads/
+data/officer_codes.json
 .DS_Store
