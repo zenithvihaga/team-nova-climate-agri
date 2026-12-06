@@ -56,7 +56,7 @@ def test_risk_agent_offline_cache(lang: str) -> None:
     """Risk agent outputs valid RiskAlertOut, <160 SMS, no 'mm', and exact input numbers."""
     out = explain_risk(
         ds_id="KAL-BUL",
-        risk_level="HIGH",
+        risk_level="RED",
         risk_pct=87,
         eta_hours=5,
         hazard="flash_flood",
