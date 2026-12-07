@@ -1,0 +1,10 @@
+{
+  "headline": "Heavy Rain Alert: Protect Your Potato and Carrot Crops",
+  "action_steps": [
+    "Clear drainage channels immediately to prevent waterlogging in your potato and carrot fields.",
+    "Harvest mature crops early and store them in a dry, elevated place to avoid rot.",
+    "Avoid field work during heavy downpours and move to a safe, sturdy shelter."
+  ],
+  "sms_text": "Heavy rain expected in {eta_hours} hours ({risk_pct}% chance). Clear field drains and secure harvested crops immediately. Stay safe!",
+  "is_fallback": false
+}

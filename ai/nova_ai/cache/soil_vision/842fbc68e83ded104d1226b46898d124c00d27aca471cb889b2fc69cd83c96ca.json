@@ -1,0 +1,31 @@
+{
+  "soil_type": "red_yellow_podzolic",
+  "top_crops": [
+    {
+      "crop_id": "potato",
+      "suitability_pct": 95,
+      "reason": "Thrives exceptionally well in the cool up-country climate and deep, organic-rich acidic soils of this region."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 90,
+      "reason": "Excellent fit for loose, well-aerated highland soils, promoting long and straight root development."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 75,
+      "reason": "Performs well in this fertile soil, though high moisture levels mean you should monitor closely for fungal leaf diseases."
+    },
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 50,
+      "reason": "Can be grown, but prefers warmer temperatures than typical highlands; requires excellent drainage to prevent root rot."
+    },
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 30,
+      "reason": "Hilly terrain and highly draining upland soils are less optimal for water-retaining paddy cultivation."
+    }
+  ],
+  "is_fallback": false
+}

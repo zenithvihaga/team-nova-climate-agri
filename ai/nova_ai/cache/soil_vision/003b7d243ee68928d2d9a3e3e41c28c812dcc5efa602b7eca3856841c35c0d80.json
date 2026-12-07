@@ -1,0 +1,31 @@
+{
+  "soil_type": "reddish_brown_earth",
+  "top_crops": [
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 92,
+      "reason": "This well-drained reddish-brown soil is highly suitable for chilli, providing excellent root aeration and warmth needed for healthy growth."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 85,
+      "reason": "The rich structure of this soil prevents waterlogging, protecting tomato plants from root rot while supporting strong fruit development."
+    },
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 55,
+      "reason": "Paddy can be grown in this region with adequate irrigation, though upland reddish-brown soil is naturally better suited for non-paddy crops."
+    },
+    {
+      "crop_id": "potato",
+      "suitability_pct": 20,
+      "reason": "Potatoes require cooler highland temperatures; the warm climate of this dry-zone area is not well suited for their cultivation."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 15,
+      "reason": "Carrots prefer cooler mountain climates and lighter, loose soils, making this warm dry-zone clay-loam less favorable."
+    }
+  ],
+  "is_fallback": false
+}

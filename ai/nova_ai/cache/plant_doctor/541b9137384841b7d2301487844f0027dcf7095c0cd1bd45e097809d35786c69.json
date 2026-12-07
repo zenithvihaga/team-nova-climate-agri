@@ -1,0 +1,12 @@
+{
+  "disease_id": "carrot_leaf_blight",
+  "confidence": 0.95,
+  "rain_warning": "With mostly dry weather expected over the next two days, conditions are suitable for cultural interventions, but always observe local skies before any field work.",
+  "treatment_steps": [
+    "Remove severely blighted outer foliage and clear crop debris completely after harvest.",
+    "Maintain raised beds with good drainage and avoid dense seeding that traps humidity in the canopy.",
+    "Water at the soil line in the morning rather than overhead watering in the evening.",
+    "Check the 48-hour forecast before any DOA-approved foliar application and contact your local Agriculture Instructor if blight spreads rapidly."
+  ],
+  "is_fallback": false
+}

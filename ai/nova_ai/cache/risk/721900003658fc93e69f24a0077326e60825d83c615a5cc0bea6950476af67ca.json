@@ -1,0 +1,10 @@
+{
+  "headline": "Extreme Heavy Rain Warning for Paddy Farmers",
+  "action_steps": [
+    "Clear drainage channels in paddy fields immediately to prevent severe flooding.",
+    "Move harvested paddy and equipment to elevated, dry shelter.",
+    "Avoid crossing flooded areas and stay in safe structures during the storm."
+  ],
+  "sms_text": "Red Alert: Heavy rain likely in {eta_hours} hours ({risk_pct}% risk). Clear field drains and secure your paddy harvest immediately. Stay safe!",
+  "is_fallback": false
+}

@@ -1,0 +1,10 @@
+{
+  "headline": "Yellow Alert: Heavy rain expected in your area",
+  "action_steps": [
+    "Clear drainage channels around your potato and tomato crops to prevent waterlogging.",
+    "Harvest mature vegetables immediately to protect them from damage.",
+    "Store harvested crops in a dry, safe shelter and avoid flooded fields."
+  ],
+  "sms_text": "Heavy rain alert ({risk_pct}% risk) in {eta_hours} hours. Clear drains in tomato/potato fields and move crops to a dry shelter.",
+  "is_fallback": false
+}

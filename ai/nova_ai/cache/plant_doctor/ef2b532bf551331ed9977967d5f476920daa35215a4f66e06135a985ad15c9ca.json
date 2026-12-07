@@ -1,0 +1,13 @@
+{
+  "disease_id": "paddy_blast",
+  "confidence": 0.95,
+  "rain_warning": "There is a high likelihood of heavy rain over the next two days. Please avoid applying any protective foliar sprays, as they will wash away and become ineffective.",
+  "treatment_steps": [
+    "Avoid applying excessive nitrogen or urea fertilizer, as high nitrogen levels encourage the rapid spread of the disease.",
+    "Maintain proper field water management and avoid letting the paddy crop suffer from prolonged dry conditions.",
+    "Remove and destroy severely infected straw and crop debris to reduce the source of infection for the next crop.",
+    "Do not apply any foliar protective treatments just before or during the forecasted heavy rains.",
+    "Consult your local Agriculture Instructor (AI) for the best cultural practices and disease-tolerant paddy varieties suited for your region."
+  ],
+  "is_fallback": false
+}

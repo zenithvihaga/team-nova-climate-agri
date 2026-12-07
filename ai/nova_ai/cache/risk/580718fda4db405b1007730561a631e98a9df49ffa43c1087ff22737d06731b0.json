@@ -1,0 +1,10 @@
+{
+  "headline": "Heavy Rain Alert: Low Risk Expected",
+  "action_steps": [
+    "Clear drainage pathways in your tomato, carrot, and paddy fields to prevent waterlogging.",
+    "Harvest mature crops early and move them to a dry, elevated storage area.",
+    "Ensure personal safety by avoiding waterlogged fields and monitoring local weather updates."
+  ],
+  "sms_text": "Heavy rain alert: {risk_pct}% chance of impact in {eta_hours} hours. Clear field drains and secure mature crops now. Stay safe.",
+  "is_fallback": false
+}

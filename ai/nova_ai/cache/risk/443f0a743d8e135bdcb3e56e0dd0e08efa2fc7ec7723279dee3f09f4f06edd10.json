@@ -1,0 +1,10 @@
+{
+  "headline": "Urgent Flood Alert: Protect Your Paddy Field",
+  "action_steps": [
+    "Clear drainage channels immediately to allow excess water to flow out of your paddy fields.",
+    "Move harvested paddy bags and farming equipment to elevated, dry ground.",
+    "Avoid entering deep waters and move to a safe, high area with your family."
+  ],
+  "sms_text": "Red Alert: Flood risk of {risk_pct}% in {eta_hours} hours. Clear paddy drains, move harvest to high ground, and stay safe.",
+  "is_fallback": false
+}
