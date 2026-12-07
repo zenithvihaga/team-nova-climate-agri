@@ -74,6 +74,10 @@ class Row:
 
 SMOKE_MIN_TIMEOUT_S = 45
 
+# Regional ds_id per soil image, matching the reference regions in LABELS.md.
+SOIL_DS_IDS: dict[int, str] = {1: "ANU-NUW", 2: "KAL-BUL", 3: "NUE-NUE"}
+DEFAULT_SOIL_DS_ID = "KAL-BUL"
+
 
 def _call_timeout_s() -> float:
     """Wall-clock cap per call: configured timeout x 2 attempts (client retries once) + slack."""
@@ -339,10 +343,11 @@ def _check_soil(
     synthetic: bool,
     crop_ids: set[str],
 ) -> Row:
-    row = Row(f"soil_{idx:02d}", "plan_from_soil si")
+    ds_id = SOIL_DS_IDS.get(idx, DEFAULT_SOIL_DS_ID)
+    row = Row(f"soil_{idx:02d}", f"plan_from_soil {ds_id} si")
     out, row.seconds, err = _timed(
         executor,
-        lambda: plan_from_soil(image, budget_rs=150000, ds_id="KAL-BUL", acres=1.0, lang="si"),
+        lambda: plan_from_soil(image, budget_rs=150000, ds_id=ds_id, acres=1.0, lang="si"),
     )
     if out is None:
         row.note = err
