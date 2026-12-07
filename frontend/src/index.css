@@ -1,0 +1,192 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 16px;
+    background-color: #EEF2EE;
+    color: #0F1F14;
+  }
+
+  html.dark {
+    background-color: #0E1013;
+    color: #F4F6F8;
+  }
+
+  body {
+    @apply font-sans antialiased overflow-x-hidden transition-colors duration-200;
+    background-color: #EEF2EE;
+    color: #0F1F14;
+    line-height: 1.6;
+  }
+
+  html.dark body {
+    background-color: #0E1013;
+    background-image:
+      radial-gradient(ellipse at 18% 0%, rgba(34, 197, 94, 0.09), transparent 48%),
+      radial-gradient(ellipse at 85% 95%, rgba(20, 83, 45, 0.14), transparent 50%);
+    color: #F4F6F8;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22C55E;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .agri-card {
+    @apply rounded-2xl border border-[#DCE6DC] bg-white shadow-sm transition-all duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1B1E24] dark:shadow-[0_14px_36px_rgba(0,0,0,0.45)];
+  }
+
+  .agri-card-hover {
+    @apply agri-card hover:-translate-y-0.5 hover:shadow-md dark:hover:border-white/[0.15];
+  }
+
+  .agri-subcard {
+    @apply rounded-xl border border-[#DCE6DC] bg-[#F8FAF8] transition-colors duration-200 dark:border-white/[0.08] dark:bg-[#15171C];
+  }
+
+  .agri-input {
+    @apply block w-full min-w-0 min-h-12 rounded-xl border border-[#DCE6DC] bg-white px-4 text-base text-[#0F1F14] placeholder:text-gray-400 transition-all duration-200 ease-out focus:border-[#15803D] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 dark:border-white/[0.1] dark:bg-[#121418] dark:text-[#F4F6F8] dark:placeholder:text-[#9BA3B0]/60 dark:focus:border-[#22C55E] dark:focus:ring-[#22C55E]/25;
+  }
+
+  .agri-btn-primary {
+    @apply flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-center text-base font-semibold leading-snug text-white shadow-sm transition-all duration-200 ease-out hover:-translate-y-px hover:bg-[#15803D] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#22C55E] dark:text-[#0E1013] dark:hover:bg-[#4ade80];
+  }
+
+  .agri-btn-secondary {
+    @apply flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#14532D]/30 bg-white px-4 py-2.5 text-center text-sm font-semibold leading-snug text-[#14532D] transition-all duration-200 ease-out hover:-translate-y-px hover:bg-[#14532D]/5 active:scale-[0.98] dark:border-white/[0.12] dark:bg-[#15171C] dark:text-[#F4F6F8] dark:hover:border-[#22C55E]/50 dark:hover:bg-[#1B1E24];
+  }
+
+  /* Reference Image 1: Frosted Specular Glassmorphism Buttons & Pills */
+  .glass-btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold leading-snug transition-all duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42));
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+      0 8px 24px rgba(15, 31, 20, 0.08);
+    color: #0F1F14;
+  }
+
+  .glass-btn:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.95),
+      0 12px 28px rgba(15, 31, 20, 0.12);
+  }
+
+  html.dark .glass-btn {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.24),
+      0 8px 24px rgba(0, 0, 0, 0.35);
+    color: #F4F6F8;
+  }
+
+  html.dark .glass-btn:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.07));
+    border-color: rgba(34, 197, 94, 0.45);
+  }
+
+  .glass-icon-btn {
+    @apply inline-flex h-12 w-12 min-h-12 min-w-12 shrink-0 items-center justify-center rounded-full text-base font-semibold transition-all duration-200 ease-out active:scale-[0.96];
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42));
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+      0 6px 18px rgba(15, 31, 20, 0.08);
+    color: #0F1F14;
+  }
+
+  .glass-icon-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  html.dark .glass-icon-btn {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 255, 255, 0.22),
+      0 6px 18px rgba(0, 0, 0, 0.35);
+    color: #F4F6F8;
+  }
+
+  html.dark .glass-icon-btn:hover {
+    border-color: rgba(34, 197, 94, 0.45);
+  }
+
+  .glass-pill {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 ease-out active:scale-[0.98];
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background: rgba(255, 255, 255, 0.75);
+    border: 1px solid #DCE6DC;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    color: #0F1F14;
+  }
+
+  .glass-pill:hover {
+    transform: translateY(-1px);
+    background: #FFFFFF;
+  }
+
+  html.dark .glass-pill {
+    background: rgba(27, 30, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: #F4F6F8;
+  }
+
+  html.dark .glass-pill:hover {
+    background: rgba(36, 40, 48, 0.9);
+    border-color: rgba(34, 197, 94, 0.4);
+  }
+
+  .agri-pill {
+    @apply glass-pill;
+  }
+
+  /* Reference Image 2: Sidebar Active Luminous Selection */
+  .agri-active-nav {
+    position: relative;
+    border: 1px solid rgba(21, 128, 61, 0.3);
+    background-image: linear-gradient(90deg, rgba(20, 83, 45, 0.12), rgba(21, 128, 61, 0.05) 55%, transparent);
+    color: #14532D;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  html.dark .agri-active-nav {
+    border-color: rgba(34, 197, 94, 0.35);
+    background-image: linear-gradient(90deg, rgba(34, 197, 94, 0.18), rgba(20, 83, 45, 0.1) 55%, transparent);
+    color: #F4F6F8;
+    box-shadow: 0 4px 20px rgba(34, 197, 94, 0.12);
+  }
+}
+
+.leaflet-container {
+  height: 100%;
+  width: 100%;
+  background: #e8efe8;
+}
+
+.dark .leaflet-container {
+  background: #15171C;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

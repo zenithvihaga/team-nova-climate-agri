@@ -1,0 +1,8 @@
+{
+  "status": "error",
+  "data": null,
+  "error": {
+    "code": "DS_ALREADY_CLAIMED",
+    "message": "This DS division has already been claimed"
+  }
+}

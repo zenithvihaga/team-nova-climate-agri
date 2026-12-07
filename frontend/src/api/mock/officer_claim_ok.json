@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "data": {
+    "officer_id": 1,
+    "ds_id": "KAL-BUL",
+    "token": "mock-officer"
+  },
+  "error": null
+}
