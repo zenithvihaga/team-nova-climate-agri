@@ -6,7 +6,8 @@ Usage (repo root):
 Checks (Document 00/01 Test #1):
     leaf 8 + soil 3 images schema-valid (identification >= 9/11 when labels exist),
     risk si/ta/en, google_search grounding, and empty-key generic fallback.
-Never prints GEMINI_API_KEY; only "key set: yes/no".
+Never prints GEMINI_API_KEY or GCP project values; only "key set: yes/no" and auth mode.
+Ground truth comes from the Markdown tables in data/test_images/LABELS.md.
 """
 
 from __future__ import annotations
@@ -44,7 +45,18 @@ LEAF_COUNT = 8
 SOIL_COUNT = 3
 GROUNDING_QUERY = "Sri Lanka Department of Agriculture paddy advisory"
 SYNTHETIC_CROPS = ["paddy", "chilli", "tomato", "carrot", "potato"]
-_LABEL_RE = re.compile(r"((?:leaf|soil)_\d{2})\S*\s*[|:=,\-\s]+\s*`?([A-Za-z0-9_]+)`?")
+_IMAGE_ID_RE = re.compile(r"\b((?:leaf|soil)_\d{2})\b")
+_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_BACKTICK_ID_RE = re.compile(r"`([a-z][a-z0-9_]*)`")
+_PAREN_ID_RE = re.compile(r"\(\s*([a-z][a-z0-9_]*)\s*\)")
+
+
+@dataclass(frozen=True)
+class ImageLabel:
+    """Ground truth for one test image: expected disease_id (leaf) or soil_type (soil)."""
+
+    expected: str
+    crop_id: str | None = None
 
 
 @dataclass
@@ -105,17 +117,95 @@ def _synthetic_png(seed: int, size: int = 64) -> bytes:
     )
 
 
-def _load_labels(images_dir: Path) -> dict[str, str]:
-    """Parse LABELS.md lines like 'leaf_01.jpg | paddy_blast' into {'leaf_01': 'paddy_blast'}."""
+def _extract_id(cell: str) -> str | None:
+    """Pull a snake_case id from a table cell: `id`, Name (`id`), Name (id) or a bare id."""
+    backticked = _BACKTICK_ID_RE.findall(cell)
+    if backticked:
+        return backticked[-1]
+    paren = _PAREN_ID_RE.findall(cell)
+    if paren:
+        return paren[-1]
+    bare = cell.strip().strip("`").strip()
+    return bare if _ID_RE.match(bare) else None
+
+
+def _split_row(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def _parse_label_lines(lines: list[str]) -> dict[str, ImageLabel]:
+    """Parse Markdown table rows (or legacy 'leaf_01.jpg | paddy_blast' lines) into labels.
+
+    Column roles come from each table's header row: a header mentioning `crop_id` is the
+    crop column; one mentioning `disease_id` or `soil_type` is the expected-label column.
+    Rows without a recognised header fall back to the second cell as the expected id.
+    """
+    labels: dict[str, ImageLabel] = {}
+    crop_col: int | None = None
+    expected_col: int | None = None
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        cells = _split_row(line) if "|" in line else [line]
+        image = _IMAGE_ID_RE.search(cells[0])
+        if not image:
+            if line.startswith("|") and "filename" in cells[0].lower():
+                headers = [c.lower() for c in cells]
+                crop_col = next((i for i, h in enumerate(headers) if "crop_id" in h), None)
+                expected_col = next(
+                    (i for i, h in enumerate(headers) if "disease_id" in h or "soil_type" in h),
+                    None,
+                )
+            elif not line.startswith("|"):
+                crop_col = expected_col = None  # prose between tables resets the header
+            continue
+        col = expected_col if expected_col is not None else 1
+        if col >= len(cells):
+            continue
+        expected = _extract_id(cells[col])
+        if not expected:
+            continue
+        crop = _extract_id(cells[crop_col]) if crop_col is not None and crop_col < len(cells) else None
+        labels[image.group(1)] = ImageLabel(expected=expected, crop_id=crop)
+    return labels
+
+
+def _load_labels(images_dir: Path) -> dict[str, ImageLabel]:
+    """Parse images_dir/LABELS.md into {'leaf_01': ImageLabel('paddy_blast', 'paddy'), ...}."""
     path = images_dir / "LABELS.md"
     if not path.is_file():
         return {}
-    labels: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        match = _LABEL_RE.search(line)
-        if match:
-            labels[match.group(1)] = match.group(2)
-    return labels
+    return _parse_label_lines(path.read_text(encoding="utf-8").splitlines())
+
+
+def _leaf_crop(label: ImageLabel | None, idx: int) -> str:
+    """crop_id for a leaf check: label column, else disease_id prefix, else synthetic rotation."""
+    if label and label.crop_id:
+        return label.crop_id
+    if label:
+        prefix = label.expected.split("_")[0]
+        if prefix in SYNTHETIC_CROPS:
+            return prefix
+    return SYNTHETIC_CROPS[(idx - 1) % len(SYNTHETIC_CROPS)]
+
+
+def _soil_matches(expected: str, got: str) -> bool:
+    """Exact soil_type match, or every token of the expected id appears in the model's id.
+
+    soil_type is open vocabulary, so 'alluvial' accepts 'loamy_alluvial'; unrelated
+    families (e.g. 'reddish_brown_earth' vs 'lateritic') stay WRONG.
+    """
+    got = (got or "").strip().lower()
+    if got == expected:
+        return True
+    got_tokens = set(got.split("_"))
+    return all(tok in got_tokens for tok in expected.split("_"))
+
+
+def _live_configured() -> bool:
+    """True when live calls can authenticate: API key set or Vertex AI enabled."""
+    return bool((config.GEMINI_API_KEY or "").strip()) or bool(config.GOOGLE_GENAI_USE_VERTEXAI)
 
 
 def _load_images(images_dir: Path, prefix: str, count: int) -> tuple[list[bytes], bool]:
@@ -135,19 +225,40 @@ def _has_raw_mm(*texts: str) -> bool:
 
 
 def _preflight(executor: ThreadPoolExecutor) -> tuple[bool, str]:
-    """List models once (same executor + timeout); report whether GEMINI_MODEL is available."""
+    """Check GEMINI_MODEL is reachable before the live section.
+
+    API-key mode: models.list must contain the model (strict).
+    Vertex AI mode: models.list may be unsupported or list publisher paths, so try
+    models.list, then models.get; if neither confirms it, do not fail here — the
+    live risk/leaf/soil checks below (is_fallback must be False) prove the model works.
+    """
+    wanted = config.GEMINI_MODEL
+    vertex = bool(config.GOOGLE_GENAI_USE_VERTEXAI)
 
     def _list() -> list[str]:
         client = get_client()
         return [str(getattr(m, "name", "")) for m in client.models.list()]
 
     names, _, err = _timed(executor, _list)
-    if names is None:
-        return False, f"models.list failed: {err}"
-    wanted = config.GEMINI_MODEL
-    found = any(n == wanted or n.endswith("/" + wanted) for n in names)
-    gemini = [n for n in names if "gemini" in n.lower()][:10]
-    return found, f"model '{wanted}' in list: {'yes' if found else 'NO'}; available: {gemini}"
+    found = names is not None and any(n == wanted or n.endswith("/" + wanted) for n in names)
+    if found or not vertex:
+        if names is None:
+            return False, f"models.list failed: {err}"
+        gemini = [n for n in names if "gemini" in n.lower()][:10]
+        return found, f"model '{wanted}' in list: {'yes' if found else 'NO'}; available: {gemini}"
+
+    def _get() -> str:
+        client = get_client()
+        return str(getattr(client.models.get(model=wanted), "name", wanted))
+
+    got, _, get_err = _timed(executor, _get)
+    if got is not None:
+        return True, f"vertex: model '{wanted}' found via models.get ({got})"
+    list_note = "not listed" if names is not None else f"list failed: {err}"
+    return True, (
+        f"vertex: model '{wanted}' not confirmed ({list_note}; get failed: {get_err}); "
+        "relying on live checks below"
+    )
 
 
 def _check_risk(executor: ThreadPoolExecutor, lang: str) -> Row:
@@ -182,12 +293,12 @@ def _check_leaf(
     executor: ThreadPoolExecutor,
     idx: int,
     image: bytes,
-    label: str | None,
+    label: ImageLabel | None,
     synthetic: bool,
     catalog_ids: set[str],
 ) -> Row:
     row_id = f"leaf_{idx:02d}"
-    crop = label.split("_")[0] if label else SYNTHETIC_CROPS[(idx - 1) % len(SYNTHETIC_CROPS)]
+    crop = _leaf_crop(label, idx)
     row = Row(row_id, f"diagnose {crop} si")
     out, row.seconds, err = _timed(
         executor,
@@ -210,9 +321,9 @@ def _check_leaf(
     if synthetic:
         row.identification = "N/A (synthetic)"
     elif label:
-        row.identification = "CORRECT" if out.disease_id == label else "WRONG"
+        row.identification = "CORRECT" if out.disease_id == label.expected else "WRONG"
     row.note = "; ".join(problems) or f"{out.disease_id} ({out.confidence:.2f})" + (
-        f" expected {label}" if label else ""
+        f" expected {label.expected}" if label else ""
     )
     return row
 
@@ -221,7 +332,7 @@ def _check_soil(
     executor: ThreadPoolExecutor,
     idx: int,
     image: bytes,
-    label: str | None,
+    label: ImageLabel | None,
     synthetic: bool,
     crop_ids: set[str],
 ) -> Row:
@@ -249,9 +360,10 @@ def _check_soil(
     if synthetic:
         row.identification = "N/A (synthetic)"
     elif label:
-        got = ids[0] if label in crop_ids and ids else out.soil_type
-        row.identification = "CORRECT" if got == label else "WRONG"
-    row.note = "; ".join(problems) or f"{out.soil_type} -> {ids}"
+        row.identification = "CORRECT" if _soil_matches(label.expected, out.soil_type) else "WRONG"
+    row.note = "; ".join(problems) or f"{out.soil_type} -> {ids}" + (
+        f" expected {label.expected}" if label else ""
+    )
     return row
 
 
@@ -349,13 +461,15 @@ def _run(executor: ThreadPoolExecutor, temp_dirs: list[Path]) -> int:
     """Run every check and return the exit code (0, 1 or 2)."""
     data_dir = Path(config.NOVA_DATA_DIR)
     images_dir = data_dir / "test_images"
-    key_set = bool((config.GEMINI_API_KEY or "").strip())
+    key_set = _live_configured()
+    vertex = bool(config.GOOGLE_GENAI_USE_VERTEXAI)
     print("=== nova_ai smoke run (Test #1) ===")
     print(f"model: {config.GEMINI_MODEL}")
     print(f"AI_MODE (env): {config.AI_MODE} -> forced 'live' for the live section")
     print(f"timeout: {config.AI_TIMEOUT_S}s per attempt, cap {_call_timeout_s():.0f}s per call")
     print(f"data dir: {data_dir.resolve()}")
-    print(f"key set: {'yes' if key_set else 'no'}")
+    print(f"auth: {'vertex ai' if vertex else 'api key'}")
+    print(f"key set: {'yes' if (config.GEMINI_API_KEY or '').strip() else 'no'}")
 
     found, pre_note = _preflight(executor)
     print(f"preflight: {pre_note}")
@@ -390,7 +504,7 @@ def _run(executor: ThreadPoolExecutor, temp_dirs: list[Path]) -> int:
         for i, img in enumerate(soil_imgs, start=1)
     ]
     grounding_row = _check_grounding(executor) if key_set else Row(
-        "grounding", "google_search 1 call", note="skipped: key not set"
+        "grounding", "google_search 1 call", note="skipped: no API key and Vertex AI disabled"
     )
     written = _count_cache_files(real_cache_dir) - cache_before
 
@@ -418,12 +532,12 @@ def _run(executor: ThreadPoolExecutor, temp_dirs: list[Path]) -> int:
     if not verified:
         print(
             "NOT VERIFIED: Test #1 '>= 9/11 images correctly identified' was NOT checked "
-            "(no real labelled test images were available)."
+            "(real images or labels for every image were not available)."
         )
     elif correct < 9:
         print(f"Identification target >= 9/11 NOT met ({identified}).")
     if not found:
-        print("FAIL: GEMINI_MODEL not found in models.list (see preflight above).")
+        print("FAIL: GEMINI_MODEL not found (see preflight above).")
 
     checks_ok = (
         found
