@@ -363,5 +363,22 @@
       "qty_kg": 2000,
       "straight_line_km": 128.6
     }
+  ],
+  "district_summary": [
+    {"district": "Kalutara", "crop_id": "paddy", "week": "2026-W49", "supply_t": 225.0, "demand_t": 280.0, "balance_t": -55.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "chilli", "week": "2026-W49", "supply_t": 0.0, "demand_t": 28.0, "balance_t": -28.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "tomato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 45.0, "balance_t": -45.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "carrot", "week": "2026-W49", "supply_t": 0.0, "demand_t": 35.0, "balance_t": -35.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "potato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 52.0, "balance_t": -52.0, "status": "deficit"},
+    {"district": "Anuradhapura", "crop_id": "paddy", "week": "2026-W49", "supply_t": 756.0, "demand_t": 540.0, "balance_t": 216.0, "status": "surplus"},
+    {"district": "Anuradhapura", "crop_id": "chilli", "week": "2026-W49", "supply_t": 180.0, "demand_t": 155.0, "balance_t": 25.0, "status": "surplus"},
+    {"district": "Anuradhapura", "crop_id": "tomato", "week": "2026-W49", "supply_t": 132.0, "demand_t": 130.0, "balance_t": 2.0, "status": "balanced"},
+    {"district": "Anuradhapura", "crop_id": "carrot", "week": "2026-W49", "supply_t": 0.0, "demand_t": 22.0, "balance_t": -22.0, "status": "deficit"},
+    {"district": "Anuradhapura", "crop_id": "potato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 30.0, "balance_t": -30.0, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "paddy", "week": "2026-W49", "supply_t": 39.6, "demand_t": 45.0, "balance_t": -5.4, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "chilli", "week": "2026-W49", "supply_t": 0.0, "demand_t": 18.0, "balance_t": -18.0, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "tomato", "week": "2026-W49", "supply_t": 258.0, "demand_t": 255.0, "balance_t": 3.0, "status": "balanced"},
+    {"district": "Nuwara Eliya", "crop_id": "carrot", "week": "2026-W49", "supply_t": 280.0, "demand_t": 235.0, "balance_t": 45.0, "status": "surplus"},
+    {"district": "Nuwara Eliya", "crop_id": "potato", "week": "2026-W49", "supply_t": 357.5, "demand_t": 270.0, "balance_t": 87.5, "status": "surplus"}
   ]
 }

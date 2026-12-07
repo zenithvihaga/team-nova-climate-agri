@@ -165,8 +165,8 @@ def check_sample_farmers(doc, ctx):
     if not isinstance(farmers, list):
         err(f"{f}: farmer list not found (expected key 'farmers')")
         return {}
-    if len(farmers) != 15:
-        warn(f"{f}: expected 15 farmers (Doc 04), found {len(farmers)}")
+    if len(farmers) != 24:
+        warn(f"{f}: expected 24 farmers (2 per DS x 12 DS), found {len(farmers)}")
     ids, phones, plot_ids, by_id = set(), set(), set(), {}
     for i, fm in enumerate(farmers):
         tag = f"{f}[{fm.get('farmer_id', i)}]"
@@ -234,8 +234,8 @@ def check_sample_farmers(doc, ctx):
     for fm in farmers:
         dist = EXPECTED_DS.get(fm.get("ds_id"))
         per_district[dist] = per_district.get(dist, 0) + 1
-    if len(farmers) == 15 and any(per_district.get(d, 0) != 5 for d in set(EXPECTED_DS.values())):
-        warn(f"{f}: expected 5 farmers per district, found {per_district}")
+    if len(farmers) == 24 and any(per_district.get(d, 0) != 8 for d in set(EXPECTED_DS.values())):
+        warn(f"{f}: expected 8 farmers per district, found {per_district}")
     # Cross-check backend/manage.py DEMO_FARMERS (phone, ds_id) seed, when present.
     seed = DATA_DIR.parent / "backend" / "manage.py"
     if seed.exists():
@@ -674,8 +674,10 @@ def check_lang_text(tag, obj, base):
             err(f"{tag}: '{base}_{lang}' has no {'Sinhala' if lang == 'si' else 'Tamil'} characters")
 
 
-RESCUE_HAZARDS = {"flood", "drought", "disease"}
+RESCUE_HAZARDS = {"flood", "drought", "heavy_rain", "disease"}
 RESCUE_PHASES = ["t_minus_72h", "t_minus_48h", "t_minus_24h", "during", "after"]
+RESCUE_WINDOW_HAZARDS = ("flood", "drought", "heavy_rain")
+RESCUE_WINDOWS = ["0-6h", "6-24h", "24-72h"]
 
 
 def render_template(tpl, risk_pct, eta_hours):
@@ -762,6 +764,21 @@ def check_rescue_plans(doc, ctx):
             warn(f"{f}: no {hz} plan for crop(s) {sorted(ctx['crop_ids'] - covered)}")
     if not str((doc.get("meta") or {}).get("source", "")).strip():
         err(f"{f}: meta.source missing (no unsourced advice)")
+    hw = doc.get("hazard_windows") or {}
+    for hz in RESCUE_WINDOW_HAZARDS:
+        rows = hw.get(hz)
+        if not isinstance(rows, list):
+            err(f"{f}.hazard_windows.{hz}: missing window list")
+            continue
+        if [r.get("window") for r in rows] != RESCUE_WINDOWS:
+            err(f"{f}.hazard_windows.{hz}: windows must be {RESCUE_WINDOWS}")
+        for r in rows:
+            for lang, rx in (("en", None), ("si", SI_RE), ("ta", TA_RE)):
+                steps = r.get(lang)
+                if not isinstance(steps, list) or not steps or not all(str(x).strip() for x in steps):
+                    err(f"{f}.hazard_windows.{hz}[{r.get('window')}].{lang}: must be a non-empty step list")
+                elif rx and not any(rx.search(x) for x in steps):
+                    err(f"{f}.hazard_windows.{hz}[{r.get('window')}].{lang}: missing script characters")
     return by_id
 
 
@@ -851,6 +868,15 @@ def check_supply_demand(doc, ctx):
         limit = abs(bal.get((d_id, c), 0))
         if q > limit:
             err(f"{f}: transfers {'from' if kind == 'out' else 'to'} {d_id}/{c} total {q} kg exceed its {'surplus' if kind == 'out' else 'deficit'} {limit} kg")
+    ds_sum = doc.get("district_summary")
+    if ds_sum is not None:
+        dist_pairs = {(x.get("district"), x.get("crop_id")) for x in ds_sum}
+        expected_pairs = {(d, c) for d in set(EXPECTED_DS.values()) for c in ctx["crop_ids"]}
+        if dist_pairs != expected_pairs or len(ds_sum) != 15:
+            err(f"{f}.district_summary: must cover all 3 districts x 5 crops (15 entries), missing={sorted(expected_pairs - dist_pairs)}")
+        for x in ds_sum:
+            if not str(x.get("week", "")).strip() or not is_num(x.get("supply_t")) or not is_num(x.get("demand_t")):
+                err(f"{f}.district_summary[{x.get('district')}/{x.get('crop_id')}]: missing week/supply_t/demand_t")
 
 
 def check_flood_scenario(doc, ctx, farmers, plans, demo_doc, impact_doc):
