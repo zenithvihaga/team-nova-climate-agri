@@ -1,0 +1,133 @@
+"""GET /api/plots and POST /api/plots (Farmer JWT).
+
+A farmer may hold several named plots. Ownership is enforced on every read and
+write: queries are always filtered by the user_id from the verified token, and
+ds_id is written from the verified account record, never from the request body
+(CLAUDE.md Rule 3).
+"""
+
+import math
+import re
+import sqlite3
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
+
+from ..catalog import valid_crops
+from ..db import get_connection
+from ..deps import require_farmer
+from ..envelope import error, ok
+
+router = APIRouter(tags=["plots"])
+
+_NAME_RE = re.compile(r"^[\w \-.,()/]{1,60}$", re.UNICODE)
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+MAX_ACRES = 1000.0
+MAX_PLOTS_PER_FARMER = 50
+
+
+class PlotCreateRequest(BaseModel):
+    name: str = Field(max_length=60, examples=["Lower paddy field"])
+    crop_id: str = Field(max_length=32, examples=["paddy"])
+    acres: float = Field(examples=[1.5])
+
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = _CONTROL_RE.sub("", v).strip()
+        if not v:
+            raise ValueError("name must not be blank")
+        if not _NAME_RE.match(v):
+            raise ValueError("name contains unsupported characters")
+        return v
+
+    @field_validator("crop_id")
+    @classmethod
+    def crop_supported(cls, v: str) -> str:
+        v = v.strip().lower()
+        ids, _source = valid_crops()
+        if v not in ids:
+            raise ValueError(f"unsupported crop identifier: {v!r}")
+        return v
+
+    @field_validator("acres")
+    @classmethod
+    def acres_positive_finite(cls, v: float) -> float:
+        # Reject NaN and infinity explicitly: both slip past a plain range check.
+        if not math.isfinite(v):
+            raise ValueError("acres must be a finite number")
+        if not 0 < v <= MAX_ACRES:
+            raise ValueError(f"acres must be > 0 and <= {MAX_ACRES}")
+        return v
+
+
+def _plot_to_dict(row: sqlite3.Row) -> dict:
+    return {
+        "plot_id": row["id"],
+        "name": row["name"],
+        "crop_id": row["crop_id"],
+        "acres": row["acres"],
+        "ds_id": row["ds_id"],
+        "created_at": row["created_at"],
+    }
+
+
+@router.get("/api/plots")
+def list_plots(user: dict = Depends(require_farmer)) -> JSONResponse:
+    """Return only the authenticated farmer's own plots."""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM plots WHERE user_id = ? ORDER BY id",
+            (user["user_id"],),
+        ).fetchall()
+    finally:
+        conn.close()
+    plots = [_plot_to_dict(r) for r in rows]
+    return JSONResponse(
+        status_code=200,
+        content=ok({
+            "ds_id": user["ds_id"],
+            "plots": plots,
+            "plot_count": len(plots),
+            "total_acres": round(sum(p["acres"] for p in plots), 2),
+        }),
+    )
+
+
+@router.post("/api/plots", status_code=201)
+def create_plot(
+    body: PlotCreateRequest,
+    user: dict = Depends(require_farmer),
+) -> JSONResponse:
+    """Create one plot owned by the authenticated farmer."""
+    conn = get_connection()
+    try:
+        existing = conn.execute(
+            "SELECT COUNT(*) FROM plots WHERE user_id = ?", (user["user_id"],)
+        ).fetchone()[0]
+        if existing >= MAX_PLOTS_PER_FARMER:
+            return JSONResponse(
+                status_code=422,
+                content=error(
+                    "VALIDATION_ERROR",
+                    f"a farmer may hold at most {MAX_PLOTS_PER_FARMER} plots",
+                ),
+            )
+        try:
+            with conn:
+                row_id: int = conn.execute(
+                    "INSERT INTO plots (user_id, name, crop_id, acres, ds_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user["user_id"], body.name, body.crop_id, body.acres, user["ds_id"]),
+                ).lastrowid  # type: ignore[assignment]
+        except sqlite3.IntegrityError:
+            return JSONResponse(
+                status_code=409,
+                content=error("BAD_REQUEST", "a plot with this name already exists"),
+            )
+        row = conn.execute("SELECT * FROM plots WHERE id = ?", (row_id,)).fetchone()
+    finally:
+        conn.close()
+    return JSONResponse(status_code=201, content=ok(_plot_to_dict(row)))

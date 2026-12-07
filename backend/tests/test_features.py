@@ -50,6 +50,32 @@ def _seed_user(tmp_path, phone: str, role: str, ds_id: str) -> int:
     return row[0]
 
 
+def _issue_task(tmp_path, user_id: int, ds_id: str, action: str, acres: float) -> int:
+    """Create a plot and a server-issued task for it, exactly as the API does.
+
+    DEV-008 made impact credit depend on a task the backend issued, so a test can
+    no longer invent an action and an acreage in the request body: it must set up
+    the same server-side state that GET /api/todos/{plot_id} creates.
+    """
+    import backend.config as cfg
+    from backend.db import get_connection, init_schema
+    cfg.settings.db_path = str(tmp_path / "features_test.db")
+    conn = get_connection()
+    init_schema(conn)
+    with conn:
+        plot_id = conn.execute(
+            "INSERT INTO plots (user_id, name, crop_id, acres, ds_id) VALUES (?, ?, 'paddy', ?, ?)",
+            (user_id, f"plot_{action}", acres, ds_id),
+        ).lastrowid
+        task_id = conn.execute(
+            "INSERT INTO issued_tasks (user_id, plot_id, ds_id, action, ruleset_version) "
+            "VALUES (?, ?, ?, ?, 'test')",
+            (user_id, plot_id, ds_id, action),
+        ).lastrowid
+    conn.close()
+    return task_id
+
+
 def _token_for(user_id: int, role: str, ds_id: str) -> str:
     from datetime import datetime, timezone, timedelta
     import jwt as pyjwt
@@ -189,18 +215,21 @@ def test_dashboard_scoped_to_officer_ds_id(tmp_path, client):
 
 def test_todo_complete_success(tmp_path, client):
     uid = _seed_user(tmp_path, "+94771600001", "farmer", "KAL-BUL")
+    task_id = _issue_task(tmp_path, uid, "KAL-BUL", "skip_irrigation", 2.0)
     token = _token_for(uid, "farmer", "KAL-BUL")
     resp = client.post(
         "/api/todo-complete",
-        json={"action": "applied_pesticide", "acres": 2.0},
+        json={"task_id": task_id},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
     data = body["data"]
-    assert data["action"] == "applied_pesticide"
+    assert data["action"] == "skip_irrigation"
+    # Credited acreage comes from the plot record, not from the request.
     assert data["acres"] == 2.0
+    assert data["acres_source"] == "plot_record"
     assert data["already_completed"] is False
 
     impact = data["impact"]
@@ -220,45 +249,56 @@ def test_todo_complete_success(tmp_path, client):
 def test_todo_complete_idempotent(tmp_path, client):
     """A retry with the same Idempotency-Key must not count the impact twice."""
     uid = _seed_user(tmp_path, "+94771600002", "farmer", "KAL-BUL")
+    task_id = _issue_task(tmp_path, uid, "KAL-BUL", "skip_irrigation", 1.0)
     token = _token_for(uid, "farmer", "KAL-BUL")
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "retry-key-0001"}
 
-    r1 = client.post("/api/todo-complete", json={"action": "irrigated_field", "acres": 1.0}, headers=headers)
+    r1 = client.post("/api/todo-complete", json={"task_id": task_id}, headers=headers)
     assert r1.status_code == 200
     assert r1.json()["data"]["already_completed"] is False
 
-    r2 = client.post("/api/todo-complete", json={"action": "irrigated_field", "acres": 5.0}, headers=headers)
+    r2 = client.post("/api/todo-complete", json={"task_id": task_id}, headers=headers)
     assert r2.status_code == 200
     data2 = r2.json()["data"]
     assert data2["already_completed"] is True
-    assert data2["task_id"] == r1.json()["data"]["task_id"]
-    # Acres from the FIRST submission must be used, not the retry
+    assert data2["task_id"] == task_id
     assert data2["acres"] == 1.0
 
 
-def test_todo_complete_recurring_occurrences_are_recorded(tmp_path, client):
-    """QA-005B: the same action on another day / plot is a new legitimate occurrence."""
+def test_todo_complete_repeat_without_key_is_not_credited_twice(tmp_path, client):
+    """DEV-008 P0-A: repeating a completion cannot increase any total.
+
+    The old contract treated every call as a new legitimate occurrence, which is
+    exactly what let a probe credit 1,998 acres on a one-acre plot. No repeat
+    window is approved, so a second completion of the same issued task is
+    reported as already completed and writes no second credited row.
+    """
     uid = _seed_user(tmp_path, "+94771600012", "farmer", "KAL-BUL")
+    task_id = _issue_task(tmp_path, uid, "KAL-BUL", "defer_fertilizer", 1.0)
     token = _token_for(uid, "farmer", "KAL-BUL")
     headers = {"Authorization": f"Bearer {token}"}
 
-    r1 = client.post("/api/todo-complete", json={"action": "clear_drainage", "acres": 1.0}, headers=headers)
-    r2 = client.post("/api/todo-complete", json={"action": "clear_drainage", "acres": 2.0}, headers=headers)
+    r1 = client.post("/api/todo-complete", json={"task_id": task_id}, headers=headers)
+    r2 = client.post("/api/todo-complete", json={"task_id": task_id}, headers=headers)
     assert r1.status_code == r2.status_code == 200
-    assert r1.json()["data"]["task_id"] != r2.json()["data"]["task_id"]
-    assert r2.json()["data"]["already_completed"] is False
-    assert r2.json()["data"]["impact"]["water_saved_l"] == 8000.0
+    assert r1.json()["data"]["already_completed"] is False
+    assert r2.json()["data"]["already_completed"] is True
+    assert r2.json()["data"]["todo_log_id"] == r1.json()["data"]["todo_log_id"]
+    assert r2.json()["data"]["repeat_policy"] == "repeat_policy_pending_approval"
 
 
-def test_todo_complete_negative_acres_rejected(tmp_path, client):
+def test_todo_complete_rejects_client_supplied_acreage(tmp_path, client):
+    """Sending the retired action/acres body is an explicit error, not ignored."""
     uid = _seed_user(tmp_path, "+94771600003", "farmer", "KAL-BUL")
+    task_id = _issue_task(tmp_path, uid, "KAL-BUL", "skip_irrigation", 1.0)
     token = _token_for(uid, "farmer", "KAL-BUL")
     resp = client.post(
         "/api/todo-complete",
-        json={"action": "weeding", "acres": -1.0},
+        json={"task_id": task_id, "action": "weeding", "acres": 999.0},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 422
+    assert "acres" in resp.json()["error"]["message"]
 
 
 def test_todo_complete_requires_farmer_role(tmp_path, client):
@@ -266,24 +306,26 @@ def test_todo_complete_requires_farmer_role(tmp_path, client):
     token = _token_for(uid, "officer", "KAL-BUL")
     resp = client.post(
         "/api/todo-complete",
-        json={"action": "weeding", "acres": 1.0},
+        json={"task_id": 1},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 403
 
 
-def test_impact_counter_zero_acres(tmp_path, client):
+def test_impact_counter_fractional_acres(tmp_path, client):
+    """Impact scales linearly with the plot's own acreage (CLAUDE.md Rule 4)."""
     uid = _seed_user(tmp_path, "+94771600005", "farmer", "KAL-BUL")
+    task_id = _issue_task(tmp_path, uid, "KAL-BUL", "skip_irrigation", 0.5)
     token = _token_for(uid, "farmer", "KAL-BUL")
     resp = client.post(
         "/api/todo-complete",
-        json={"action": "pruned_plants", "acres": 0.0},
+        json={"task_id": task_id},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200
     impact = resp.json()["data"]["impact"]
-    assert impact["water_saved_l"] == 0.0
-    assert impact["emissions_avoided_kg_co2e"] == 0.0
+    assert impact["water_saved_l"] == 2000.0
+    assert impact["emissions_avoided_kg_co2e"] == 23.1
 
 
 def test_dashboard_total_impact_aggregates_across_farmers(tmp_path, client):
@@ -292,12 +334,14 @@ def test_dashboard_total_impact_aggregates_across_farmers(tmp_path, client):
     uid_f1 = _seed_user(tmp_path, "+94771700010", "farmer", "KAL-BUL")
     uid_f2 = _seed_user(tmp_path, "+94771700011", "farmer", "KAL-BUL")
 
+    task1 = _issue_task(tmp_path, uid_f1, "KAL-BUL", "skip_irrigation", 1.0)
+    task2 = _issue_task(tmp_path, uid_f2, "KAL-BUL", "defer_fertilizer", 2.0)
     t1 = _token_for(uid_f1, "farmer", "KAL-BUL")
     t2 = _token_for(uid_f2, "farmer", "KAL-BUL")
 
-    client.post("/api/todo-complete", json={"action": "action_a", "acres": 1.0},
+    client.post("/api/todo-complete", json={"task_id": task1},
                 headers={"Authorization": f"Bearer {t1}"})
-    client.post("/api/todo-complete", json={"action": "action_b", "acres": 2.0},
+    client.post("/api/todo-complete", json={"task_id": task2},
                 headers={"Authorization": f"Bearer {t2}"})
 
     token_officer = _token_for(uid_officer, "officer", "KAL-BUL")

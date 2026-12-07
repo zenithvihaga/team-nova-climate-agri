@@ -5,6 +5,7 @@ M1 nova_ai package in AI_MODE=cache when NOVA_AI_TEST_PATH (folder containing
 nova_ai) and NOVA_AI_TEST_DATA (M4 data folder) are set.
 """
 
+import json
 import os
 
 import pytest
@@ -178,6 +179,96 @@ def test_crop_plan_validation(env, form):
     c, farmer, *_ = env
     r = c.post("/api/crop-plan", headers=farmer, data=form, files={"image": ("s.jpg", JPEG, "image/jpeg")})
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Stage B — G-3: crop validation and nova_ai exception mapping
+# ---------------------------------------------------------------------------
+
+def test_unsupported_crop_returns_422_without_dataset(env):
+    """An unsupported crop_id is 422 even when crops.json is absent (snapshot fallback).
+
+    The test fixture points NOVA_DATA_DIR at an empty tmp dir, so this exercises the
+    constant-snapshot path: validation must still reject 'mango' before nova_ai.
+    """
+    c, farmer, *_ = env
+    r = _doctor(c, farmer, data={"crop": "mango", "lang": "en"})
+    assert r.status_code == 422
+    body = r.json()
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    # Ensure the error message does not echo internal exception details.
+    assert "nova_ai" not in body["error"]["message"].lower()
+    assert "require_core" not in body["error"]["message"].lower()
+
+
+def test_supported_crop_reports_snapshot_catalog_source(env):
+    """Without crops.json the catalog source is reported honestly as the snapshot."""
+    c, farmer, *_ = env
+    d = _doctor(c, farmer).json()["data"]
+    assert d["crop_catalog_source"] == "constant_snapshot"
+
+
+def test_crop_catalog_read_from_dataset_when_present(tmp_path, monkeypatch):
+    """A readable crops.json is authoritative and is labelled 'dataset'."""
+    reload_backend(monkeypatch, tmp_path)
+    import backend.ai_adapter as adapter
+    import backend.main as main_mod
+    import backend.weather_service as ws
+
+    (tmp_path / "data" / "crops.json").write_text(
+        json.dumps({"meta": {"version": "test"}, "crops": [{"crop_id": "paddy"}, {"crop_id": "okra"}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ws, "_http_get", lambda *_: forecast_payload(rain=0.0, prob=10))
+    monkeypatch.setattr(adapter, "rain_guard_thresholds",
+                        lambda: {"rain_prob_pct_gte": 60, "rain_mm_48h_gte": 15.0})
+    monkeypatch.setattr(adapter, "diagnose", lambda *a: {
+        "disease_id": "x", "name": "x", "confidence": 0.9, "spray_now": True,
+        "rain_warning": "", "treatment_steps": [], "is_fallback": False})
+
+    with TestClient(main_mod.app) as c:
+        farmer = seed_user("+94700000501", "farmer", "KAL-BUL")
+        h = bearer(farmer, "farmer", "KAL-BUL")
+        # 'okra' is in the dataset but not in the constant snapshot.
+        d = _doctor(c, h, data={"crop": "okra", "lang": "en"}).json()["data"]
+        assert d["crop_catalog_source"] == "dataset"
+        # 'chilli' is in the snapshot but not in this dataset, so it must be rejected.
+        assert _doctor(c, h, data={"crop": "chilli", "lang": "en"}).status_code == 422
+
+
+def test_nova_ai_internal_exception_returns_503_not_500(env, monkeypatch):
+    """Any exception from nova_ai (including ValueError) must map to 503, never 500."""
+    c, farmer, *_ = env
+    import backend.ai_adapter as adapter
+
+    def crash_with_value_error(*_):
+        raise ValueError("nova_ai internal crop validation error")
+
+    monkeypatch.setattr(adapter, "diagnose", crash_with_value_error)
+    r = _doctor(c, farmer)
+    assert r.status_code == 503
+    body = r.json()
+    assert body["error"]["code"] == "SERVICE_UNAVAILABLE"
+    # Ensure no internal detail is echoed.
+    assert "nova_ai" not in body["error"]["message"].lower()
+    assert "internal" not in body["error"]["message"].lower()
+
+
+def test_crop_plan_nova_ai_exception_returns_503_not_500(env, monkeypatch):
+    """ValueError from plan_from_soil must yield 503, not 422 or 500."""
+    c, farmer, *_ = env
+    import backend.ai_adapter as adapter
+
+    def crash(*_):
+        raise ValueError("plan_from_soil validation failure")
+
+    monkeypatch.setattr(adapter, "plan_from_soil", crash)
+    r = c.post("/api/crop-plan", headers=farmer,
+               data={"budget_rs": "100000", "acres": "1"},
+               files={"image": ("s.jpg", JPEG, "image/jpeg")})
+    assert r.status_code == 503
+    assert r.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+    assert "validation failure" not in r.json()["error"]["message"]
 
 
 # ---------------------------------------------------------------------------

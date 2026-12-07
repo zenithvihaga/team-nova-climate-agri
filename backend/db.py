@@ -273,6 +273,230 @@ def _m007_sms_dispatch(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sms_log_ds_sent ON sms_log(ds_id, is_demo, sent_at)")
 
 
+def _m008_plots(conn: sqlite3.Connection) -> None:
+    """Multi-plot support: a farmer may hold several named plots.
+
+    ds_id is denormalised from the owning user at insert time so DS-scoped queries
+    (officer dashboard, SMS targeting) stay single-table; it is always written from
+    the verified account, never from a request body.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS plots (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            name       TEXT    NOT NULL,
+            crop_id    TEXT    NOT NULL,
+            acres      REAL    NOT NULL,
+            ds_id      TEXT    NOT NULL,
+            created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_plots_user ON plots(user_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_plots_ds ON plots(ds_id)")
+    # One plot name per farmer: a repeated POST is a conflict, not a silent duplicate.
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_plots_user_name ON plots(user_id, name)"
+    )
+    # Acreage must be strictly positive and finite; enforced in the DB as well as
+    # the API so no code path can record an impossible plot size.
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_plots_acres_insert
+           BEFORE INSERT ON plots
+           WHEN NEW.acres IS NULL OR NEW.acres <= 0 OR NEW.acres > 1000
+           BEGIN SELECT RAISE(ABORT, 'plots.acres must be > 0 and <= 1000'); END"""
+    )
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_plots_acres_update
+           BEFORE UPDATE OF acres ON plots
+           WHEN NEW.acres IS NULL OR NEW.acres <= 0 OR NEW.acres > 1000
+           BEGIN SELECT RAISE(ABORT, 'plots.acres must be > 0 and <= 1000'); END"""
+    )
+
+
+def _m011_damage_report_location_photo(conn: sqlite3.Connection) -> None:
+    """SOS fields: optional location and verified photo metadata.
+
+    Only photo METADATA is stored. Image bytes are validated and discarded, in
+    keeping with the existing upload posture (uploads.py: images are never
+    stored). Persisting damage photos needs an approved retention and privacy
+    policy, which does not exist yet.
+
+    assessment_status tracks AI triage honestly: 'not_requested' until an approved
+    M1 triage interface exists, so an unavailable assessment is never presented as
+    a completed one.
+    """
+    cols = _columns(conn, "damage_reports")
+    additions = {
+        "lat": "REAL",
+        "lon": "REAL",
+        "photo_sha256": "TEXT",
+        "photo_mime": "TEXT",
+        "photo_bytes": "INTEGER",
+        "assessment_status": "TEXT NOT NULL DEFAULT 'not_requested'",
+    }
+    for name, decl in additions.items():
+        if name not in cols:
+            conn.execute(f"ALTER TABLE damage_reports ADD COLUMN {name} {decl}")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_damage_reports_user ON damage_reports(user_id)"
+    )
+
+
+def _m010_users_name(conn: sqlite3.Connection) -> None:
+    """Optional display name, captured at farmer registration.
+
+    Nullable: every pre-existing account keeps NULL and officer views fall back to
+    the phone number. Additive only; no endpoint requires it.
+    """
+    if "name" not in _columns(conn, "users"):
+        conn.execute("ALTER TABLE users ADD COLUMN name TEXT")
+
+
+def _m009_todo_log_plot(conn: sqlite3.Connection) -> None:
+    """Link completed tasks to a plot. Historical rows keep plot_id NULL."""
+    if "plot_id" not in _columns(conn, "todo_log"):
+        conn.execute("ALTER TABLE todo_log ADD COLUMN plot_id INTEGER REFERENCES plots(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_todo_log_plot ON todo_log(plot_id)")
+
+
+def _m012_issued_tasks(conn: sqlite3.Connection) -> None:
+    """Server-issued task identity (QA-007 P0-A, coordination QA007-C01).
+
+    Before this migration POST /api/todo-complete accepted a client-supplied
+    action and acreage after checking only plot ownership, so an independent
+    probe credited 1,998 acres of impact on a one-acre plot. Impact credit now
+    requires a row in this table, which only the backend creates, from the
+    deterministic rule set in todo_rules.py.
+
+    UNIQUE(user_id, plot_id, action) is deliberately unconditional, not scoped to
+    open rows: no approved repeat window exists, so the same action on the same
+    plot is issuable exactly once and the credit a plot can ever earn is bounded
+    by (approved actions x plot acreage). Re-issuing after completion needs the
+    repeat policy requested in QA007-C01.
+
+    todo_log keeps every historical row untouched; new rows carry
+    issued_task_id, and the partial unique index makes a second credit for one
+    issued task impossible even under concurrent submissions.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS issued_tasks (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id         INTEGER NOT NULL REFERENCES users(id),
+            plot_id         INTEGER NOT NULL REFERENCES plots(id),
+            ds_id           TEXT    NOT NULL,
+            action          TEXT    NOT NULL,
+            ruleset_version TEXT    NOT NULL,
+            issued_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            status          TEXT    NOT NULL DEFAULT 'open'
+                            CHECK(status IN ('open', 'completed')),
+            completed_at    TEXT
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_issued_tasks_user ON issued_tasks(user_id)")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_issued_tasks_identity "
+        "ON issued_tasks(user_id, plot_id, action)"
+    )
+    if "issued_task_id" not in _columns(conn, "todo_log"):
+        conn.execute(
+            "ALTER TABLE todo_log ADD COLUMN issued_task_id INTEGER REFERENCES issued_tasks(id)"
+        )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_todo_log_issued_task "
+        "ON todo_log(issued_task_id) WHERE issued_task_id IS NOT NULL"
+    )
+
+
+def _m013_users_sms_eligibility(conn: sqlite3.Connection) -> None:
+    """Verified ownership and SMS consent state (QA-007 P1-E, QA007-C05).
+
+    Both columns are nullable and stay NULL for every existing and newly
+    registered account: no approved verification or consent-capture flow exists,
+    so nobody is eligible for real delivery and the real-send path selects no
+    recipient. That is the intended fail-closed state, not an oversight.
+    """
+    cols = _columns(conn, "users")
+    for name in ("phone_verified_at", "sms_consent_at"):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {name} TEXT")
+
+
+def _m014_canonical_phones(conn: sqlite3.Connection) -> None:
+    """Rewrite stored phone numbers to canonical +947XXXXXXXX (QA-007 P1-D).
+
+    Conflict-aware and non-destructive: a row is rewritten only when its
+    canonical form is free. Accounts are never merged, deleted or reassigned,
+    and a number that is not a valid Sri Lankan mobile (a fixed line or foreign
+    number accepted by the old 9-15 digit regex) is left exactly as it is so the
+    record stays auditable. Both cases are logged for the operator.
+    """
+    from .phone import is_canonical, try_normalize
+
+    rows = conn.execute("SELECT id, phone FROM users ORDER BY id").fetchall()
+    taken = {r["phone"] for r in rows}
+    rewritten = unparseable = conflicts = 0
+    for row in rows:
+        current = row["phone"]
+        if is_canonical(current):
+            continue
+        canonical = try_normalize(current)
+        if canonical is None:
+            unparseable += 1
+            logger.warning(
+                "Migration 014: user %s phone is not a valid Sri Lankan mobile; "
+                "left unchanged for manual review",
+                row["id"],
+            )
+            continue
+        if canonical in taken:
+            conflicts += 1
+            logger.warning(
+                "Migration 014: user %s would canonicalise onto an existing "
+                "number; left unchanged (no account merged)",
+                row["id"],
+            )
+            continue
+        conn.execute("UPDATE users SET phone = ? WHERE id = ?", (canonical, row["id"]))
+        taken.discard(current)
+        taken.add(canonical)
+        rewritten += 1
+    if rewritten or unparseable or conflicts:
+        logger.info(
+            "Migration 014: %d phone(s) canonicalised, %d unparseable, %d conflicting",
+            rewritten, unparseable, conflicts,
+        )
+
+
+def _m015_demo_simulations(conn: sqlite3.Connection) -> None:
+    """Designated state for the flood-simulation demo (WP-06).
+
+    This table is the ONLY thing POST /api/demo/reset may change, and it changes
+    rows here only by ending them: users, todo_log, issued_tasks, damage_reports
+    and sms_log are never touched by the simulation, so resetting a demo cannot
+    erase an account, an impact credit, a damage report or dispatch history.
+
+    At most one simulation is active at a time; the partial unique index makes a
+    second concurrent start impossible rather than merely unlikely.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS demo_simulations (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            scenario_id      TEXT    NOT NULL,
+            scenario_version TEXT,
+            started_by       INTEGER NOT NULL REFERENCES users(id),
+            started_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            status           TEXT    NOT NULL DEFAULT 'active'
+                             CHECK(status IN ('active', 'ended')),
+            ended_by         INTEGER REFERENCES users(id),
+            ended_at         TEXT
+        )"""
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_demo_simulations_active "
+        "ON demo_simulations(status) WHERE status = 'active'"
+    )
+
+
 MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("002_todo_log_occurrences", _m002_todo_log_occurrences),
     ("003_users_demo_isolation", _m003_users_demo_isolation),
@@ -280,6 +504,14 @@ MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("005_officer_invites", _m005_officer_invites),
     ("006_damage_report_fields", _m006_damage_report_fields),
     ("007_sms_dispatch", _m007_sms_dispatch),
+    ("008_plots", _m008_plots),
+    ("009_todo_log_plot", _m009_todo_log_plot),
+    ("010_users_name", _m010_users_name),
+    ("011_damage_report_location_photo", _m011_damage_report_location_photo),
+    ("012_issued_tasks", _m012_issued_tasks),
+    ("013_users_sms_eligibility", _m013_users_sms_eligibility),
+    ("014_canonical_phones", _m014_canonical_phones),
+    ("015_demo_simulations", _m015_demo_simulations),
 ]
 
 

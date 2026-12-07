@@ -39,7 +39,6 @@ def client(isolated_env):
 
 def _seed_user(tmp_path, phone: str, role: str, ds_id: str) -> int:
     """Insert a synthetic user and return their id."""
-    import os
     import backend.config as cfg
     from backend.db import get_connection, init_schema
     cfg.settings.db_path = str(tmp_path / "deps_test.db")

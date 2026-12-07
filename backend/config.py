@@ -74,6 +74,7 @@ class Settings:
     nova_ai_path: str = ""
     cors_origins: list[str] = []
     sms_dry_run: bool = True
+    sms_real_send_approved: bool = False
     demo_mode: bool = False
     officer_invites_enabled: bool = False
     sms_cooldown_min: int = 30
@@ -91,13 +92,19 @@ class Settings:
     def __init__(self) -> None:
         _load_dotenv_if_allowed()
         self.jwt_secret = _validate_jwt_secret(_require("JWT_SECRET"))
-        self.db_path = os.getenv("DB_PATH", "backend/nova.db")
-        self.nova_data_dir = os.getenv("NOVA_DATA_DIR", "data")
+        # Defaults are absolute paths from the repo root so the backend works
+        # regardless of the working directory the server is started from.
+        self.db_path = os.getenv("DB_PATH") or str(_REPO_ROOT / "backend" / "nova.db")
+        self.nova_data_dir = os.getenv("NOVA_DATA_DIR") or str(_REPO_ROOT / "data")
         self.nova_ai_path = os.getenv("NOVA_AI_PATH", str(_REPO_ROOT / "ai"))
         raw_cors = os.getenv("CORS_ORIGINS", "http://localhost:5173")
         self.cors_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
         # Real SMS only when SMS_DRY_RUN is exactly "0".
         self.sms_dry_run = os.getenv("SMS_DRY_RUN", "1").strip() != "0"
+        # Second, independent gate (QA007-C05). Clearing SMS_DRY_RUN alone must not
+        # authorise real delivery: the team must also approve the verified-ownership
+        # and consent policy and set this flag. Off by default, fail-closed.
+        self.sms_real_send_approved = _flag("SMS_REAL_SEND_APPROVED", "0")
         # Fail closed: demo identities only when DEMO_MODE is exactly "1".
         self.demo_mode = _flag("DEMO_MODE", "0")
         # Invitation-based officer provisioning is pending team approval: off by default.

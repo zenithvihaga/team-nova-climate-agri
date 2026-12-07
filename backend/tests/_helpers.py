@@ -9,21 +9,39 @@ BACKEND_MODULES = [
     "backend.config",
     "backend.constants",
     "backend.envelope",
+    "backend.datasets",
+    "backend.phone",
     "backend.db",
+    "backend.catalog",
+    "backend.todo_rules",
     "backend.security",
     "backend.ratelimit",
     "backend.invites",
     "backend.impact",
+    "backend.tasks",
     "backend.deps",
+    # weather_service imports risk, so risk reloads first.
+    "backend.risk",
     "backend.weather_service",
     "backend.sms",
     "backend.uploads",
     "backend.ai_adapter",
+    # rain_guard reads weather_service and ai_adapter, so it reloads after both.
+    "backend.rain_guard",
+    "backend.crop_balance",
+    "backend.rescue_plans",
+    "backend.flood_simulation",
+    "backend.dashboard",
+    "backend.auto_alerts",
     "backend.routes.auth",
     "backend.routes.weather",
     "backend.routes.features",
     "backend.routes.alerts",
     "backend.routes.ai_features",
+    "backend.routes.plots",
+    "backend.routes.todos",
+    "backend.routes.officer",
+    "backend.routes.demo",
     "backend.main",
     "backend.manage",
 ]
@@ -73,6 +91,29 @@ def seed_user(phone: str, role: str, ds_id: str, *, is_demo: int = 1, password: 
                 (phone, role, ds_id, pw_hash, is_demo, "test"),
             )
         return conn.execute("SELECT id FROM users WHERE phone = ?", (phone,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def make_sms_eligible(*phones: str) -> None:
+    """Mark accounts as verified and consenting, for real-delivery tests only.
+
+    No API or CLI sets these columns: there is no approved verification or
+    consent flow yet (QA007-C05), so production code leaves every account
+    ineligible. A test that wants to exercise the send path must say so
+    explicitly here, which keeps the fail-closed default visible.
+    """
+    from backend.db import get_connection
+
+    conn = get_connection()
+    try:
+        with conn:
+            for phone in phones:
+                conn.execute(
+                    "UPDATE users SET phone_verified_at = '2026-12-07T00:00:00Z', "
+                    "sms_consent_at = '2026-12-07T00:00:00Z' WHERE phone = ?",
+                    (phone,),
+                )
     finally:
         conn.close()
 
