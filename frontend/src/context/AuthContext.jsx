@@ -3,6 +3,7 @@ import { AUTH_CLEARED_EVENT, STORAGE_KEYS, clearStoredAuth } from '../api/client
 
 export const SUPPORTED_LANGS = ['si', 'ta', 'en'];
 const DEFAULT_LANG = 'si';
+const THEME_KEY = 'nova_theme';
 const EMPTY_SESSION = { token: null, role: null, ds_id: null };
 
 const AuthContext = createContext(null);
@@ -28,6 +29,10 @@ function normalizeLang(value) {
   return SUPPORTED_LANGS.includes(value) ? value : DEFAULT_LANG;
 }
 
+function normalizeTheme(value) {
+  return value === 'dark' ? 'dark' : 'light';
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => ({
     token: readStorage(STORAGE_KEYS.token),
@@ -35,12 +40,16 @@ export function AuthProvider({ children }) {
     ds_id: readStorage(STORAGE_KEYS.ds_id),
   }));
   const [lang, setLangState] = useState(() => normalizeLang(readStorage(STORAGE_KEYS.lang)));
+  const [theme, setThemeState] = useState(() => normalizeTheme(readStorage(THEME_KEY)));
 
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // client.js clears storage on a 401 from a protected route; mirror that in React state.
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
   useEffect(() => {
     const onCleared = () => setSession(EMPTY_SESSION);
     window.addEventListener(AUTH_CLEARED_EVENT, onCleared);
@@ -52,6 +61,15 @@ export function AuthProvider({ children }) {
     writeStorage(STORAGE_KEYS.lang, value);
     document.documentElement.lang = value;
     setLangState(value);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      writeStorage(THEME_KEY, next);
+      document.documentElement.classList.toggle('dark', next === 'dark');
+      return next;
+    });
   }, []);
 
   const login = useCallback(
@@ -71,8 +89,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...session, lang, login, logout, setLang }),
-    [session, lang, login, logout, setLang],
+    () => ({ ...session, lang, theme, login, logout, setLang, toggleTheme }),
+    [session, lang, theme, login, logout, setLang, toggleTheme],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

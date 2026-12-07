@@ -1,13 +1,22 @@
 {
   "app": {
     "name": "Team Nova",
-    "tagline": "Climate-smart farming"
+    "tagline": "Sri Lanka Weather, Disaster & Crop Protection System"
   },
   "lang": {
     "switcher_label": "Language",
     "si": "සිංහල",
     "ta": "தமிழ்",
     "en": "English"
+  },
+  "nav": {
+    "home": "Home",
+    "doctor": "Doctor",
+    "soil": "Soil",
+    "explorer": "Explorer",
+    "sos": "SOS",
+    "plots": "Plots",
+    "officer_dashboard": "Command"
   },
   "login": {
     "title": "Log in",
@@ -19,7 +28,14 @@
     "password": "Password",
     "submit": "Log in",
     "submitting": "Logging in...",
-    "claim_link": "First time? Claim your DS division"
+    "claim_link": "Register an Officer account",
+    "fill_demo_farmer": "Fill Demo Farmer - Bulathsinhala",
+    "fill_demo_officer": "Fill Demo Officer (KAL-BUL)",
+    "submit_farmer": "Login as Farmer",
+    "submit_officer": "Login as Officer",
+    "no_account": "Don't have an account yet?",
+    "subtitle": "Sign in to view weather alerts and protect your crops.",
+    "sign_up_now": "Sign up now"
   },
   "claim": {
     "title": "Officer registration",
@@ -38,21 +54,197 @@
     "loading": "Loading...",
     "retry": "Try again",
     "logout": "Log out",
-    "back": "Back"
+    "back": "Back",
+    "done": "Done",
+    "completed": "Completed",
+    "acres": "acres",
+    "offline_data": "Offline Data",
+    "demo_data": "Demo Data",
+    "speak": "Listen",
+    "stop_speaking": "Stop",
+    "print_slip": "Print Disaster Claim Slip",
+    "dark_mode": "Dark mode",
+    "light_mode": "Light mode",
+    "offline_cache_ready": "Offline Cache Ready"
+  },
+  "crops": {
+    "paddy": "Paddy",
+    "chilli": "Chilli",
+    "tomato": "Tomato",
+    "carrot": "Carrot",
+    "potato": "Potato",
+    "rubber": "Rubber",
+    "cinnamon": "Cinnamon",
+    "banana": "Banana",
+    "tea": "Tea",
+    "coconut": "Coconut",
+    "maize": "Maize",
+    "big_onion": "Big Onion",
+    "beans": "Beans"
   },
   "farmer": {
     "home_title": "Farmer home",
-    "home_soon": "Weather and risk information will appear here soon."
+    "home_soon": "Weather and risk information will appear here soon.",
+    "quick_actions": "Quick Actions",
+    "weather_title": "Weather & Risk Outlook",
+    "risk_label": "Risk",
+    "eta_label": "Expected in {hours}h",
+    "no_eta": "No severe weather ETA",
+    "temp": "Temperature",
+    "humidity": "Humidity",
+    "rain_now": "Rainfall",
+    "wind": "Wind",
+    "history_title": "10-Year Average vs This Week",
+    "history_avg": "10-yr Avg (72h)",
+    "history_forecast": "This Week Forecast",
+    "todo_title": "Today's Protection Actions",
+    "impact_title": "Your Protected Impact",
+    "impact_note": "Estimated (per acre protected)",
+    "water_saved": "Water Saved",
+    "fertilizer_saved": "Fertilizer Saved",
+    "money_saved": "Money Saved",
+    "energy_saved": "Energy Saved",
+    "co2_saved": "CO₂e Reduced",
+    "alert_steps_title": "Immediate Action Steps",
+    "risk_low": "Low Risk",
+    "risk_medium": "Medium Risk",
+    "risk_high": "High Risk"
+  },
+  "todos": {
+    "clear_drainage": "Clear field drainage channels before rainfall",
+    "delay_spray": "Delay fertilizer or pesticide spraying until dry window",
+    "reinforce_bunds": "Reinforce paddy bunds to prevent overflow",
+    "cover_seedlings": "Cover nursery seedlings from heavy rain impact",
+    "raise_beds": "Raise vegetable beds for faster water runoff"
+  },
+  "plots": {
+    "title": "My Plots",
+    "subtitle": "Manage your farm plots and select a plot for daily protection tasks.",
+    "add_btn": "+ Add New Plot",
+    "name_label": "Plot name",
+    "name_placeholder": "e.g. Lower Paddy",
+    "crop_label": "Primary crop",
+    "acres_label": "Size (acres)",
+    "save_btn": "Save Plot",
+    "active_plot": "Active plot"
+  },
+  "doctor": {
+    "title": "AI Plant Doctor",
+    "subtitle": "Upload a leaf photo for weather-aware disease guidance.",
+    "crop_label": "Select crop",
+    "photo_label": "Leaf photo (Camera / Gallery)",
+    "upload_hint": "Image is automatically compressed to <= 1024px",
+    "analyze_btn": "Analyze Leaf",
+    "analyzing": "Analyzing...",
+    "confidence": "Confidence: {pct}%",
+    "rain_guard_title": "Rain Guard Warning",
+    "spray_unsafe": "Do not spray now — rain will wash it off",
+    "spray_safe": "Dry weather window — safe to proceed.",
+    "steps_title": "Safe Action Steps",
+    "sample_presets": "Sample Leaf Presets (Demo)",
+    "spray_window_title": "48h Safe Spray Window Timeline",
+    "safe_window": "Safe",
+    "rain_blocked": "Rain blocked"
+  },
+  "soil": {
+    "title": "Beginner Soil & Budget Planner",
+    "subtitle": "Upload a soil photo with your budget to get suitable crops and a cost breakdown.",
+    "photo_label": "Soil photo",
+    "budget_label": "Budget (Rs.)",
+    "acres_label": "Land size (acres)",
+    "submit_btn": "Generate Crop Plan",
+    "submitting": "Planning...",
+    "soil_badge": "Detected Soil Type",
+    "suitable_crops": "Top Suitable Crops",
+    "suitability": "Suitability",
+    "cost_title": "Deterministic Cost Breakdown",
+    "seed": "Seeds / Plants",
+    "fertilizer": "Fertilizer",
+    "labour": "Labour",
+    "other": "Other",
+    "total": "Total Estimated Cost",
+    "sample_presets": "Sample Sri Lankan Soil Presets",
+    "preset_rbe": "Reddish Brown Earth (RBE)",
+    "preset_lhg": "Low Humic Gley (LHG)",
+    "preset_ryp": "Red-Yellow Podzolic (RYP)"
+  },
+  "explorer": {
+    "title": "Crop Explorer",
+    "subtitle": "Explore verified Sri Lankan crops or search any crop guide.",
+    "verified_badge": "✓ Verified",
+    "verified_crops": "Verified Core Crops",
+    "search_label": "Search any crop (e.g. Dragon fruit)",
+    "search_placeholder": "Enter crop name...",
+    "search_btn": "Explore",
+    "guide_title": "Cultivation Guide",
+    "sources_title": "Google Search Sources"
+  },
+  "sos": {
+    "title": "Emergency SOS & Damage Report",
+    "subtitle": "72-hour rescue action plan and disaster damage submission.",
+    "rescue_title": "72-Hour Rescue Plan",
+    "tab_0_6": "0–6h",
+    "tab_6_24": "6–24h",
+    "tab_24_72": "24–72h",
+    "plan_0_6": [
+      "Cut emergency relief channels to divert incoming floodwater away from fields.",
+      "Move electric pumps, tools, and agrochemicals to higher dry ground.",
+      "Ensure your family and livestock are in a safe location."
+    ],
+    "plan_6_24": [
+      "Once water recedes, photograph crop damage and submit this SOS report.",
+      "Remove rotting plant debris to prevent secondary fungal spread."
+    ],
+    "plan_24_72": [
+      "Verify your disaster claim slip with your DS Agriculture Officer.",
+      "Prepare soil drainage for short-duration recovery crops."
+    ],
+    "form_title": "Submit SOS Damage Report",
+    "photo_label": "Damage photo",
+    "gps_btn": "Capture Auto-GPS Location",
+    "gps_ready": "GPS Captured",
+    "gps_denied": "GPS unavailable — please enter your GN division manually.",
+    "gn_label": "GN Division",
+    "crop_label": "Affected crop",
+    "acres_label": "Acres affected",
+    "desc_label": "Short description",
+    "submit_btn": "Send SOS Report",
+    "submitting": "Sending...",
+    "confirm_title": "SOS Report Received!",
+    "report_id": "Report ID",
+    "urgency": "Triage Urgency"
   },
   "officer": {
-    "home_title": "Officer dashboard",
-    "your_ds": "Your DS division: {name}"
+    "home_title": "Officer Command Dashboard",
+    "your_ds": "Your DS division: {name}",
+    "auto_refresh": "Auto-refreshes every 60s",
+    "kpi_farmers": "Registered Farmers",
+    "kpi_acres": "Planted Acres",
+    "kpi_sms": "SMS Sent",
+    "kpi_impact": "Protected Impact",
+    "broadcast_title": "DS Division SMS Broadcast",
+    "locked_ds": "Locked DS Division",
+    "msg_label": "Alert message",
+    "msg_placeholder": "Write clear protective instructions for farmers...",
+    "msg_lang": "Message language",
+    "send_sms": "Send SMS Alert",
+    "sending_sms": "Sending...",
+    "sms_sent_ok": "SMS alert dispatched to {count} farmers.",
+    "cooldown_wait": "SMS Cooldown active: wait {sec}s before sending again.",
+    "triage_title": "SOS Damage Triage Queue",
+    "open_maps": "Open in Google Maps",
+    "supply_title": "District Supply & Demand Matrix",
+    "salvage_title": "Salvage Dispatch Alerts",
+    "simulate_flood": "Simulate Monsoon Flood (Kalutara)",
+    "reset_flood": "Reset Demo",
+    "sms_counter": "{chars} chars · {segments} segment(s) (limit {limit})"
   },
   "map": {
     "title": "DS division risk map",
     "risk_pct": "Risk: {pct}%",
     "eta_hours": "Expected in: {hours} hours",
     "no_eta": "No arrival time (ETA)",
+    "main_crops": "Main crops",
     "legend_title": "What the colours mean",
     "legend_green": "Low risk (below 40%)",
     "legend_yellow": "Medium risk (40% – 79%)",
@@ -87,5 +279,14 @@
     "AI_UNAVAILABLE": "The AI service is not available right now. Please try again later.",
     "NETWORK_ERROR": "Connection failed. Check your internet and try again.",
     "UNKNOWN_ERROR": "Something went wrong. Please try again in a little while."
+  },
+  "signup": {
+    "title": "Farmer registration",
+    "body": "Online sign-up is coming soon. For now, please visit your local Agriculture Officer to register your phone number.",
+    "back": "Back to login"
+  },
+  "footer": {
+    "copyright": "© {year} AGRI NOVA · Team Nova",
+    "help": "Need help? Contact your local Agriculture Officer."
   }
 }

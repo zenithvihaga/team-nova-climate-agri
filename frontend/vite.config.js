@@ -8,14 +8,24 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Team Nova — Climate-Smart Farming',
-        short_name: 'Nova',
+        name: 'AGRI NOVA — Team Nova Climate-Smart Farming',
+        short_name: 'AGRI NOVA',
         start_url: '/',
         display: 'standalone',
-        theme_color: '#166534',
-        background_color: '#ffffff',
-        // TODO(Day 3): add icon-192.png / icon-512.png
-        icons: [],
+        theme_color: '#000000',
+        background_color: '#000000',
+        icons: [
+          {
+            src: '/icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: '/icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+          },
+        ],
       },
     }),
   ],

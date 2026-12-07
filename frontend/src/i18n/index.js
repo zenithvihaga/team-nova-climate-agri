@@ -11,11 +11,11 @@ function lookup(dict, key) {
   const value = key
     .split('.')
     .reduce((node, part) => (node && typeof node === 'object' ? node[part] : undefined), dict);
-  return typeof value === 'string' ? value : undefined;
+  return typeof value === 'string' || Array.isArray(value) ? value : undefined;
 }
 
 function interpolate(text, vars) {
-  if (!vars) return text;
+  if (!vars || typeof text !== 'string') return text;
   return text.replace(/\{(\w+)\}/g, (match, name) =>
     Object.hasOwn(vars, name) ? String(vars[name]) : match,
   );
