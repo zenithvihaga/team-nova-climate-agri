@@ -320,6 +320,225 @@ def check_fallback_weather():
         warn("No fallback weather yet (fallback_weather.json or fallback/weather_{ds_id}.json)")
 
 
+LANGS = {"si", "ta", "en"}
+URGENCY = {"HIGH", "MEDIUM", "LOW"}
+IMPACT_KEYS = ["water_l", "fertilizer_kg", "money_rs", "energy_kwh", "co2e_kg"]
+# impact_factors.json key -> constant name in backend/impact.py
+IMPACT_CODE_CONSTANTS = {
+    "water_l": "WATER_SAVED_L_PER_ACRE",
+    "fertilizer_kg": "FERTILIZER_SAVED_KG_PER_ACRE",
+    "money_rs": "COST_SAVED_LKR_PER_ACRE",
+    "energy_kwh": "ENERGY_SAVED_KWH_PER_ACRE",
+    "co2e_kg": "EMISSIONS_AVOIDED_KG_CO2E_PER_ACRE",
+}
+# Fields required by ai/nova_ai/schemas.py RiskAlertIn
+RISK_ALERT_IN_KEYS = ["ds_id", "risk_pct", "eta_hours", "hazard", "crops", "lang"]
+
+
+def has_demo_flag(doc):
+    return isinstance(doc, dict) and (doc.get("demo_data") is True
+                                      or (doc.get("meta") or {}).get("demo_data") is True)
+
+
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def check_demo_inputs(doc, ctx):
+    f = "demo_inputs.json"
+    if not has_demo_flag(doc):
+        err(f"{f}: must contain \"demo_data\": true (top level or meta)")
+    if not isinstance(doc, dict):
+        return
+    crop_ids, diseases, ds = ctx["crop_ids"], ctx["diseases"], ctx["ds"]
+    soil_vocab, crop_cost = ctx["soil_vocab"], ctx["crop_cost"]
+    seen_ids, missing_images = set(), []
+
+    def common(tag, row, id_prefix=None):
+        rid = row.get("id")
+        if id_prefix is not None:
+            if not rid:
+                err(f"{tag}: missing 'id'")
+            elif rid in seen_ids:
+                err(f"{tag}: duplicate id '{rid}'")
+            seen_ids.add(rid)
+        if row.get("lang") not in LANGS:
+            err(f"{tag}: lang '{row.get('lang')}' must be one of {sorted(LANGS)}")
+        if "ds_id" in row and row["ds_id"] not in EXPECTED_DS:
+            err(f"{tag}: ds_id '{row['ds_id']}' is not one of the 12 pilot DS")
+        img = row.get("image_path")
+        if img is not None:
+            if rid and img != f"data/test_images/{rid}.jpg":
+                err(f"{tag}: image_path '{img}' should be 'data/test_images/{rid}.jpg'")
+            elif not (DATA_DIR.parent / img).exists():
+                missing_images.append(img)
+
+    for row in doc.get("plant_doctor", []):
+        tag = f"{f}.plant_doctor[{row.get('id')}]"
+        common(tag, row, "leaf")
+        if row.get("crop_id") not in crop_ids:
+            err(f"{tag}: crop_id '{row.get('crop_id')}' not in crops.json")
+        did = row.get("expected_disease_id")
+        if did not in diseases:
+            err(f"{tag}: expected_disease_id '{did}' not in diseases.json (known: {sorted(diseases)})")
+        elif diseases[did] != row.get("crop_id"):
+            err(f"{tag}: disease '{did}' belongs to crop '{diseases[did]}', not '{row.get('crop_id')}'")
+        if not is_int(row.get("rain_48h_pct")) or not 0 <= row["rain_48h_pct"] <= 100:
+            err(f"{tag}: rain_48h_pct must be an integer 0-100")
+    covered = {r.get("expected_disease_id") for r in doc.get("plant_doctor", [])}
+    if diseases and set(diseases) - covered:
+        warn(f"{f}: no plant_doctor test photo for disease(s) {sorted(set(diseases) - covered)}")
+
+    for row in doc.get("soil_vision", []):
+        tag = f"{f}.soil_vision[{row.get('id')}]"
+        common(tag, row, "soil")
+        st = row.get("expected_soil_type")
+        if st not in soil_vocab:
+            err(f"{tag}: expected_soil_type '{st}' not in soil vocabulary of crops.json/ds_divisions.json {sorted(soil_vocab)}")
+        acres, budget = row.get("acres"), row.get("budget_rs")
+        if not is_num(acres) or acres <= 0:
+            err(f"{tag}: acres must be a positive number")
+        if not is_num(budget) or budget < 0:
+            err(f"{tag}: budget_rs must be a non-negative number")
+        d = ds.get(row.get("ds_id"))
+        if d and is_num(acres) and is_num(budget):
+            fits = [c for c in d.get("core_crops", []) if st in ctx["crop_soils"].get(c, ())]
+            if not fits:
+                warn(f"{tag}: no core crop of {row.get('ds_id')} lists soil '{st}' in crops.json soil_types")
+            costs = [crop_cost[c] * acres for c in fits if c in crop_cost]
+            if costs and budget < min(costs):
+                warn(f"{tag}: budget_rs {budget} is below the cheapest suitable crop cost "
+                     f"({min(costs):.0f} for {acres} acre) from crops.json")
+
+    alerts = doc.get("risk_alerts", [])
+    for i, row in enumerate(alerts):
+        tag = f"{f}.risk_alerts[{i}:{row.get('ds_id')}/{row.get('lang')}]"
+        common(tag, row)
+        for k in RISK_ALERT_IN_KEYS:
+            if k not in row:
+                err(f"{tag}: missing '{k}' (required by RiskAlertIn)")
+        if not is_int(row.get("risk_pct")) or not 0 <= row["risk_pct"] <= 100:
+            err(f"{tag}: risk_pct must be an integer 0-100")
+        if not is_int(row.get("eta_hours")) or row["eta_hours"] < 0:
+            err(f"{tag}: eta_hours must be a non-negative integer")
+        crops = row.get("crops")
+        if crops is not None:
+            if not isinstance(crops, list) or not crops:
+                err(f"{tag}: crops must be a non-empty list")
+            else:
+                for c in crops:
+                    if c not in crop_ids:
+                        err(f"{tag}: crop '{c}' not in crops.json")
+    pairs = {(r.get("ds_id"), r.get("lang")) for r in alerts}
+    missing = [(d, l) for d in EXPECTED_DS for l in sorted(LANGS) if (d, l) not in pairs]
+    if alerts and missing:
+        warn(f"{f}: risk_alerts missing {len(missing)} ds_id/lang pair(s), e.g. {missing[:3]}")
+
+    for row in doc.get("crop_explorer", []):
+        tag = f"{f}.crop_explorer[{row.get('id')}]"
+        common(tag, row, "exp")
+        name = row.get("crop_name")
+        if not name or not SNAKE_RE.match(str(name)):
+            err(f"{tag}: crop_name must be a lowercase snake_case id")
+        if row.get("verified") is not (name in crop_ids):
+            err(f"{tag}: verified must be {name in crop_ids} for '{name}' "
+                f"(true only for the 5 crops in crops.json)")
+
+    for row in doc.get("triage_reports", []):
+        tag = f"{f}.triage_reports[{row.get('id')}]"
+        if row.get("id") in seen_ids:
+            err(f"{tag}: duplicate id")
+        seen_ids.add(row.get("id"))
+        if row.get("ds_id") not in EXPECTED_DS:
+            err(f"{tag}: ds_id '{row.get('ds_id')}' is not one of the 12 pilot DS")
+        if row.get("crop_id") not in crop_ids:
+            err(f"{tag}: crop_id '{row.get('crop_id')}' not in crops.json")
+        if row.get("expected_urgency") not in URGENCY:
+            err(f"{tag}: expected_urgency must be HIGH/MEDIUM/LOW (TriageResult.urgency)")
+        if not is_num(row.get("acres_affected")) or row["acres_affected"] <= 0:
+            err(f"{tag}: acres_affected must be a positive number")
+        if not str(row.get("description", "")).strip():
+            err(f"{tag}: description is empty")
+
+    if missing_images:
+        warn(f"{f}: {len(missing_images)} test image(s) not in data/test_images/ yet: "
+             + ", ".join(Path(m).stem for m in missing_images))
+
+
+def read_impact_constants(path):
+    """Evaluate simple numeric constants in backend/impact.py without importing it."""
+    import ast
+    values = {}
+
+    def ev(node):
+        if isinstance(node, ast.Constant) and is_num(node.value):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            a, b = ev(node.left), ev(node.right)
+            ops = {ast.Add: lambda: a + b, ast.Sub: lambda: a - b,
+                   ast.Mult: lambda: a * b, ast.Div: lambda: a / b}
+            return ops[type(node.op)]()
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "round":
+            args = [ev(a) for a in node.args]
+            return round(*args)
+        if isinstance(node, ast.Name) and node.id in values:
+            return values[node.id]
+        raise ValueError("unsupported expression")
+
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            try:
+                values[node.targets[0].id] = ev(node.value)
+            except (ValueError, TypeError, ZeroDivisionError):
+                pass
+    return values
+
+
+def check_impact_factors(doc):
+    f = "impact_factors.json"
+    if not has_demo_flag(doc):
+        err(f"{f}: must contain \"demo_data\": true (top level or meta)")
+    factors = doc.get("factors") if isinstance(doc, dict) else None
+    if not isinstance(factors, dict):
+        err(f"{f}: top-level 'factors' object missing")
+        return
+    if sorted(factors) != sorted(IMPACT_KEYS):
+        err(f"{f}: factors must be exactly {IMPACT_KEYS}, found {sorted(factors)}")
+    for k, v in factors.items():
+        tag = f"{f}.factors.{k}"
+        if not isinstance(v, dict):
+            err(f"{tag}: must be an object")
+            continue
+        if not is_num(v.get("value")) or v["value"] <= 0:
+            err(f"{tag}: value must be a positive number")
+        for req in ("unit", "assumption", "source"):
+            if not str(v.get(req, "")).strip():
+                err(f"{tag}: missing '{req}' (WORKSPACE.md rule 4: no unsourced claims)")
+        if v.get("status") == "needs_check":
+            warn(f"{tag}: marked needs_check: {v.get('open_issue', '')}")
+    code = DATA_DIR.parent / "backend" / "impact.py"
+    if not code.exists():
+        warn(f"{f}: backend/impact.py not found; skipped code-vs-data cross-check")
+        return
+    try:
+        consts = read_impact_constants(code)
+    except SyntaxError as e:
+        warn(f"{f}: could not parse backend/impact.py ({e}); skipped cross-check")
+        return
+    for k, const in IMPACT_CODE_CONSTANTS.items():
+        dv = (factors.get(k) or {}).get("value")
+        cv = consts.get(const)
+        if cv is None:
+            warn(f"{f}: backend/impact.py has no constant {const} (cannot cross-check '{k}')")
+        elif is_num(dv) and abs(cv - dv) > 1e-9:
+            warn(f"{f}: '{k}' = {dv} but backend/impact.py {const} = {cv} "
+                 f"(Impact Counter will show a different number; bug for backend owner)")
+
+
 def main():
     files = sorted(p for p in DATA_DIR.rglob("*.json") if p.name != "officer_codes.json")
     if not files:
@@ -353,6 +572,24 @@ def main():
                 and not (isinstance(doc, dict) and doc.get("demo_data") is True):
             err(f"{name}: demo file must contain \"demo_data\": true")
     check_fallback_weather()
+    ds_doc = docs.get("ds_divisions.json") or {}
+    ds_list = ds_doc.get("ds_divisions", []) if isinstance(ds_doc, dict) else []
+    crop_list = (docs.get("crops.json") or {}).get("crops", [])
+    dis_list = (docs.get("diseases.json") or {}).get("diseases", [])
+    ctx = {
+        "crop_ids": crop_ids or CORE_CROPS,
+        "diseases": {d.get("disease_id"): d.get("crop_id") for d in dis_list},
+        "ds": {d.get("ds_id"): d for d in ds_list},
+        "crop_soils": {c.get("crop_id"): set(c.get("soil_types", [])) for c in crop_list},
+        "crop_cost": {c.get("crop_id"): (c.get("cost_per_acre_rs") or {}).get("total")
+                      for c in crop_list if is_num((c.get("cost_per_acre_rs") or {}).get("total"))},
+    }
+    ctx["soil_vocab"] = set().union(*ctx["crop_soils"].values(), {d.get("soil_type") for d in ds_list if d.get("soil_type")}) \
+        if ctx["crop_soils"] else {d.get("soil_type") for d in ds_list}
+    if "demo_inputs.json" in docs:
+        check_demo_inputs(docs["demo_inputs.json"], ctx)
+    if "impact_factors.json" in docs:
+        check_impact_factors(docs["impact_factors.json"])
 
     print(f"Checked {len(files)} JSON file(s) in {DATA_DIR}")
     for w in warnings:

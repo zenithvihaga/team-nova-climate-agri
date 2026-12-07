@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "version": "1.1",
+    "updated": "2026-12-07",
+    "demo_data": true,
+    "unit_basis": "per_acre_protected_per_verified_action",
+    "disclaimer": "Illustrative prototype estimates per acre protected when a farmer confirms preventive action (To-Do Done or SMS reply 1). Values without a single primary Sri Lankan field measurement are transparently marked as assumptions."
+  },
+  "factors": {
+    "water_l": {
+      "value": 4000,
+      "unit": "litres",
+      "assumption": "Skipping one unnecessary irrigation cycle ahead of forecasted rain saves roughly 1 mm effective irrigation depth (~4,047 L/acre), conservatively rounded to 4,000 L/acre.",
+      "source": "FAO Irrigation Water Management Training Manual (1 mm rainfall/irrigation = 4,047 L/acre) — prototype assumption"
+    },
+    "fertilizer_kg": {
+      "value": 15,
+      "unit": "kg",
+      "assumption": "Deferring one top-dressing fertilizer/agrochemical application before >60% 48h heavy rain avoids runoff loss of roughly 15 kg/acre (based on typical DOA paddy/vegetable split top-dressing rates of 25-50 kg/acre).",
+      "source": "Department of Agriculture (DOA) Sri Lanka Fertilizer Recommendations (2013/2023) — conservative split-dose runoff assumption"
+    },
+    "money_rs": {
+      "value": 4500,
+      "unit": "lkr",
+      "assumption": "Avoided cost of one wasted fertilizer/spray application plus pumping fuel/labour per acre (15 kg fertilizer + spray/pump labour saved).",
+      "source": "DOA Sri Lanka Cost of Cultivation of Agricultural Crops (Yala/Maha) — illustrative 2026 LKR assumption"
+    },
+    "energy_kwh": {
+      "value": 2.5,
+      "unit": "kwh",
+      "assumption": "Avoided electrical/diesel-equivalent pumping energy for one skipped shallow-well or low-lift irrigation event (~2.5 kWh/acre).",
+      "source": "Standard agricultural small-pump energy calculation (1.5 kW pump running ~1.7 hrs/acre = ~2.5 kWh) — prototype assumption"
+    },
+    "co2e_kg": {
+      "value": 46.2,
+      "unit": "kg_co2e",
+      "assumption": "Avoided embodied manufacturing and direct N2O field emissions from 15 kg nitrogen-rich fertilizer runoff (~3.0 kg CO2e/kg synthetic fertilizer) plus ~1 kg CO2e from 2.5 kWh pumping energy.",
+      "source": "IPCC 2006/2019 Refinement Guidelines for National Greenhouse Gas Inventories & FAO synthetic fertilizer emission factors — illustrative estimate",
+      "calculation": "15 kg fertilizer x 3.0 kg CO2e/kg = 45 kg, plus 2.5 kWh x grid factor. The text '~1 kg' implies a grid factor of 0.4 kg CO2e/kWh (total 46.0). backend/impact.py uses 0.5 (total 46.25, shown as 46.2).",
+      "status": "needs_check",
+      "open_issue": "Grid emission factor (0.4 vs 0.5 kg CO2e/kWh) has no cited source yet; team must pick one value and cite it, then align backend/impact.py."
+    }
+  }
+}
