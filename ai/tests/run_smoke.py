@@ -288,6 +288,7 @@ def _check_grounding(executor: ThreadPoolExecutor) -> Row:
 def _check_empty_key(executor: ThreadPoolExecutor, image: bytes, cache_dir: Path) -> list[Row]:
     """Key emptied -> generic fallback (is_fallback=True), never an exception."""
     config.GEMINI_API_KEY = ""
+    config.GOOGLE_GENAI_USE_VERTEXAI = False
     config.AI_MODE = "auto"
     fallback._CACHE_DIR = cache_dir
     calls: list[tuple[str, Callable[[], Any], type]] = [
@@ -440,6 +441,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
 
     saved = (config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR)
+    saved_vertex = config.GOOGLE_GENAI_USE_VERTEXAI
     temp_dirs: list[Path] = []
     executor = ThreadPoolExecutor(max_workers=4)
     code = 1
@@ -450,6 +452,7 @@ def main() -> None:
         code = 1
     finally:
         config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR = saved
+        config.GOOGLE_GENAI_USE_VERTEXAI = saved_vertex
         for path in temp_dirs:
             shutil.rmtree(path, ignore_errors=True)
         executor.shutdown(wait=False, cancel_futures=True)
