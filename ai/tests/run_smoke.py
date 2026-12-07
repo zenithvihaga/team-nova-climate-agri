@@ -72,6 +72,9 @@ class Row:
     note: str = ""
 
 
+SMOKE_MIN_TIMEOUT_S = 45
+
+
 def _call_timeout_s() -> float:
     """Wall-clock cap per call: configured timeout x 2 attempts (client retries once) + slack."""
     return float(config.AI_TIMEOUT_S) * 2 + 5
@@ -483,11 +486,11 @@ def _run(executor: ThreadPoolExecutor, temp_dirs: list[Path]) -> int:
 
     real_cache_dir = fallback._CACHE_DIR
     cache_before = _count_cache_files(real_cache_dir)
-    if synthetic:
-        temp_cache = Path(tempfile.mkdtemp(prefix="nova_smoke_cache_"))
-        temp_dirs.append(temp_cache)
-        fallback._CACHE_DIR = temp_cache
-        print(f"cache dir (temp, synthetic run): {temp_cache}")
+    # Every smoke run writes its cache to a temp dir, so ai/nova_ai/cache/ stays clean.
+    temp_cache = Path(tempfile.mkdtemp(prefix="nova_smoke_cache_"))
+    temp_dirs.append(temp_cache)
+    fallback._CACHE_DIR = temp_cache
+    print(f"cache dir (temp, removed after run): {temp_cache}")
 
     disease_ids = {
         str(d["disease_id"]) for d in plant_doctor_agent._load_diseases_catalog() if "disease_id" in d
@@ -556,6 +559,9 @@ def main() -> None:
 
     saved = (config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR)
     saved_vertex = config.GOOGLE_GENAI_USE_VERTEXAI
+    saved_timeout = config.AI_TIMEOUT_S
+    # Large real photos can exceed short deadlines (504 DEADLINE_EXCEEDED); smoke run only.
+    config.AI_TIMEOUT_S = max(config.AI_TIMEOUT_S, SMOKE_MIN_TIMEOUT_S)
     temp_dirs: list[Path] = []
     executor = ThreadPoolExecutor(max_workers=4)
     code = 1
@@ -567,6 +573,7 @@ def main() -> None:
     finally:
         config.GEMINI_API_KEY, config.AI_MODE, fallback._CACHE_DIR = saved
         config.GOOGLE_GENAI_USE_VERTEXAI = saved_vertex
+        config.AI_TIMEOUT_S = saved_timeout
         for path in temp_dirs:
             shutil.rmtree(path, ignore_errors=True)
         executor.shutdown(wait=False, cancel_futures=True)

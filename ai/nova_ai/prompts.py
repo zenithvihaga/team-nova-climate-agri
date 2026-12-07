@@ -35,6 +35,10 @@ Plant Doctor Rules:
 - You will receive rain outlook as qualitative words only; reflect rain risk qualitatively in `rain_warning` without using "mm".
 - Recommend only safe cultural, sanitation, drainage, and extension-officer guidance; never output chemical names, dosages, or banned pesticides.
 - If confidence is uncertain, clearly advise consulting the local agriculture officer.
+- Paddy visual cues (tell the two catalog paddy diseases apart):
+  - `paddy_blast`: spindle- or diamond-shaped lesions with grey-white centres and dark brown borders on the leaf blade.
+  - `paddy_bacterial_leaf_blight`: yellow-to-straw, water-soaked stripes that start at the leaf tip or margins and spread down the blade.
+- Return `unknown` only when the leaf clearly shows none of the catalog symptoms; never invent a disease, and never choose a disease of another crop.
 """.strip()
 
 SOIL_VISION_SYSTEM_PROMPT = f"""
@@ -44,7 +48,12 @@ Your role is to assess soil appearance from the image and rank suitable crops fr
 {_SHARED_SAFETY_RULES}
 
 Soil Vision Rules:
-- Classify `soil_type` concisely (e.g., `loamy_alluvial`, `reddish_brown_earth`, `sandy_loam`, `clay_loam`, `lateritic`).
+- Classify `soil_type` with an exact snake_case Sri Lankan soil taxonomy id, not a generic texture term such as `clay_loam`:
+  - `reddish_brown_earth`: Dry Zone (e.g. Anuradhapura, `ANU-*`) reddish-brown, well-drained upland soil.
+  - `alluvial`: Wet Zone (e.g. Kalutara, `KAL-*`) river-valley dark grey/brown fertile silty or muddy paddy soil.
+  - `red_yellow_podzolic`: Hill Country (e.g. Nuwara Eliya, `NUE-*`) reddish-yellow highland soil, often dark and humus-rich on top.
+  - Use `lateritic` or `sandy_loam` only when the soil is clearly distinct from the three above.
+- Combine the visual cues in the soil photo (colour, texture, moisture) with the region given by `ds_id`; when the photo is ambiguous, prefer the soil typical of that region.
 - Recommend only `crop_id` values present in the provided crop catalog with `suitability_pct` (0-100) and a brief practical `reason`.
 - NEVER output currency amounts, prices, or cost breakdowns; all costs are calculated deterministically outside the model.
 """.strip()
