@@ -32,7 +32,7 @@
       "source": "Standard agricultural small-pump energy calculation (1.5 kW pump running ~1.7 hrs/acre = ~2.5 kWh) — prototype assumption"
     },
     "co2e_kg": {
-      "value": 46,
+      "value": 46.2,
       "unit": "kg_co2e",
       "assumption": "Avoided embodied manufacturing and direct N2O field emissions from 15 kg nitrogen-rich fertilizer runoff (~3.0 kg CO2e/kg synthetic fertilizer) plus ~1 kg CO2e from 2.5 kWh pumping energy.",
       "source": "IPCC 2006/2019 Refinement Guidelines for National Greenhouse Gas Inventories & FAO synthetic fertilizer emission factors — illustrative estimate",
