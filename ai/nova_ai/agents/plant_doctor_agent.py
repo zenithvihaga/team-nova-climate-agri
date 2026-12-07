@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -175,6 +176,19 @@ def _describe_rain_qualitative(rain_prob_48h: int, rain_mm_48h: float) -> str:
     return "mostly dry weather expected over the next two days"
 
 
+def plant_cache_payload(image_bytes: bytes, crop: str, lang: LanguageCode) -> dict[str, str]:
+    """Stable cache-key payload: sha256(image) + crop + lang only.
+
+    Rain values are not part of the key: spray_now and rain_warning are always
+    recomputed from the CURRENT rain inputs after a cache hit (Rain Guard).
+    """
+    return {
+        "image_sha256": hashlib.sha256(bytes(image_bytes)).hexdigest(),
+        "crop": crop,
+        "lang": lang,
+    }
+
+
 def diagnose(
     image_bytes: bytes,
     crop: str,
@@ -199,12 +213,7 @@ def diagnose(
     by_id = _catalog_by_id(catalog)
     rain_words = _describe_rain_qualitative(rain_prob_48h, rain_mm_48h)
 
-    payload = {
-        "image_bytes": image_bytes,
-        "crop": crop,
-        "rain_outlook": rain_words,
-        "lang": lang,
-    }
+    payload = plant_cache_payload(image_bytes, crop, lang)
 
     prompt_context = {
         "crop": crop,
@@ -288,4 +297,5 @@ __all__ = [
     "RAIN_GUARD_MM_48H",
     "diagnose",
     "is_rain_guard_active",
+    "plant_cache_payload",
 ]

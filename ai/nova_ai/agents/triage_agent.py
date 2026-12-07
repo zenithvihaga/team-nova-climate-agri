@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -188,12 +189,18 @@ def _safe_reason(reason: str, urgency: str, lang: LanguageCode) -> str:
     return text
 
 
-def triage(report: dict) -> TriageResult:
-    """Triage one damage report (keys: description, crop_id, acres_affected, ds_id,
-    optional photo_bytes/photo_path, optional lang default "en").
+@dataclass(frozen=True)
+class _PreparedReport:
+    description: str
+    acres: float | None
+    crop_id: str | None
+    ds_id: str | None
+    lang: LanguageCode
+    photo: bytes | None
 
-    Raises ValueError for invalid caller input; model content never raises.
-    """
+
+def _prepare(report: dict) -> _PreparedReport:
+    """Validate and normalize caller input; raise ValueError for bad input."""
     if not isinstance(report, dict):
         raise ValueError("report must be a dict")
     lang = require_lang(report.get("lang", "en"))
@@ -208,21 +215,42 @@ def triage(report: dict) -> TriageResult:
     ds_id = report.get("ds_id")
     if ds_id is not None:
         ds_id = require_ds_id(ds_id.strip().upper() if isinstance(ds_id, str) else ds_id)
-    photo = _photo_bytes(report)
+    return _PreparedReport(description, acres, crop_id, ds_id, lang, _photo_bytes(report))  # type: ignore[arg-type]
 
+
+def _payload(prepared: _PreparedReport) -> dict[str, Any]:
+    return {
+        "description": prepared.description,
+        "crop_id": prepared.crop_id,
+        "acres_affected": prepared.acres,
+        "ds_id": prepared.ds_id,
+        "lang": prepared.lang,
+        "photo_sha256": hashlib.sha256(prepared.photo).hexdigest() if prepared.photo else None,
+    }
+
+
+def triage_cache_payload(report: dict) -> dict[str, Any]:
+    """Stable cache-key payload for a report (same validation as ``triage``).
+
+    Excludes volatile fields (report_id, created_at, lat, lon, gn_name, photo path);
+    a photo is represented only by its sha256.
+    """
+    return _payload(_prepare(report))
+
+
+def triage(report: dict) -> TriageResult:
+    """Triage one damage report (keys: description, crop_id, acres_affected, ds_id,
+    optional photo_bytes/photo_path, optional lang default "en").
+
+    Raises ValueError for invalid caller input; model content never raises.
+    """
+    prepared = _prepare(report)
+    description, acres, lang, photo = prepared.description, prepared.acres, prepared.lang, prepared.photo
     floor = urgency_floor(description, acres)
 
-    context = {"crop_id": crop_id, "acres_affected": acres, "ds_id": ds_id, "lang": lang}
+    context = {"crop_id": prepared.crop_id, "acres_affected": acres, "ds_id": prepared.ds_id, "lang": lang}
     prompt = build_prompt(description, context)
-    # Stable cache payload: no report_id/created_at/lat/lon/photo path; photo as sha256.
-    payload = {
-        "description": description,
-        "crop_id": crop_id,
-        "acres_affected": acres,
-        "ds_id": ds_id,
-        "lang": lang,
-        "photo_sha256": hashlib.sha256(photo).hexdigest() if photo else None,
-    }
+    payload = _payload(prepared)
 
     def _live_call() -> _TriageRunOut:
         llm_out = generate_json(
@@ -251,6 +279,7 @@ def triage(report: dict) -> TriageResult:
 
 __all__ = [
     "triage",
+    "triage_cache_payload",
     "urgency_floor",
     "has_flood_keyword",
     "priority_score",

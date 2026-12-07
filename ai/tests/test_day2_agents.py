@@ -259,7 +259,7 @@ def test_cache_payload_is_normalized(live: None, monkeypatch: pytest.MonkeyPatch
     explore_crop("  Dragon   Fruit ", lang="en")
     cached = list((fallback._CACHE_DIR / "crop_explorer").glob("*.json"))
     assert len(cached) == 1
-    key = fallback.cache_key("crop_explorer", {"crop_name": "dragon fruit", "ds_id": None, "lang": "en"})
+    key = fallback.cache_key("crop_explorer", {"crop_name": "dragon fruit", "lang": "en"})
     assert cached[0].stem == key
 
 
@@ -358,11 +358,15 @@ def test_injection_cannot_lower_below_floor(live: None, monkeypatch: pytest.Monk
     assert "<farmer_report>" in calls[0]["prompt"]
 
 
-def test_fallback_low_is_still_floored(live: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fallback_low_is_still_floored(
+    live: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     def _boom(*_: Any, **__: Any) -> Any:
         raise RuntimeError("model down")
 
     monkeypatch.setattr(ta, "generate_json", _boom)
+    # No generic files here, so the (LOW) in-code copy below is what the fallback returns.
+    monkeypatch.setattr(fallback, "_GENERIC_DIR", tmp_path / "no_generic_files")
     monkeypatch.setattr(
         fallback,
         "_TRIAGE_GENERIC",

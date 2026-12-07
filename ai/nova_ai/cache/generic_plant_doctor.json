@@ -1,0 +1,36 @@
+{
+  "_note": "Hand-written generic fallback (no AI). One block per language; numbers are filled or computed by code.",
+  "si": {
+    "disease_id": "unknown",
+    "confidence": 0.3,
+    "rain_warning": "",
+    "treatment_steps": [
+      "ආසාදිත කොළ ඉවත් කර බිමෙන් බැහැර කරන්න.",
+      "ජලාපවහනය සහ පැළ අතර ඉඩ වැඩි කරන්න.",
+      "නිවැරදි හඳුනාගැනීම සඳහා ඔබේ කෘෂිකර්ම උපදේශකවරයා හමුවන්න."
+    ],
+    "is_fallback": true
+  },
+  "ta": {
+    "disease_id": "unknown",
+    "confidence": 0.3,
+    "rain_warning": "",
+    "treatment_steps": [
+      "பாதிக்கப்பட்ட இலைகளை அகற்றி வயலுக்கு வெளியே அப்புறப்படுத்தவும்.",
+      "வடிகால் மற்றும் செடிகளுக்கிடையிலான இடைவெளியை மேம்படுத்தவும்.",
+      "சரியான அடையாளத்திற்கு உங்கள் விவசாய ஆலோசகரைச் சந்திக்கவும்."
+    ],
+    "is_fallback": true
+  },
+  "en": {
+    "disease_id": "unknown",
+    "confidence": 0.3,
+    "rain_warning": "",
+    "treatment_steps": [
+      "Remove affected leaves and dispose of them away from the field.",
+      "Improve drainage and plant spacing.",
+      "Meet your agriculture advisor to confirm the problem."
+    ],
+    "is_fallback": true
+  }
+}

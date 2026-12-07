@@ -360,6 +360,14 @@ def _search_query(display_name: str, ds: dict[str, Any] | None, lang: LanguageCo
     return "\n".join(lines)
 
 
+def crop_cache_payload(name: str, lang: LanguageCode) -> dict[str, str]:
+    """Stable cache-key payload: NFC + casefold + collapsed-space crop name + lang.
+
+    ds_id is not part of the key (the API request carries only crop_name and lang).
+    """
+    return {"crop_name": _normalize_name(_clean_display_name(name)), "lang": lang}
+
+
 def explore_crop(name: str, ds_id: str | None = None, lang: LanguageCode = "si") -> CropExplorerOut:
     """Return a crop growing guide: verified from data, else grounded web search.
 
@@ -390,7 +398,7 @@ def explore_crop(name: str, ds_id: str | None = None, lang: LanguageCode = "si")
             is_fallback=False,
         )
 
-    payload = {"crop_name": _normalize_name(display_name), "ds_id": ds_id, "lang": lang}
+    payload = crop_cache_payload(display_name, lang)
     query = _search_query(display_name, ds, lang)
 
     def _live_call() -> CropExplorerOut:
@@ -413,6 +421,7 @@ def explore_crop(name: str, ds_id: str | None = None, lang: LanguageCode = "si")
 
 __all__ = [
     "explore_crop",
+    "crop_cache_payload",
     "resolve_crop_id",
     "build_crop_search_agent",
     "get_crop_search_agent",

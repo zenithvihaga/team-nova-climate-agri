@@ -38,12 +38,15 @@ def test_cache_key_hashes_bytes_deterministically() -> None:
 
 def test_generic_fallbacks_all_five_features() -> None:
     """All 5 features must have valid generic fallbacks with is_fallback=True."""
+    from nova_ai.agents import plant_doctor_agent, risk_agent, soil_vision_agent, triage_agent
+
+    # Generic fallbacks are consumed through each agent's private run schema.
     schemas = {
-        "risk": RiskAlertOut,
-        "plant_doctor": PlantDiagnosis,
-        "soil_vision": SoilCropPlan,
+        "risk": risk_agent._RiskRunOut,
+        "plant_doctor": plant_doctor_agent._PlantRunOut,
+        "soil_vision": soil_vision_agent._SoilRunOut,
         "crop_explorer": CropExplorerOut,
-        "triage": TriageResult,
+        "triage": triage_agent._TriageRunOut,
     }
     for feature, schema in schemas.items():
         for lang in ("si", "ta", "en"):
@@ -85,7 +88,7 @@ def test_plant_doctor_rain_guard_and_low_confidence_guard() -> None:
     assert isinstance(diag, PlantDiagnosis)
     assert diag.spray_now is False
     assert diag.is_fallback is True
-    assert any("consult your agriculture officer" in step.lower() for step in diag.treatment_steps)
+    assert any("agriculture advisor" in step.lower() for step in diag.treatment_steps)
     assert "48.0" not in diag.rain_warning and not re.search(r"(?i)\bmm\b", diag.rain_warning)
 
 
