@@ -15,6 +15,8 @@ from .routes.ai_features import router as ai_router
 from .routes.alerts import router as alerts_router
 from .routes.auth import router as auth_router
 from .routes.features import router as features_router
+from .routes.plots import router as plots_router
+from .routes.todos import router as todos_router
 from .routes.weather import router as weather_router
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,8 @@ app.include_router(weather_router)
 app.include_router(features_router)
 app.include_router(alerts_router)
 app.include_router(ai_router)
+app.include_router(plots_router)
+app.include_router(todos_router)
 
 
 @app.exception_handler(AuthException)

@@ -27,6 +27,17 @@ _lock = threading.Lock()
 _module: Any = None
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="nova-ai")
 
+# Bounded admission: at most _MAX_AI_TASKS AI tasks may be running or queued in
+# the executor at any time.  A permit is held for the lifetime of the submitted
+# task, not the lifetime of the waiting caller: ThreadPoolExecutor cannot
+# interrupt a running thread, so a caller timeout leaves the worker running.
+# Releasing on timeout would admit new work on top of still-running work and let
+# outstanding tasks grow without bound under repeated timeouts.
+# BoundedSemaphore, so a release without a matching acquire raises instead of
+# silently inflating capacity: an accounting regression fails loudly.
+_MAX_AI_TASKS = 8
+_semaphore = threading.BoundedSemaphore(_MAX_AI_TASKS)
+
 
 class AIUnavailableError(Exception):
     pass
@@ -48,6 +59,9 @@ def _load() -> Any:
         module.config.AI_MODE = settings.ai_mode
         module.config.AI_TIMEOUT_S = settings.ai_timeout_s
         module.config.NOVA_DATA_DIR = Path(settings.nova_data_dir).resolve()
+        # Push GEMINI_MODEL from backend settings so the backend default is authoritative.
+        if hasattr(module.config, "GEMINI_MODEL") and settings.gemini_model:
+            module.config.GEMINI_MODEL = settings.gemini_model
         _module = module
         return module
 
@@ -67,13 +81,28 @@ def _deadline_s() -> float:
 
 
 def _run(func, *args, **kwargs):
-    future = _executor.submit(func, *args, **kwargs)
+    if not _semaphore.acquire(blocking=False):
+        raise AIUnavailableError("AI service overloaded; please try again later")
+
+    try:
+        future = _executor.submit(func, *args, **kwargs)
+    except Exception as exc:  # noqa: BLE001 - submission failed; nothing will run
+        _semaphore.release()
+        logger.warning("AI task submission failed: %s", type(exc).__name__)
+        raise AIUnavailableError("AI provider unavailable") from exc
+
+    # Release exactly once, when the task actually finishes or is cancelled before
+    # it starts.  add_done_callback fires immediately if the future is already done,
+    # and fires on cancellation, so every admitted task returns its permit exactly once.
+    future.add_done_callback(lambda _f: _semaphore.release())
+
     try:
         return future.result(timeout=_deadline_s())
     except FutureTimeout as exc:
+        # Cancellation only succeeds while the task is still queued.  A running task
+        # keeps its permit until it finishes, so capacity reflects real outstanding work.
+        future.cancel()
         raise AIUnavailableError("AI request timed out") from exc
-    except ValueError:
-        raise
     except Exception as exc:  # noqa: BLE001
         logger.warning("AI call failed: %s", type(exc).__name__)
         raise AIUnavailableError("AI provider unavailable") from exc

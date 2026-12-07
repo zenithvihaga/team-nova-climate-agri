@@ -16,6 +16,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from .config import settings
+from .phone import is_canonical, is_synthetic_placeholder
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,58 @@ def _parse(ts: str) -> datetime:
 
 
 def real_sms_allowed(officer_is_demo: bool) -> bool:
-    return (not settings.sms_dry_run) and (not settings.demo_mode) and (not officer_is_demo)
+    """True only when every independent gate for real delivery is open.
+
+    SMS_REAL_SEND_APPROVED is a second switch beside SMS_DRY_RUN (QA007-C05):
+    clearing the dry-run flag alone must not authorise real traffic, because the
+    verified-ownership and consent policy that governs it is not approved yet.
+    """
+    return (
+        (not settings.sms_dry_run)
+        and settings.sms_real_send_approved
+        and (not settings.demo_mode)
+        and (not officer_is_demo)
+    )
+
+
+def recipient_eligibility(row: sqlite3.Row | dict) -> tuple[bool, str | None]:
+    """Decide whether one farmer record may receive a REAL message.
+
+    A probe selected a production-labelled account whose number was one of M4's
+    synthetic placeholders, so account class alone is not a sufficient test
+    (QA-007 P1-E). Three independent conditions must hold:
+
+    * the number is not a documented synthetic placeholder -- checked first and
+      regardless of ``is_demo``, because nobody has shown those numbers are
+      unassigned;
+    * phone ownership has been verified (``phone_verified_at``);
+    * the farmer has consented to alerts (``sms_consent_at``).
+
+    No approved verification or consent flow exists yet, so both columns are NULL
+    for every account and this function currently rejects everyone. That is the
+    intended fail-closed state: dry-run keeps working, real delivery selects
+    nobody.
+    """
+    phone_value = row["phone"] if not isinstance(row, dict) else row.get("phone")
+    if is_synthetic_placeholder(phone_value):
+        return False, "synthetic_placeholder_number"
+    if not is_canonical(phone_value):
+        return False, "non_canonical_number"
+    if not _value(row, "phone_verified_at"):
+        return False, "phone_ownership_unverified"
+    if not _value(row, "sms_consent_at"):
+        return False, "no_sms_consent"
+    return True, None
+
+
+def _value(row: sqlite3.Row | dict, key: str) -> object:
+    """Read a column that may be absent on an older row factory."""
+    if isinstance(row, dict):
+        return row.get(key)
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return None
 
 
 def _twilio_client_factory():  # pragma: no cover - replaced in tests, never used in dry run
@@ -133,13 +185,24 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
                 if until > now:
                     conn.execute("ROLLBACK")
                     raise CooldownActive(until)
-            phones = [
-                r["phone"]
-                for r in conn.execute(
-                    "SELECT phone FROM users WHERE role = 'farmer' AND ds_id = ? AND is_demo = ? ORDER BY id",
-                    (ds_id, is_demo),
-                ).fetchall()
-            ]
+            candidates = conn.execute(
+                "SELECT phone, phone_verified_at, sms_consent_at FROM users "
+                "WHERE role = 'farmer' AND ds_id = ? AND is_demo = ? ORDER BY id",
+                (ds_id, is_demo),
+            ).fetchall()
+            # Jurisdiction and identity class are already enforced by the query.
+            # Eligibility for REAL delivery is a further, per-recipient test.
+            eligible: list[str] = []
+            blocked: dict[str, int] = {}
+            for candidate in candidates:
+                allowed, reason = recipient_eligibility(candidate)
+                if allowed:
+                    eligible.append(candidate["phone"])
+                elif reason is not None:
+                    blocked[reason] = blocked.get(reason, 0) + 1
+            # A dry run still reports the whole DS audience, so demo and testing
+            # keep their current behaviour; only real traffic is narrowed.
+            phones = eligible if real else [c["phone"] for c in candidates]
             status = "dispatching" if phones else "no_recipients"
             dispatch_id = conn.execute(
                 "INSERT INTO sms_log (ds_id, officer_id, message, recipient_count, sent_at, lang, encoding, "
@@ -162,6 +225,14 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
         if real:
             client = _twilio_client_factory()
             for phone in phones:
+                # Defence in depth: the provider is never handed a placeholder or
+                # non-canonical number even if the selection query changes.
+                if is_synthetic_placeholder(phone) or not is_canonical(phone):
+                    failed += 1
+                    logger.error(
+                        "Refused real SMS to an ineligible number in dispatch %s", dispatch_id
+                    )
+                    continue
                 try:
                     client.messages.create(to=phone, from_=settings.twilio_from_number, body=message)
                     sent += 1
@@ -191,6 +262,12 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
         "recipient_count": len(phones),
         "sent_count": sent,
         "failed_count": failed,
+        # Transparency for the officer and for QA: how many of the DS audience
+        # would be eligible if real delivery were authorised, and why the rest
+        # would be excluded.
+        "real_eligible_count": len(eligible),
+        "real_ineligible_reasons": blocked,
+        "real_send_authorized": real,
         "dry_run": not real,
         "status": status,
         "sent_at": _iso(now),

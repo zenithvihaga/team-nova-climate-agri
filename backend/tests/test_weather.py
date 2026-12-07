@@ -149,8 +149,12 @@ def test_fallback_file_then_503(app):
 
     fb_dir = tmp_path / "data" / "fallback"
     fb_dir.mkdir()
-    parsed = ws.parse_forecast(forecast_payload())
-    (fb_dir / "weather_ANU-THA.json").write_text(json.dumps({"source": "fallback", **parsed}), encoding="utf-8")
+    fresh_start = datetime.now(tz=COLOMBO).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    parsed = ws.parse_forecast(forecast_payload(start=fresh_start))
+    (fb_dir / "weather_ANU-THA.json").write_text(
+        json.dumps({"source": "fallback", "generated_at": datetime.now(timezone.utc).isoformat(), **parsed}),
+        encoding="utf-8",
+    )
     d = c.get("/api/weather/ANU-THA").json()["data"]
     assert d["source"] == "fallback"
 

@@ -48,6 +48,31 @@ def test_unknown_route_returns_failure_envelope(client):
     assert isinstance(body["error"]["message"], str)
 
 
+def test_default_paths_are_absolute_when_env_vars_unset(monkeypatch):
+    """G-10: DB_PATH and NOVA_DATA_DIR defaults must be absolute paths from the repo root."""
+    import os
+    import importlib
+    import sys
+
+    monkeypatch.delenv("DB_PATH", raising=False)
+    monkeypatch.delenv("NOVA_DATA_DIR", raising=False)
+    monkeypatch.setenv("JWT_SECRET", "qa006_path_test_32bytes_padded_xxxx")
+    monkeypatch.setenv("NOVA_SKIP_DOTENV", "1")
+    monkeypatch.setenv("SMS_DRY_RUN", "1")
+    monkeypatch.setenv("DEMO_MODE", "1")
+
+    # Reload config to pick up unset env vars.
+    if "backend.config" in sys.modules:
+        importlib.reload(sys.modules["backend.config"])
+    from backend.config import Settings
+    s = Settings()
+
+    assert os.path.isabs(s.db_path), f"db_path is relative: {s.db_path}"
+    assert os.path.isabs(s.nova_data_dir), f"nova_data_dir is relative: {s.nova_data_dir}"
+    assert s.db_path.endswith("nova.db")
+    assert s.nova_data_dir.endswith("data") or "data" in s.nova_data_dir
+
+
 def test_schema_creates_expected_tables(isolated_env, tmp_path):
     import os
     db_path = os.getenv("DB_PATH")

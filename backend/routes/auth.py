@@ -23,6 +23,7 @@ from ..db import get_connection
 from ..deps import identity_allowed
 from ..envelope import error, ok
 from ..invites import consume_invite, looks_like_invite, peek_invite_ds
+from ..phone import InvalidPhoneNumber, normalize, try_normalize
 from ..ratelimit import claim_ip_limiter, login_ip_limiter, login_phone_failure_limiter
 from ..security import create_access_token, dummy_verify, hash_password, verify_password
 
@@ -31,7 +32,22 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _CLAIM_CODE_RE = re.compile(r"^AGRI-([A-Z]{3})-([A-Z]{3})-2026$")
-_PHONE_RE = re.compile(r"^\+?[0-9]{9,15}$")
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _canonical_phone(v: str) -> str:
+    """Validate and canonicalise one Sri Lankan mobile number.
+
+    Replaces the old 9-15 digit regex, which accepted fixed lines and foreign
+    numbers and stored whatever rendering the client sent -- so one mobile could
+    register three times as 0771234567, +94771234567 and 94771234567
+    (QA-007 P1-D). All auth paths now store and look up the canonical form, which
+    makes the existing UNIQUE(phone) index a real identity constraint.
+    """
+    try:
+        return normalize(v)
+    except InvalidPhoneNumber as exc:
+        raise ValueError(str(exc)) from exc
 
 _INVALID_CODE = "Invalid or expired officer claim code"
 _INVALID_CREDENTIALS = "Invalid credentials"
@@ -75,15 +91,55 @@ class OfficerClaimRequest(BaseModel):
     @field_validator("phone")
     @classmethod
     def phone_format(cls, v: str) -> str:
-        v = v.strip()
-        if not _PHONE_RE.match(v):
-            raise ValueError("phone must be 9-15 digits with an optional leading +")
-        return v
+        return _canonical_phone(v)
 
 
 class LoginRequest(BaseModel):
     phone: str = Field(max_length=20, examples=["+94700000001"])
     password: str = Field(max_length=128, examples=["NovaDemo#2026"])
+
+
+class FarmerRegisterRequest(BaseModel):
+    """Self-service farmer registration.
+
+    ds_id is accepted here because the caller has no account yet, so there is no
+    verified record to read it from. It is validated against the pilot scope. Once
+    the account exists, every other endpoint derives ds_id from the JWT/DB record
+    and ignores any client-supplied value (CLAUDE.md Rule 3).
+    """
+
+    phone: str = Field(max_length=20, examples=["+94700000001"])
+    password: str = Field(max_length=128, examples=["NovaFarmer#2026"])
+    ds_id: str = Field(max_length=16, examples=["KAL-BUL"])
+    name: str | None = Field(default=None, max_length=80, examples=["K. Perera"])
+
+    @field_validator("phone", "password", "ds_id")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("field must not be blank")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def phone_format(cls, v: str) -> str:
+        return _canonical_phone(v)
+
+    @field_validator("ds_id")
+    @classmethod
+    def ds_in_scope(cls, v: str) -> str:
+        v = v.strip().upper()
+        if v not in VALID_DS_IDS:
+            raise ValueError("ds_id is not in the pilot scope")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def name_strip(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = _CONTROL_RE.sub("", v).strip()
+        return v or None
 
 
 # ---------------------------------------------------------------------------
@@ -188,23 +244,89 @@ class _InviteRace(Exception):
     """Invite was consumed concurrently between peek and consume."""
 
 
+@router.post("/farmer-register", status_code=201)
+def farmer_register(body: FarmerRegisterRequest, request: Request) -> JSONResponse:
+    """Register a farmer account for a pilot DS division.
+
+    Self-registration is unverified: there is no OTP or officer approval step yet,
+    so it can only ever create DEMO identities (is_demo=1), and only while
+    DEMO_MODE=1 -- the same fail-closed rule that governs public officer claim
+    codes. A production farmer path requires the verified-registration contract
+    (blocker B-2 / gap G-8) and is deliberately not implemented here.
+    """
+    if claim_ip_limiter.hit(_client_ip(request)):
+        return _rate_limited()
+
+    if not settings.demo_mode:
+        return _locked(
+            "Farmer self-registration requires verified registration, which is not "
+            "enabled. Contact your Agriculture Instructor."
+        )
+
+    try:
+        pw_hash = hash_password(body.password)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content=error("BAD_REQUEST", str(exc)))
+
+    conn = get_connection()
+    try:
+        try:
+            with conn:
+                user_id: int = conn.execute(
+                    "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance, name) "
+                    "VALUES (?, 'farmer', ?, ?, 1, 'self_registered_unverified', ?)",
+                    (body.phone, body.ds_id, pw_hash, body.name),
+                ).lastrowid  # type: ignore[assignment]
+        except sqlite3.IntegrityError:
+            # Phone is UNIQUE. Status kept at 409 to match officer-claim behaviour.
+            return JSONResponse(
+                status_code=409,
+                content=error("BAD_REQUEST", "Phone number is already registered"),
+            )
+    finally:
+        conn.close()
+
+    token = create_access_token({"sub": str(user_id), "role": "farmer", "ds_id": body.ds_id})
+    return JSONResponse(
+        status_code=201,
+        content=ok({
+            "token": token,
+            "role": "farmer",
+            "ds_id": body.ds_id,
+            "account_type": "demo",
+            "verification_status": "unverified",
+            "note": (
+                "Demo identity. Verified farmer registration is pending the "
+                "production registration contract."
+            ),
+        }),
+    )
+
+
 @router.post("/login")
 def login(body: LoginRequest, request: Request) -> JSONResponse:
     if login_ip_limiter.hit(_client_ip(request)):
         return _rate_limited()
-    phone_key = body.phone.strip()
+    # Look up by the canonical number, so every accepted rendering of one mobile
+    # reaches the same account instead of appearing to be an unknown one.
+    canonical = try_normalize(body.phone)
+    phone_key = canonical or body.phone.strip()
     if login_phone_failure_limiter.is_limited(phone_key):
         return _rate_limited()
 
-    conn = get_connection()
-    try:
-        row = conn.execute(
-            "SELECT id, pw_hash, role, ds_id, is_demo FROM users WHERE phone = ?",
-            (phone_key,),
-        ).fetchone()
-    finally:
-        conn.close()
+    row = None
+    if canonical is not None:
+        conn = get_connection()
+        try:
+            row = conn.execute(
+                "SELECT id, pw_hash, role, ds_id, is_demo FROM users WHERE phone = ?",
+                (canonical,),
+            ).fetchone()
+        finally:
+            conn.close()
 
+    # An unparseable number is answered exactly like an unknown account: the
+    # response must not disclose which numbers could exist.
     if row is None:
         dummy_verify(body.password)
         login_phone_failure_limiter.hit(phone_key)

@@ -6,24 +6,30 @@ crops.json cost lookup, backend weather aggregation).
 """
 
 import json
+import logging
+import math
 import re
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
-from .. import ai_adapter
+from .. import ai_adapter, rain_guard
+from ..catalog import valid_crops
 from ..config import settings
 from ..deps import require_farmer
 from ..envelope import error, ok
 from ..uploads import UploadRejected, read_image
-from ..weather_service import WeatherUnavailableError, get_forecast, rain_totals
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["ai"])
 
 _CROP_RE = re.compile(r"^[a-z][a-z_]{1,31}$")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
 MAX_TEXT = 400
 MAX_STEPS = 8
 LOW_CONFIDENCE = 0.5
@@ -39,10 +45,94 @@ _NO_WEATHER_WARNING = {
     "en": "Weather data unavailable; do not spray until a forecast is available.",
 }
 
+# Deterministic guidance used INSTEAD OF the AI treatment steps whenever spraying
+# is not cleared (QA-007 P0-B). A probe found spray_now correctly forced to false
+# while the AI's own step list still read "Spray now despite the rain".
+#
+# The AI step list is suppressed structurally rather than filtered for words like
+# "spray": the same advice can be written in Sinhala or Tamil, by paraphrase, or
+# for an agrochemical named in the step, so keyword screening cannot be relied on.
+# These three strings only restate the approved Rain Guard policy and the existing
+# escalation path; they prescribe no treatment.
+_RAIN_GUARD_HOLD_STEPS = {
+    "si": [
+        "වැසි අවදානම ඉක්මවන තුරු කිසිදු ඉසීමක් හෝ කෘෂි රසායන යෙදීමක් නොකරන්න.",
+        "ඉසීම සඳහා ආරක්ෂිත කාල window එක සඳහා කාලගුණ පිටුව නැවත පරීක්ෂා කරන්න.",
+        "ප්‍රතිකාර අවශ්‍ය නම් ඔබේ කෘෂිකර්ම උපදේශකගෙන් උපදෙස් ලබා ගන්න.",
+    ],
+    "ta": [
+        "மழை அபாயம் நீங்கும் வரை தெளிப்பு அல்லது வேளாண் இரசாயனப் பயன்பாட்டை நிறுத்தி வைக்கவும்.",
+        "பாதுகாப்பான தெளிப்பு நேரத்திற்கு வானிலைப் பக்கத்தை மீண்டும் பார்க்கவும்.",
+        "சிகிச்சை தேவைப்பட்டால் உங்கள் விவசாய ஆலோசகரிடம் வழிகாட்டல் பெறவும்.",
+    ],
+    "en": [
+        "Hold all spraying and agrochemical application until the rain risk clears.",
+        "Check the weather page again for the next safe spray window.",
+        "If treatment is needed, ask your Agriculture Instructor for guidance.",
+    ],
+}
+_HOLD_REASON = {
+    "rain_guard_active": "rain_guard_active_ai_steps_suppressed",
+    "weather_unknown": "weather_unavailable_ai_steps_suppressed",
+}
+
+# Deterministic rain warning used instead of the AI's own `rain_warning` while the
+# guard is active (DEV-008 checkpoint). `rain_warning` is a user-visible advisory
+# about weather and spraying, so a free-text AI value such as "no rain expected,
+# spray now" would contradict the guard in the very field a farmer reads for that
+# decision -- the same class of defect as the treatment steps, in another field.
+_RAIN_GUARD_WARNING = {
+    "si": "ඉදිරි පැය 48 තුළ වැසි අපේක්ෂිත බැවින් ඉසීම ආරක්ෂිත නොවේ.",
+    "ta": "அடுத்த 48 மணி நேரத்தில் மழை எதிர்பார்க்கப்படுவதால் தெளிப்பு பாதுகாப்பானது அல்ல.",
+    "en": "Rain is forecast within 48 hours, so spraying is not safe.",
+}
+
 
 def _clean(text: object) -> str:
     s = _CONTROL_RE.sub("", str(text or "")).strip()
     return s[:MAX_TEXT]
+
+
+# AI output is untrusted. Two rules, both from QA-007 P0-B:
+#
+# 1. Safety-critical fields are validated STRICTLY, never coerced. The previous
+#    code used float()/bool() with a default, so the string "false" became
+#    boolean True and an invalid confidence silently became 0.0 inside a 200
+#    response -- malformed data made to look authoritative.
+# 2. A malformed field must still never raise out of response construction; an
+#    invalid value fails the request closed (503) instead of surfacing a 500.
+
+class _MalformedAIOutput(Exception):
+    """A required AI field is missing or has the wrong type/range."""
+
+
+def _strict_bool(value: object, field: str) -> bool:
+    """Accept a real JSON boolean only. "false", 0 and None are all rejected."""
+    if isinstance(value, bool):
+        return value
+    raise _MalformedAIOutput(f"{field} must be a boolean, got {type(value).__name__}")
+
+
+def _strict_number(value: object, field: str, low: float, high: float) -> float:
+    """Accept a finite in-range number only. Booleans are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise _MalformedAIOutput(f"{field} must be a number, got {type(value).__name__}")
+    num = float(value)
+    if not math.isfinite(num):
+        raise _MalformedAIOutput(f"{field} is not finite")
+    if not low <= num <= high:
+        raise _MalformedAIOutput(f"{field}={num} is outside [{low}, {high}]")
+    return num
+
+
+def _strict_text(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise _MalformedAIOutput(f"{field} must be a string, got {type(value).__name__}")
+    return _clean(value)
+
+
+def _as_list(value: object) -> list:
+    return value if isinstance(value, list) else []
 
 
 def _bad_request(message: str) -> JSONResponse:
@@ -74,29 +164,30 @@ async def plant_doctor(
     crop = crop.strip().lower()
     if not _CROP_RE.match(crop):
         return _validation("crop must be a lowercase snake_case crop_id")
+    # Always enforced: the catalog falls back to the approved snapshot, so an
+    # unsupported identifier that passes format validation (e.g. "mango") is a
+    # deterministic 422 and never reaches nova_ai.
+    valid_ids, catalog_source = valid_crops()
+    if crop not in valid_ids:
+        return _validation(f"unsupported crop identifier: {crop!r}")
     try:
         image_bytes, _mime = await read_image(image)
     except UploadRejected as exc:
         return _bad_request(str(exc))
 
     # Deterministic Rain Guard inputs from the farmer's own DS forecast.
-    weather_source = "unavailable"
-    rain_prob_48h, rain_mm_48h = None, None
-    try:
-        forecast, weather_source, _age = get_forecast(user["ds_id"])
-        totals = rain_totals(forecast.get("hourly_72h", []), 48)
-        if totals["hours"] >= 48 and totals["max_rain_prob_pct"] is not None and totals["missing_values"] == 0:
-            rain_prob_48h = int(round(totals["max_rain_prob_pct"]))
-            rain_mm_48h = float(totals["rain_mm"])
-        else:
-            weather_source = "incomplete"
-    except WeatherUnavailableError:
-        weather_source = "unavailable"
-
-    weather_known = rain_prob_48h is not None
+    # The evaluation is blocking (up to ~16.5 s); run in threadpool to free the
+    # event loop. Shared with GET /api/todos so one comparison governs both.
+    guard = await run_in_threadpool(rain_guard.evaluate, user["ds_id"])
+    weather_known = guard.weather_known
+    rain_prob_48h, rain_mm_48h = guard.rain_prob_48h_pct, guard.rain_48h_mm
+    # Fail closed: no usable forecast is treated as an active guard.
+    guard_active = guard.active_or_unknown
     try:
         # Without a usable forecast, pass guard-tripping inputs so spray_now is always False.
-        result = ai_adapter.diagnose(
+        # ai_adapter.diagnose is blocking (up to 29 s); run in threadpool.
+        result = await run_in_threadpool(
+            ai_adapter.diagnose,
             image_bytes,
             crop,
             rain_prob_48h if weather_known else 100,
@@ -105,17 +196,36 @@ async def plant_doctor(
         )
     except ai_adapter.AIUnavailableError:
         return _ai_unavailable()
+    except Exception:  # noqa: BLE001
+        logger.warning("Unexpected AI error in plant_doctor", exc_info=True)
+        return _ai_unavailable()
 
-    thresholds = ai_adapter.rain_guard_thresholds()
-    if weather_known and thresholds:
-        guard_active = (
-            rain_prob_48h >= thresholds["rain_prob_pct_gte"] or rain_mm_48h >= thresholds["rain_mm_48h_gte"]
+    if not isinstance(result, dict):
+        logger.warning("AI returned %s, expected dict", type(result).__name__)
+        return _ai_unavailable()
+
+    # Strict validation of every safety-critical field BEFORE a 200 is possible.
+    # A malformed boolean or an out-of-range confidence makes the whole response
+    # untrustworthy, so the request fails closed instead of being patched up.
+    try:
+        ai_spray_now = _strict_bool(result.get("spray_now"), "spray_now")
+        confidence = _strict_number(result.get("confidence"), "confidence", 0.0, 1.0)
+        disease_id = _strict_text(result.get("disease_id"), "disease_id")
+        disease_name = _strict_text(result.get("name"), "name")
+        is_fallback = _strict_bool(result.get("is_fallback"), "is_fallback")
+        raw_steps = result.get("treatment_steps")
+        if not isinstance(raw_steps, list):
+            raise _MalformedAIOutput("treatment_steps must be a list")
+        ai_steps = [_strict_text(s, "treatment_steps[]") for s in raw_steps[:MAX_STEPS]]
+        ai_steps = [s for s in ai_steps if s]
+        raw_warning = result.get("rain_warning")
+        ai_rain_warning = (
+            "" if raw_warning is None else _strict_text(raw_warning, "rain_warning")
         )
-    else:
-        guard_active = True
+    except _MalformedAIOutput as exc:
+        logger.warning("Rejected malformed AI diagnosis output: %s", exc)
+        return _ai_unavailable()
 
-    confidence = float(result.get("confidence", 0.0))
-    disease_id = _clean(result.get("disease_id"))
     if disease_id == "unknown":
         diagnosis_status = "unknown"
     elif confidence < LOW_CONFIDENCE:
@@ -123,30 +233,56 @@ async def plant_doctor(
     else:
         diagnosis_status = "likely"
 
-    rain_warning = _clean(result.get("rain_warning"))
-    if not weather_known:
-        rain_warning = _NO_WEATHER_WARNING[lang]
+    # The backend Rain Guard is authoritative over the AI recommendation: spraying
+    # is cleared only when weather evidence is sufficient AND the deterministic
+    # guard is inactive. A contradictory AI spray_now can never clear the guard.
+    spray_now = ai_spray_now and weather_known and not guard_active
+    # Suppression is tied to the GUARD, not to the spray decision. When the guard
+    # is inactive and the AI simply declines to spray, its steps are not
+    # contradicting anything and may well be useful non-spray advice (removing
+    # infected leaves, improving drainage), so they are forwarded.
+    #
+    # EVERY user-visible advisory field is covered, not only treatment_steps: a
+    # free-text rain_warning is read by the farmer for exactly this decision, so
+    # it is replaced deterministically on the same condition.
+    guard_blocks_spraying = not weather_known or guard_active
+    if guard_blocks_spraying:
+        treatment_steps = list(_RAIN_GUARD_HOLD_STEPS[lang])
+        steps_source = "deterministic_rain_guard_hold"
+        if not weather_known:
+            hold_reason = _HOLD_REASON["weather_unknown"]
+            rain_warning = _NO_WEATHER_WARNING[lang]
+        else:
+            hold_reason = _HOLD_REASON["rain_guard_active"]
+            rain_warning = _RAIN_GUARD_WARNING[lang]
+        advisory_source = "deterministic_rain_guard_hold"
+    else:
+        treatment_steps, steps_source, hold_reason = ai_steps, "nova_ai", None
+        # Guard inactive and weather known: spraying is already cleared, so the
+        # AI's wording cannot clear anything the backend has not already allowed.
+        rain_warning = ai_rain_warning
+        advisory_source = "nova_ai"
 
     data = {
         "disease_id": disease_id,
-        "name": _clean(result.get("name")),
+        "name": disease_name,
         "confidence": round(confidence, 2),
         "diagnosis_status": diagnosis_status,
         "confirmed": False,
-        "spray_now": bool(result.get("spray_now")) and weather_known,
+        "spray_now": spray_now,
         "rain_warning": rain_warning,
-        "treatment_steps": [_clean(s) for s in result.get("treatment_steps", [])[:MAX_STEPS] if _clean(s)],
+        "rain_warning_source": advisory_source,
+        "treatment_steps": treatment_steps,
+        "treatment_steps_source": steps_source,
+        "ai_treatment_steps_suppressed": steps_source != "nova_ai",
+        "treatment_hold_reason": hold_reason,
+        "ai_spray_now": ai_spray_now,
         "advisory": _DISCLAIMER[lang],
-        "is_fallback": bool(result.get("is_fallback")),
+        "is_fallback": is_fallback,
         "crop": crop,
         "lang": lang,
-        "rain_guard": {
-            "active": guard_active,
-            "rain_prob_48h_pct": rain_prob_48h,
-            "rain_48h_mm": rain_mm_48h,
-            "weather_source": weather_source,
-            "thresholds": thresholds or None,
-        },
+        "rain_guard": guard.as_dict(active=guard_active),
+        "crop_catalog_source": catalog_source,
         "ai_mode": settings.ai_mode,
     }
     return JSONResponse(status_code=200, content=ok(data))
@@ -184,35 +320,81 @@ async def crop_plan(
     except UploadRejected as exc:
         return _bad_request(str(exc))
 
+    # ai_adapter.plan_from_soil is blocking (up to 29 s); run in threadpool.
+    # All nova_ai exceptions (including ValueError for unsupported inputs) are wrapped
+    # as AIUnavailableError inside _run; the route never echoes internal messages.
     try:
-        plan = ai_adapter.plan_from_soil(image_bytes, budget_rs, user["ds_id"], acres, lang)
-    except ValueError as exc:
-        return _validation(str(exc))
+        plan = await run_in_threadpool(
+            ai_adapter.plan_from_soil, image_bytes, budget_rs, user["ds_id"], acres, lang
+        )
     except ai_adapter.AIUnavailableError:
         return _ai_unavailable()
+    except Exception:  # noqa: BLE001
+        logger.warning("Unexpected AI error in crop_plan", exc_info=True)
+        return _ai_unavailable()
 
+    if not isinstance(plan, dict):
+        logger.warning("AI returned %s, expected dict", type(plan).__name__)
+        return _ai_unavailable()
+
+    # Malformed options are DROPPED, never clamped to zero: a "0% suitable,
+    # Rs. 0" row reads as a real recommendation (QA-007 P0-B).
+    raw_options = _as_list(plan.get("top_crops"))[:5]
     top_crops = []
-    for option in plan.get("top_crops", [])[:5]:
-        est = float(option.get("est_cost_rs", 0.0))
+    for option in raw_options:
+        if not isinstance(option, dict):
+            continue
+        try:
+            crop_id = _strict_text(option.get("crop_id"), "crop_id")
+            suitability = _strict_number(option.get("suitability_pct"), "suitability_pct", 0, 100)
+            est = _strict_number(option.get("est_cost_rs"), "est_cost_rs", 0, 1e12)
+            reason = _strict_text(option.get("reason"), "reason")
+        except _MalformedAIOutput as exc:
+            logger.warning("Dropped malformed crop option: %s", exc)
+            continue
+        if not crop_id:
+            continue
         top_crops.append({
-            "crop_id": _clean(option.get("crop_id")),
-            "suitability_pct": int(option.get("suitability_pct", 0)),
+            "crop_id": crop_id,
+            "suitability_pct": int(round(suitability)),
             "est_cost_rs": round(est, 2),
             "within_budget": est <= budget_rs,
-            "reason": _clean(option.get("reason")),
+            "reason": reason,
         })
+    if raw_options and not top_crops:
+        # Every option was unusable: there is nothing honest to return.
+        logger.warning("All %d crop options were malformed", len(raw_options))
+        return _ai_unavailable()
+
+    raw_cost_plan = plan.get("cost_plan")
+    cost_plan: dict[str, float] = {}
+    cost_plan_complete = True
+    if isinstance(raw_cost_plan, dict):
+        for key, value in raw_cost_plan.items():
+            try:
+                cost_plan[str(key)] = round(
+                    _strict_number(value, f"cost_plan.{key}", 0, 1e12), 2
+                )
+            except _MalformedAIOutput as exc:
+                logger.warning("Dropped malformed cost line: %s", exc)
+                cost_plan_complete = False
+    elif raw_cost_plan is not None:
+        cost_plan_complete = False
 
     data = {
         "ds_id": user["ds_id"],
         "soil_type": _clean(plan.get("soil_type")),
         "soil_type_basis": "ai_visual_estimate_not_lab_test",
         "top_crops": top_crops,
-        "cost_plan": {k: round(float(v), 2) for k, v in (plan.get("cost_plan") or {}).items()},
+        "cost_plan": cost_plan,
+        "cost_plan_complete": cost_plan_complete,
         "cost_plan_crop_id": top_crops[0]["crop_id"] if top_crops else None,
         "cost_source": _crop_cost_source(),
         "budget_rs": budget_rs,
         "acres": acres,
-        "is_fallback": bool(plan.get("is_fallback")),
+        # Identity test, not truthiness: the string "false" must not report a
+        # fallback result as a live one.
+        "is_fallback": plan.get("is_fallback") is True,
         "lang": lang,
         "ai_mode": settings.ai_mode,
     }

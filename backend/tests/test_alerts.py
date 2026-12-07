@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.tests._helpers import bearer, reload_backend, seed_user
+from backend.tests._helpers import bearer, make_sms_eligible, reload_backend, seed_user
 
 MSG = {"message": "Heavy rain expected tonight. Clear field drains and delay fertilizer.", "lang": "en"}
 
@@ -174,7 +174,10 @@ def test_demo_officer_never_sends_real_sms_even_if_dry_run_off(make_client):
 
 
 def test_production_send_uses_provider_and_records_failures(tmp_path, monkeypatch):
-    reload_backend(monkeypatch, tmp_path, SMS_DRY_RUN="0", DEMO_MODE="0", TWILIO_ACCOUNT_SID="AC_test",
+    # SMS_REAL_SEND_APPROVED is the second, independent gate added in DEV-008:
+    # clearing SMS_DRY_RUN alone no longer authorises real traffic.
+    reload_backend(monkeypatch, tmp_path, SMS_DRY_RUN="0", SMS_REAL_SEND_APPROVED="1",
+                   DEMO_MODE="0", TWILIO_ACCOUNT_SID="AC_test",
                    TWILIO_AUTH_TOKEN="tok", TWILIO_FROM_NUMBER="+10000000000")
     import backend.main as main_mod
     import backend.sms as sms
@@ -193,19 +196,23 @@ def test_production_send_uses_provider_and_records_failures(tmp_path, monkeypatc
     monkeypatch.setattr(sms, "_twilio_client_factory", lambda: FakeClient())
     with TestClient(main_mod.app) as c:
         officer = seed_user("+94770000601", "officer", "KAL-BUL", is_demo=0)
-        seed_user("+94700000015", "farmer", "KAL-BUL", is_demo=0)
-        seed_user("+94700000016", "farmer", "KAL-BUL", is_demo=0)
-        seed_user("+94700000017", "farmer", "KAL-BUL", is_demo=1)  # demo farmer: excluded
+        # NOT +947000000xx: that block is M4's reserved synthetic range and is
+        # now blocked from real delivery whatever an account's class says, which
+        # is the QA-007 P1-E finding. These are ordinary subscriber numbers.
+        seed_user("+94771115015", "farmer", "KAL-BUL", is_demo=0)
+        seed_user("+94771115016", "farmer", "KAL-BUL", is_demo=0)
+        seed_user("+94771115017", "farmer", "KAL-BUL", is_demo=1)  # demo farmer: excluded
+        make_sms_eligible("+94771115015", "+94771115016")
         r = c.post("/api/alerts/send", json=MSG, headers=bearer(officer, "officer", "KAL-BUL"))
         d = r.json()["data"]
         assert r.status_code == 200
         assert d["dry_run"] is False and d["status"] == "partial"
         assert d["recipient_count"] == 2 and d["sent_count"] == 1 and d["failed_count"] == 1
-        assert sent_to == ["+94700000015"]
+        assert sent_to == ["+94771115015"]
 
 
 def test_production_without_credentials_is_503(make_client):
-    with make_client(SMS_DRY_RUN="0", DEMO_MODE="0") as c:
+    with make_client(SMS_DRY_RUN="0", SMS_REAL_SEND_APPROVED="1", DEMO_MODE="0") as c:
         officer = seed_user("+94770000602", "officer", "KAL-BUL", is_demo=0)
         r = c.post("/api/alerts/send", json=MSG, headers=bearer(officer, "officer", "KAL-BUL"))
         assert r.status_code == 503 and r.json()["error"]["code"] == "SERVICE_UNAVAILABLE"

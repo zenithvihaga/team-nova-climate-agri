@@ -260,6 +260,7 @@ def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
     hourly_out = [h for h in all_hours if datetime.fromisoformat(h["time"]) >= current_hour][:72]
     if len(hourly_out) < 48:
         raise WeatherProviderError("forecast covers fewer than 48 future hours")
+    _validate_hourly_series(hourly_out, current_hour)
 
     d_times = daily.get("time")
     if not isinstance(d_times, list):
@@ -268,10 +269,20 @@ def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
     for key in daily_keys:
         if not isinstance(daily.get(key), list) or len(daily[key]) != len(d_times):
             raise WeatherProviderError(f"daily.{key} missing or misaligned")
+    # Drop expired daily entries. The cut-off is the provider's own local date
+    # (from utc_offset_seconds), not the server date, so validity does not depend
+    # on when the payload was fetched.
+    local_today = now_local.date()
     daily_out = []
     for i, d in enumerate(d_times):
         if not isinstance(d, str):
             raise WeatherProviderError("invalid daily date")
+        try:
+            entry_date = date.fromisoformat(d)
+        except ValueError as exc:
+            raise WeatherProviderError("invalid daily date") from exc
+        if entry_date < local_today:
+            continue
         daily_out.append({
             "date": d,
             "rain_mm": _num(daily["precipitation_sum"][i], 0, 2000),
@@ -286,6 +297,111 @@ def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # Deterministic derived values
 # ---------------------------------------------------------------------------
+
+def _validate_hourly_series(hours: list[dict], current_hour: datetime) -> None:
+    """Raise WeatherProviderError if the series has a late start or non-contiguous intervals.
+
+    An empty list is not an error; callers enforce minimum coverage separately.
+    Required for all weather sources reaching spray-window and Rain Guard calculations.
+    One-hour spacing is verified within a 60-second tolerance to accommodate minor
+    clock-skew in stored timestamps.  The series must start at or before current_hour
+    (allowing 5 minutes of drift); a later start would cause spray_window_48h to treat
+    a future hour as "now".
+    """
+    if not hours:
+        return
+    # current_hour is already truncated to the hour in its local timezone.
+    # Convert to UTC without re-truncating: re-truncation would destroy the
+    # +05:30 half-hour component and produce a 30-minute gap for Colombo times.
+    ref = current_hour.astimezone(timezone.utc)
+    first = datetime.fromisoformat(hours[0]["time"]).astimezone(timezone.utc)
+    if first > ref + timedelta(minutes=5):
+        raise WeatherProviderError(
+            f"hourly series late start: first entry {first.isoformat()}, "
+            f"current hour {ref.isoformat()}"
+        )
+    for i in range(1, len(hours)):
+        prev = datetime.fromisoformat(hours[i - 1]["time"]).astimezone(timezone.utc)
+        curr = datetime.fromisoformat(hours[i]["time"]).astimezone(timezone.utc)
+        diff_s = (curr - prev).total_seconds()
+        if abs(diff_s - 3600) > 60:
+            raise WeatherProviderError(
+                f"hourly series gap at position {i}: "
+                f"expected 3600s interval, got {diff_s:.0f}s"
+            )
+
+
+def current_local_hour(now: datetime | None = None) -> datetime:
+    """The current Asia/Colombo hour, truncated. The serving-time anchor."""
+    moment = now or datetime.now(tz=COLOMBO_TZ)
+    return moment.astimezone(COLOMBO_TZ).replace(minute=0, second=0, microsecond=0)
+
+
+def reanchor_forecast(forecast: dict, now: datetime | None = None) -> dict:
+    """Trim a forecast to the moment it is being served (QA-007 P1-C).
+
+    A payload is filtered to future hours when it is PARSED. A cached or stale
+    payload is served later, so by then its first hours are in the past. A probe
+    reproduced the consequence: a three-hour-old cache reported
+    ``spray_window_48h.is_safe_now`` true from hours 13-15 while the actual
+    16:00 Colombo hour had an 80% rain probability.
+
+    Every serving path therefore re-anchors:
+
+    * hourly entries before the current local hour are dropped;
+    * the remainder must start at the current hour and be contiguous, or it is
+      discarded entirely -- a series that no longer aligns cannot say what "now"
+      looks like;
+    * fewer than 48 remaining hours cannot establish a 48-hour window, so the
+      series is dropped rather than evaluated on partial evidence;
+    * daily entries before the current local date are dropped.
+
+    Dropping the series makes the forecast *unusable for spray clearance*, which
+    is the fail-closed outcome: callers see ``coverage_hours`` 0, no safe-now
+    clearance, and (in the AI routes) an active Rain Guard.
+
+    The input is never mutated: cached dicts are shared between requests, so new
+    containers are built and the cached original stays intact.
+    """
+    anchor = current_local_hour(now)
+    hours: list[dict] = []
+    for entry in forecast.get("hourly_72h") or []:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            moment = datetime.fromisoformat(entry["time"])
+        except (KeyError, TypeError, ValueError):
+            hours = []
+            break
+        if moment >= anchor:
+            hours.append(entry)
+    if hours:
+        try:
+            _validate_hourly_series(hours, anchor)
+        except WeatherProviderError as exc:
+            logger.warning("Re-anchored hourly series rejected: %s", exc)
+            hours = []
+    if len(hours) < 48:
+        hours = []
+
+    today = anchor.date()
+    daily: list[dict] = []
+    for entry in forecast.get("daily") or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("date"), str):
+            continue
+        try:
+            if date.fromisoformat(entry["date"]) >= today:
+                daily.append(entry)
+        except ValueError:
+            continue
+
+    out = dict(forecast)
+    out["hourly_72h"] = hours
+    out["daily"] = daily
+    out["coverage_hours"] = len(hours)
+    out["anchored_at"] = anchor.isoformat()
+    return out
+
 
 def rain_totals(hourly: list[dict], hours: int) -> dict:
     """Sum of rain_mm and max rain_prob_pct over the first `hours` entries.
@@ -319,7 +435,14 @@ def _spray_ok(h: dict) -> bool:
     )
 
 
-def spray_window_48h(hourly: list[dict]) -> dict:
+def spray_window_48h(hourly: list[dict], current_hour: datetime | None = None) -> dict:
+    """Find safe spray runs in the next 48 hours.
+
+    ``is_safe_now`` requires the first entry to BE the current hour, not merely
+    to be first in the list: a stale series whose index 0 is a past hour must not
+    clear spraying for the present moment (QA-007 P1-C). When ``current_hour`` is
+    omitted the check is positional only, as before.
+    """
     window = hourly[:48]
     runs: list[tuple[int, int]] = []
     start = None
@@ -337,8 +460,15 @@ def spray_window_48h(hourly: list[dict]) -> dict:
     next_end = None
     if first:
         next_end = (datetime.fromisoformat(window[first[1]]["time"]) + timedelta(hours=1)).isoformat()
+    aligned = True
+    if current_hour is not None:
+        try:
+            aligned = bool(window) and datetime.fromisoformat(window[0]["time"]) == current_hour
+        except (KeyError, TypeError, ValueError):
+            aligned = False
     return {
-        "is_safe_now": bool(first and first[0] == 0),
+        "is_safe_now": bool(first and first[0] == 0 and aligned),
+        "series_aligned_to_current_hour": aligned,
         "next_safe_start": next_start,
         "next_safe_end": next_end,
         "rule": SPRAY_RULE,
@@ -451,15 +581,110 @@ def _load_fallback_file(ds_id: str) -> dict | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         data = raw.get("data", raw) if isinstance(raw, dict) else None
-        if not isinstance(data, dict) or not isinstance(data.get("hourly_72h"), list):
-            raise ValueError("fallback file lacks hourly_72h")
-        if not isinstance(data.get("current"), dict):
+        if not isinstance(data, dict) or not isinstance(data.get("current"), dict):
             raise ValueError("fallback file lacks current")
+        if data.get("ds_id", ds_id) != ds_id:
+            raise ValueError("fallback file has wrong ds_id")
+        fetched_at = data.get("generated_at") or data.get("fetched_at")
+        if fetched_at is None:
+            raise ValueError("fallback file lacks timestamp")
+        observed = datetime.fromisoformat(fetched_at)
+        if observed.tzinfo is None:
+            raise ValueError("fallback timestamp lacks timezone")
+        age_s = (datetime.now(timezone.utc) - observed).total_seconds()
+        if age_s < -300 or age_s > STALE_TTL_S:
+            raise ValueError("fallback file is outside the stale-data window")
+        if "hourly_72h" in data:
+            if not isinstance(data["hourly_72h"], list) or not isinstance(data.get("daily", []), list):
+                raise ValueError("invalid normalized fallback")
+            observed_at = datetime.fromisoformat(data["current"]["observed_at"])
+            if observed_at.tzinfo is None:
+                raise ValueError("normalized observation lacks timezone")
+            observation_age = (datetime.now(timezone.utc) - observed_at).total_seconds()
+            if observation_age < -300 or observation_age > STALE_TTL_S:
+                raise ValueError("normalized observation is outside the stale-data window")
+            current_hour = datetime.now(COLOMBO_TZ).replace(minute=0, second=0, microsecond=0)
+            future_hours = []
+            previous_time = None
+            for hour in data["hourly_72h"]:
+                if not isinstance(hour, dict):
+                    raise ValueError("invalid normalized hourly entry")
+                hour_time = datetime.fromisoformat(hour["time"])
+                if hour_time.tzinfo is None or (previous_time is not None and hour_time <= previous_time):
+                    raise ValueError("invalid normalized hourly time")
+                previous_time = hour_time
+                for key, low, high in (("rain_mm", 0, 500), ("rain_prob_pct", 0, 100), ("wind_kmh", 0, 400)):
+                    _num(hour.get(key), low, high)
+                if hour_time >= current_hour:
+                    future_hours.append(hour)
+            # Reject non-contiguous or late-start series before spray/Rain Guard evaluation.
+            _validate_hourly_series(future_hours, current_hour)
+            # Fewer than 48 future hours cannot establish a 48-hour spray window.
+            if len(future_hours) < 48:
+                future_hours = []
+            # Filter expired daily entries; keep only current day and future.
+            local_today = datetime.now(COLOMBO_TZ).date()
+            daily_raw = data.get("daily", [])
+            if isinstance(daily_raw, list):
+                daily_raw = [
+                    d for d in daily_raw
+                    if isinstance(d, dict) and isinstance(d.get("date"), str)
+                    and date.fromisoformat(d["date"]) >= local_today
+                ]
+            return {
+                "current": data["current"], "hourly_72h": future_hours,
+                "daily": daily_raw, "generated_at": fetched_at,
+                "data_age_s": age_s,
+            }
+        if data.get("source") != "open-meteo-fallback":
+            raise ValueError("unsupported raw fallback source")
+        current = data["current"]
+        daily = data.get("daily")
+        if not isinstance(daily, dict):
+            raise ValueError("raw fallback lacks daily")
+        required_current = ("time", "temperature_2m", "relative_humidity_2m", "precipitation", "wind_speed_10m")
+        if any(key not in current for key in required_current):
+            raise ValueError("raw fallback lacks required current fields")
+        offset = 19800  # M4 fallback times are in Asia/Colombo.
+        code = current.get("weather_code")
+        if code is not None and (isinstance(code, bool) or not isinstance(code, int)):
+            raise ValueError("invalid weather_code")
+        current_out = {
+            "observed_at": _local_iso(current.get("time"), offset),
+            "temp_c": _num(current.get("temperature_2m"), -30, 60),
+            "humidity_pct": _num(current.get("relative_humidity_2m"), 0, 100),
+            "rain_mm": _num(current.get("precipitation"), 0, 500),
+            "wind_kmh": _num(current.get("wind_speed_10m"), 0, 400),
+            "weather_code": code,
+            "condition": _WMO_CONDITIONS.get(code, "Unknown") if code is not None else None,
+        }
+        observed_age_s = (datetime.now(timezone.utc) - datetime.fromisoformat(current_out["observed_at"])).total_seconds()
+        if observed_age_s < -300 or observed_age_s > STALE_TTL_S:
+            raise ValueError("fallback observation is outside the stale-data window")
+        days = daily.get("time")
+        if not isinstance(days, list) or not days:
+            raise ValueError("raw fallback lacks daily dates")
+        daily_out = []
+        keys = ("precipitation_sum", "precipitation_probability_max", "temperature_2m_max", "temperature_2m_min")
+        if any(not isinstance(daily.get(key), list) or len(daily[key]) != len(days) for key in keys):
+            raise ValueError("raw fallback daily arrays are misaligned")
+        for i, day in enumerate(days):
+            if not isinstance(day, str):
+                raise ValueError("invalid daily date")
+            date.fromisoformat(day)
+            daily_out.append({
+                "date": day,
+                "rain_mm": _num(daily["precipitation_sum"][i], 0, 2000),
+                "rain_prob_max_pct": _num(daily["precipitation_probability_max"][i], 0, 100),
+                "temp_max_c": _num(daily["temperature_2m_max"][i], -30, 60),
+                "temp_min_c": _num(daily["temperature_2m_min"][i], -30, 60),
+            })
+        # Filter expired daily entries; raw M4 files may have past dates.
+        local_today = datetime.now(COLOMBO_TZ).date()
+        daily_out = [d for d in daily_out if date.fromisoformat(d["date"]) >= local_today]
         return {
-            "current": data["current"],
-            "hourly_72h": data["hourly_72h"],
-            "daily": data.get("daily", []),
-            "generated_at": data.get("generated_at") or data.get("fetched_at"),
+            "current": current_out, "hourly_72h": [], "daily": daily_out,
+            "generated_at": fetched_at, "data_age_s": age_s,
         }
     except Exception as exc:  # noqa: BLE001
         logger.warning("Fallback weather file for %s rejected: %s", ds_id, exc)
@@ -467,26 +692,33 @@ def _load_fallback_file(ds_id: str) -> dict | None:
 
 
 def get_forecast(ds_id: str) -> tuple[dict, str, float]:
-    """Return (forecast, source, age_s). Raises WeatherUnavailableError."""
+    """Return (forecast, source, age_s). Raises WeatherUnavailableError.
+
+    Every path -- live, cached, stale and fallback -- is re-anchored to the
+    current Colombo hour before it is returned, so no caller can read a past hour
+    as the present one. The cache keeps the untrimmed payload; trimming happens
+    per serve.
+    """
     catalog, _ = ds_catalog()
     entry = catalog[ds_id]
     now = time.time()
     with _cache_lock:
         cached = _forecast_cache.get(ds_id)
     if cached and now - cached[0] < FRESH_TTL_S:
-        return cached[1], "cached", now - cached[0]
+        return reanchor_forecast(cached[1]), "cached", now - cached[0]
     try:
         forecast = _fetch_forecast(entry["lat"], entry["lon"])
         with _cache_lock:
             _forecast_cache[ds_id] = (now, forecast)
-        return forecast, "live", 0.0
+        return reanchor_forecast(forecast), "live", 0.0
     except WeatherProviderError as exc:
         logger.warning("Live forecast unavailable for %s: %s", ds_id, exc)
     if cached and now - cached[0] < STALE_TTL_S:
-        return cached[1], "stale", now - cached[0]
+        return reanchor_forecast(cached[1]), "stale", now - cached[0]
     fallback = _load_fallback_file(ds_id)
     if fallback is not None:
-        return fallback, "fallback", -1.0
+        age = fallback.get("data_age_s")
+        return reanchor_forecast(fallback), "fallback", age if age is not None else -1.0
     raise WeatherUnavailableError(ds_id)
 
 
@@ -542,7 +774,10 @@ def build_weather_payload(ds_id: str, include_history: bool = True) -> dict:
         "daily": forecast.get("daily", []),
         "rain_48h": totals_48,
         "rain_72h": totals_72,
-        "spray_window_48h": spray_window_48h(hourly),
+        "forecast_coverage_hours": len(hourly),
+        # The anchor is passed explicitly so a series that no longer starts at the
+        # current hour cannot clear spraying.
+        "spray_window_48h": spray_window_48h(hourly, current_local_hour()),
         "history_summary": history,
         "history_source": history_source,
         # Deterministic risk formula is not yet approved: never estimated.

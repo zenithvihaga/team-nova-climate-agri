@@ -26,6 +26,19 @@ DS_COORDS_SNAPSHOT: dict[str, tuple[float, float]] = {
     "NUE-KOT": (7.043, 80.6511),
 }
 
+# Verbatim crop_id list from data/crops.json (M4, meta.version 1.1, updated
+# 2026-12-06, branch feature/data-qa-pitch). These are the 5 verified core crops
+# that join to core_crops in ds_divisions.json.
+#
+# Used as the authoritative fallback when the dataset file is missing or invalid,
+# so unsupported crop identifiers are ALWAYS rejected deterministically with 422
+# instead of reaching nova_ai (which raises ValueError -> 503). Reported as
+# catalog_source "constant_snapshot" so it is never mislabelled as a dataset read.
+CORE_CROPS_SNAPSHOT_VERSION = "crops.json v1.1 (2026-12-06)"
+CORE_CROP_IDS: frozenset[str] = frozenset({
+    "paddy", "chilli", "tomato", "carrot", "potato",
+})
+
 # Sri Lanka bounding box used to reject corrupt dataset coordinates.
 SL_LAT_RANGE = (5.8, 10.0)
 SL_LON_RANGE = (79.4, 82.0)

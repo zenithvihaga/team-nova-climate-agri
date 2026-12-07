@@ -10,23 +10,110 @@ DEMO_MODE is not 1.
 """
 
 import argparse
+import json
+import math
 import sys
+from pathlib import Path
 
+from .catalog import valid_crops
 from .config import settings
+from .constants import VALID_DS_IDS
 from .db import get_connection, init_schema
 from .invites import issue_invite
+from .phone import try_normalize
 from .security import hash_password
 
 DEMO_PASSWORD = "NovaDemo#2026"
 
-# Synthetic farmers only (no real personal data). Two DS in Kalutara for
-# cross-DS isolation checks, one in Anuradhapura.
+# Built-in fallback used only when data/sample_farmers.json is absent.
+#
+# Phone 02 is KAL-AGA, not KAL-BUL as it was before. The authority is M4's own
+# dataset: sample_farmers.json meta states "backend/manage.py DEMO_FARMERS seeds
+# +94700000002 into KAL-BUL, but here farmer 2 (phone 02) is in KAL-AGA. M2 must
+# align DEMO_FARMERS (or seed from this file)." The dataset owner's instruction
+# resolves the QA007-C04 mapping question; the backend follows it and never
+# rewrites an existing account's DS.
 DEMO_FARMERS = [
     ("+94700000001", "KAL-BUL"),
-    ("+94700000002", "KAL-BUL"),
+    ("+94700000002", "KAL-AGA"),
     ("+94700000003", "KAL-AGA"),
     ("+94700000004", "ANU-THA"),
 ]
+
+# Synthetic plots per demo farmer phone, used with the fallback list above.
+# crop_id values are the approved core crops from data/crops.json v1.1.
+DEMO_PLOTS = {
+    "+94700000001": [("Lower paddy field", "paddy", 2.0), ("Home garden", "chilli", 0.5)],
+    "+94700000002": [("Riverside plot", "paddy", 1.25)],
+    "+94700000003": [("Upper terrace", "tomato", 0.75)],
+    "+94700000004": [("Tank-fed field", "paddy", 3.5), ("Vegetable strip", "carrot", 1.0)],
+}
+
+MAX_SEED_ACRES = 1000.0
+
+
+def load_demo_farmers() -> tuple[list[dict], str]:
+    """Return ([{phone, ds_id, plots}], source) from M4's dataset when present.
+
+    data/sample_farmers.json (M4) is the authoritative demo roster. Every record
+    is validated before use: canonical mobile number, pilot DS division, approved
+    crop_id, finite positive acreage. An invalid record is skipped, never
+    repaired, and the fallback roster is used only if the file is missing or
+    unreadable.
+    """
+    path = Path(settings.nova_data_dir) / "sample_farmers.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        records = raw["farmers"] if isinstance(raw, dict) else raw
+        if not isinstance(records, list) or not records:
+            raise ValueError("sample_farmers.json contains no farmers")
+    except Exception as exc:  # noqa: BLE001 - any unreadable dataset falls back
+        print(f"sample_farmers.json unavailable ({exc}); using built-in demo roster")
+        return (
+            [
+                {
+                    "phone": phone,
+                    "ds_id": ds_id,
+                    "plots": [
+                        {"name": n, "crop_id": c, "acres": a}
+                        for n, c, a in DEMO_PLOTS.get(phone, [])
+                    ],
+                }
+                for phone, ds_id in DEMO_FARMERS
+            ],
+            "builtin_fallback",
+        )
+
+    crop_ids, _crop_source = valid_crops()
+    farmers: list[dict] = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        canonical = try_normalize(record.get("phone"))
+        ds_id = str(record.get("ds_id", "")).strip().upper()
+        if canonical is None or ds_id not in VALID_DS_IDS:
+            print(f"  skipped dataset record {record.get('farmer_id')!r}: invalid phone or ds_id")
+            continue
+        plots = []
+        for index, plot in enumerate(record.get("plots") or [], start=1):
+            if not isinstance(plot, dict):
+                continue
+            crop_id = str(plot.get("crop", "")).strip().lower()
+            acres = plot.get("acres")
+            if crop_id not in crop_ids:
+                print(f"  skipped plot for {canonical}: unsupported crop {crop_id!r}")
+                continue
+            if not isinstance(acres, (int, float)) or isinstance(acres, bool):
+                continue
+            if not math.isfinite(acres) or not 0 < acres <= MAX_SEED_ACRES:
+                print(f"  skipped plot for {canonical}: acreage {acres!r} out of range")
+                continue
+            name = str(plot.get("plot_id") or f"plot_{index}").strip()
+            plots.append({"name": name, "crop_id": crop_id, "acres": float(acres)})
+        farmers.append({"phone": canonical, "ds_id": ds_id, "plots": plots})
+    if not farmers:
+        raise SystemExit("sample_farmers.json held no usable records; nothing seeded")
+    return farmers, "data/sample_farmers.json"
 
 
 def cmd_init_db(_args: argparse.Namespace) -> int:
@@ -42,27 +129,79 @@ def cmd_init_db(_args: argparse.Namespace) -> int:
 
 
 def cmd_seed_demo(_args: argparse.Namespace) -> int:
+    """Seed the approved demo roster idempotently and conflict-aware.
+
+    Three safety rules, all from QA-007 P1-E / QA007-C04, where a probe showed the
+    previous version attaching a demo plot to a pre-existing PRODUCTION account
+    that happened to hold the same phone number:
+
+    * an existing account that is not a demo identity is never touched, and never
+      receives a seeded plot;
+    * an existing demo account whose ds_id differs from the dataset keeps its own
+      ds_id and is skipped -- jurisdiction is never reassigned here;
+    * every conflict is reported, so the operator decides rather than the script.
+
+    Re-running creates nothing new: users are matched on canonical phone and plots
+    on UNIQUE(user_id, name).
+    """
     if not settings.demo_mode:
         print("Refusing to seed: DEMO_MODE must be 1 for demo identities.", file=sys.stderr)
         return 2
+    farmers, source = load_demo_farmers()
+    print(f"Demo roster source: {source} ({len(farmers)} farmer record(s))")
+
     conn = get_connection()
+    created = plots_created = 0
+    conflicts: list[str] = []
     try:
         init_schema(conn)
         pw_hash = hash_password(DEMO_PASSWORD)
-        created = 0
         with conn:
-            for phone, ds_id in DEMO_FARMERS:
-                cur = conn.execute(
-                    "INSERT OR IGNORE INTO users (phone, role, ds_id, pw_hash, is_demo, provenance) "
-                    "VALUES (?, 'farmer', ?, ?, 1, 'demo_seed')",
-                    (phone, ds_id, pw_hash),
-                )
-                created += cur.rowcount
+            for farmer in farmers:
+                phone, ds_id = farmer["phone"], farmer["ds_id"]
+                existing = conn.execute(
+                    "SELECT id, ds_id, is_demo FROM users WHERE phone = ?", (phone,)
+                ).fetchone()
+                if existing is None:
+                    user_id = conn.execute(
+                        "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance) "
+                        "VALUES (?, 'farmer', ?, ?, 1, 'demo_seed')",
+                        (phone, ds_id, pw_hash),
+                    ).lastrowid
+                    created += 1
+                    plot_ds = ds_id
+                elif not existing["is_demo"]:
+                    conflicts.append(
+                        f"{phone}: already held by a PRODUCTION account "
+                        f"(user {existing['id']}); left untouched, no plot seeded"
+                    )
+                    continue
+                elif existing["ds_id"] != ds_id:
+                    conflicts.append(
+                        f"{phone}: dataset says {ds_id}, existing demo account says "
+                        f"{existing['ds_id']}; DS not reassigned, no plot seeded"
+                    )
+                    continue
+                else:
+                    user_id = existing["id"]
+                    plot_ds = existing["ds_id"]
+
+                for plot in farmer["plots"]:
+                    plots_created += conn.execute(
+                        "INSERT OR IGNORE INTO plots (user_id, name, crop_id, acres, ds_id) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (user_id, plot["name"], plot["crop_id"], plot["acres"], plot_ds),
+                    ).rowcount
     finally:
         conn.close()
+
     print(f"Demo farmers created: {created} (existing phones left unchanged)")
-    for phone, ds_id in DEMO_FARMERS:
-        print(f"  farmer {phone}  ds_id={ds_id}  password={DEMO_PASSWORD}")
+    print(f"Demo plots created:   {plots_created} (existing plots left unchanged)")
+    if conflicts:
+        print(f"Conflicts requiring a decision ({len(conflicts)}):")
+        for line in conflicts:
+            print(f"  ! {line}")
+    print(f"Demo password for every seeded farmer: {DEMO_PASSWORD}")
     print("Demo officers: claim via POST /api/auth/officer-claim with AGRI-{DISTRICT}-{DS}-2026.")
     return 0
 

@@ -28,11 +28,12 @@ Process environment variables always win over `.env`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `JWT_SECRET` | **required** | HS256 key. Fail-fast if missing, < 32 bytes, a placeholder, or low-variety. |
-| `DB_PATH` | `backend/nova.db` | SQLite database file. |
+| `DB_PATH` | `<repo>/backend/nova.db` (absolute) | SQLite database file. Default is an absolute path derived from config.py location (G-10 fix). |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins. |
 | `DEMO_MODE` | **`0` (fail-closed)** | `1` allows demo identities (public-code officers, seeded farmers). |
 | `OFFICER_INVITES_ENABLED` | `0` | `1` enables invitation-based production officers (pending team approval). |
-| `SMS_DRY_RUN` | `1` | Real SMS only when exactly `0` **and** DEMO_MODE≠1 **and** production officer **and** Twilio configured. |
+| `SMS_DRY_RUN` | `1` | Real SMS only when exactly `0` **and** `SMS_REAL_SEND_APPROVED=1` **and** DEMO_MODE≠1 **and** production officer **and** Twilio configured. |
+| `SMS_REAL_SEND_APPROVED` | **`0` (fail-closed)** | Second, independent gate for real delivery. Clearing `SMS_DRY_RUN` alone must not authorise real traffic: the team must also approve the verified-ownership and consent policy (QA007-C05). |
 | `SMS_COOLDOWN_MIN` | `30` | Minutes between dispatches per DS (0 disables). |
 | `SMS_MAX_SEGMENTS` | `2` | Maximum real SMS segments per alert. |
 | `RISK_SMS_THRESHOLD` | `80` | Reserved for risk-triggered SMS (blocked: no approved risk formula). |
@@ -41,7 +42,7 @@ Process environment variables always win over `.env`.
 | `GEMINI_MODEL` / `GEMINI_API_KEY` | — | Read by `nova_ai`. Never logged. |
 | `WEATHER_TIMEOUT_S` | `8` | Open-Meteo timeout per attempt (2 attempts). |
 | `MAX_UPLOAD_BYTES` | `5242880` | Image upload limit. |
-| `NOVA_DATA_DIR` | `data` | M4 datasets (`ds_divisions.json`, `crops.json`, `diseases.json`, `fallback/`). |
+| `NOVA_DATA_DIR` | `<repo>/data` (absolute) | M4 datasets (`ds_divisions.json`, `crops.json`, `diseases.json`, `fallback/`). Default is an absolute path derived from config.py location (G-10 fix). |
 | `NOVA_AI_PATH` | `<repo>/ai` | Folder containing the M1 `nova_ai` package. |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | — | Only used for real SMS. |
 | `NOVA_SKIP_DOTENV` | `0` | `1` = do not read `.env` (tests and isolated manual testing). |
@@ -53,8 +54,13 @@ Process environment variables always win over `.env`.
 ```
 backend/
 ├── config.py          — Settings; .env read-only loading; secret + numeric validation
-├── constants.py       — 12 ds_ids, M4 coordinate snapshot (labelled), risk colour bands
-├── db.py              — connection factory; transactional, idempotent migrations 002-007
+├── constants.py       — 12 ds_ids, M4 coordinate + crop_id snapshots (labelled), risk bands
+├── db.py              — connection factory; transactional, idempotent migrations 002-014
+├── catalog.py         — shared crop catalog: crops.json, else approved CORE_CROP_IDS snapshot
+├── phone.py           — canonical Sri Lankan mobile identity (+947XXXXXXXX) for every boundary
+├── todo_rules.py      — deterministic Smart To-Do rule set (Rain Guard deferral actions only)
+├── tasks.py           — server-issued task identity; authoritative, once-only impact credit
+├── rain_guard.py      — the one deterministic Rain Guard evaluation, shared by two routes
 ├── security.py        — bcrypt; strict JWT (iss/iat/exp/sub/role/ds_id, type checks)
 ├── deps.py            — HTTPBearer auth, uniform 401, DB-verified role/DS/demo status
 ├── ratelimit.py       — in-process sliding-window limits for login / officer-claim
@@ -64,9 +70,10 @@ backend/
 ├── sms.py             — GSM-7/UCS-2 segmentation, cooldown, recipient filtering, dry-run/Twilio
 ├── uploads.py         — image upload validation (magic bytes, size), in-memory only
 ├── ai_adapter.py      — lazy nova_ai import, AI_MODE propagation, deadline, 503 on failure
-├── manage.py          — CLI: init-db, seed-demo, issue-invite
+├── manage.py          — CLI: init-db, seed-demo (farmers + plots, idempotent), issue-invite
 ├── main.py            — app, routers, envelope exception handlers, /health
-├── routes/            — auth, weather, features (todo/damage/dashboard), alerts, ai_features
+├── routes/            — auth, weather, features (todo/damage/dashboard), alerts,
+│                        ai_features, plots, todos (todos/{plot_id} + impact/me)
 └── tests/             — pytest suite (conftest blocks network, forces dry-run + cache)
 ```
 
@@ -116,3 +123,97 @@ separate occurrences. Optional `Idempotency-Key` header de-duplicates client ret
 alignment) before use. Risk %, hazard and ETA stay `null` until a deterministic formula is approved.
 
 **ds_id never from the request body.** Always from the verified token, confirmed against the DB.
+The one exception is `POST /api/auth/farmer-register`, where the caller has no account yet; the
+value is validated against the 12-division pilot scope and the account it creates is demo-only.
+
+**Crop catalog never fails open (DEV-007).** `catalog.py` reads `data/crops.json` when present and
+otherwise uses the approved `CORE_CROP_IDS` snapshot, so an unsupported `crop_id` is always a
+deterministic 422 instead of reaching nova_ai as a 503. The resolved source is reported as
+`crop_catalog_source` (`dataset` / `constant_snapshot`).
+
+**Rain Guard is authoritative over AI (DEV-007).** `spray_now` requires
+`ai_spray_now AND weather_known AND NOT guard_active`; a contradictory AI recommendation can never
+clear the deterministic guard.
+
+**AI admission capacity (DEV-007).** `BoundedSemaphore(8)`; a permit is released by the future's
+done-callback when the task finishes or is cancelled before starting — never on caller timeout,
+because a timed-out worker keeps running. Overload returns 503 under the locked contract.
+
+**Smart To-Do emits only approved actions (DEV-007).** No agronomic task catalogue exists, so
+`todo_rules.py` generates only the two deferral actions justified by `impact_factors.json` v1.1,
+gated on the Rain Guard. An empty list with a machine-readable reason is returned rather than
+invented filler.
+
+**Damage photos are verified, not stored (DEV-007).** Only SHA-256, MIME and size are persisted,
+preserving the `uploads.py` in-memory-only posture pending an approved retention policy.
+
+**Impact credit is server-authoritative (DEV-008).** `POST /api/todo-complete` takes a
+`task_id` only. The action comes from the `issued_tasks` row the backend created while serving
+`GET /api/todos/{plot_id}`, and the acreage comes from the `plots` record; `action`, `acres` and
+`plot_id` in the body are rejected, not ignored. Completion is a conditional
+`UPDATE ... WHERE status = 'open'` with the credited row written in the same transaction, and
+`UNIQUE(issued_task_id)` on `todo_log` makes a second credit impossible. No repeat window is
+approved, so each (farmer, plot, action) is issuable once and a plot's lifetime credit is bounded
+by (approved actions x acreage). Pre-migration-012 rows keep their credit and are reported
+separately as `legacy_task_count`.
+
+**AI output is validated strictly, never coerced (DEV-008).** `spray_now`, `confidence`,
+`disease_id`, `is_fallback` and `treatment_steps` must have the right type and range or the request
+returns 503. `bool("false")` was true, and a clamped confidence of 0.0 looked authoritative, so
+coercion was removed. Malformed crop options are dropped rather than zeroed.
+
+**Treatment steps are suppressed structurally, not filtered (DEV-008).** Whenever the Rain Guard
+blocks spraying -- guard active, or weather unknown -- the AI step list is replaced by three
+deterministic si/ta/en strings restating the approved hold policy. Keyword screening cannot cover
+Sinhala, Tamil, paraphrase or a named chemical, so the whole list is replaced. Suppression follows
+the **guard**, not the spray decision: with the guard inactive, an AI that declines to spray still
+has its non-spray advice forwarded.
+
+**Forecasts are re-anchored on every serve (DEV-008).** `get_forecast` applies
+`reanchor_forecast()` to the live, cached, stale and fallback paths. Hours before the current
+Colombo hour are dropped; the remainder must start at the current hour and be contiguous or it is
+discarded; fewer than 48 remaining hours is discarded rather than evaluated. `spray_window_48h`
+takes the anchor and requires the first entry to **be** the current hour. Cached payloads are never
+mutated -- trimming builds new containers.
+
+**Phone identity is canonical everywhere (DEV-008).** `phone.py` normalises to `+947XXXXXXXX` at
+registration, officer claim, login lookup, migration 014 and demo seeding, which makes
+`UNIQUE(phone)` a real identity constraint. Only the TRCSL `07` cellular block is accepted, with no
+carrier prefix list. Migration 014 rewrites legacy rows conflict-aware: never merging, deleting or
+reassigning, and preserving a non-mobile number for manual review.
+
+**Real SMS has two gates and per-recipient eligibility (DEV-008).** `SMS_DRY_RUN=0` is not enough;
+`SMS_REAL_SEND_APPROVED=1` is also required. Each recipient must additionally not be in M4's
+reserved `+947000000xx` placeholder block (checked first, regardless of `is_demo`), have
+`phone_verified_at` and have `sms_consent_at`. Nothing sets those columns, so real delivery reaches
+nobody today -- by design. Dry run still lists the whole DS audience and reports
+`real_eligible_count` honestly.
+
+**Demo seeding follows M4's dataset and never overwrites (DEV-008).** `manage.py seed-demo` reads
+`data/sample_farmers.json`, validating every record and skipping invalid ones. A non-demo account
+is never touched and never receives a plot; a demo account whose DS differs from the dataset keeps
+its own DS; every conflict is printed for the operator. The phone-02 KAL-AGA mapping follows the
+dataset's own instruction to M2.
+
+**`catalog.py` caches its choice for the process lifetime (known, P2).** Correct for a fixed
+deployment configuration, but a `crops.json` refresh needs a restart, and a malformed catalog is
+masked by the labelled snapshot rather than surfaced. Reported, not refactored.
+
+---
+
+## Session Continuity
+
+Before starting any new Claude Code or Codex session on this backend, read these files in order:
+
+1. Root `CLAUDE.md`
+2. This file (`backend/WORKSPACE.md`)
+3. `docs/api_contract.md`
+4. **`backend/docs/qa/DEV008_FINAL_DAY2_ACCEPTANCE.md`** — current state, defect-closure
+   matrix, coordination register (**start here**)
+5. `backend/docs/progress/DEV007_LOG.md` — gap tracking, blockers, module status
+6. `backend/docs/qa/DEV007_CODEX_REVIEW.md` — the independent review DEV-008 answers
+7. `backend/docs/DEV006_PLAN.md` and `backend/docs/progress/DEV006_LOG.md` — historical
+
+Actual QA evidence is stored under `backend/docs/qa/` as it accumulates.
+
+Shared documents, root CLAUDE.md and api_contract.md remain authoritative over DEV006_PLAN.md on any point of conflict.
