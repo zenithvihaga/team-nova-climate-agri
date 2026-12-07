@@ -6,7 +6,7 @@ This dataset contains 11 open-license test images (8 crop disease samples + 3 re
 
 | Filename | Crop (`crop_id`) | Expected Disease (`disease_id`) | Pathogen / Scientific Name | Visual Symptoms | Source / License |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `leaf_01.jpg` | Paddy (`paddy`) | Rice Blast (`paddy_blast`) | *Magnaporthe oryzae* | Diamond/spindle-shaped gray-centered lesions with brown borders on rice leaves | Wikimedia Commons (CC) |
+| `leaf_01.jpg` | Paddy (`paddy`) | Rice Blast (`paddy_blast`) | *Magnaporthe oryzae* | Diamond/spindle-shaped gray-centered lesions with brown borders on rice leaves | [Wikimedia Commons / USDA-ARS (`Rice_blast_Magnaporthe_grisea.jpg`)](https://commons.wikimedia.org/wiki/File:Rice_blast_Magnaporthe_grisea.jpg) (Public Domain, 640x475) |
 | `leaf_02.jpg` | Paddy (`paddy`) | Bacterial Leaf Blight (`paddy_bacterial_leaf_blight`) | *Xanthomonas oryzae* pv. *oryzae* | Yellow-to-white drying streaks along rice leaf margins and tips | Wikimedia Commons / Bugwood (CC) |
 | `leaf_03.jpg` | Chilli (`chilli`) | Chilli Leaf Curl Virus (`chilli_leaf_curl`) | *Chilli leaf curl virus* (Begomovirus) | Upward curling, puckering, and stunting of young chilli/capsicum leaves | Wikimedia Commons (CC) |
 | `leaf_04.jpg` | Chilli (`chilli`) | Chilli Anthracnose (`chilli_anthracnose`) | *Colletotrichum* spp. | Dark, sunken, water-soaked necrotic rot lesions on chilli fruit | Wikimedia Commons (CC) |

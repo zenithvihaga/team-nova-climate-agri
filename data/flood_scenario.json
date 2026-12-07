@@ -22,6 +22,14 @@
   "title_ta": "களுத்துறை பருவமழை வெள்ளம் (மாதிரி)",
   "district": "Kalutara",
   "hazard": "flood",
+  "demo_override": {
+    "district": "Kalutara",
+    "ds_count": 4,
+    "peak_risk_pct": 92,
+    "min_eta_hours": 6,
+    "all_red_threshold_gte": 80,
+    "note": "Demo override for all 4 Kalutara DS divisions (KAL-BUL peak risk 92%, ETA 6h)."
+  },
   "trigger": {
     "ui_button": "Simulate Monsoon Flood",
     "endpoint": "POST /api/alerts/send",
@@ -83,10 +91,11 @@
         "lang": "si"
       },
       "expected_recipient_farmer_ids": [
-        1
+        1,
+        16
       ],
       "expected_result": {
-        "recipient_count": 1,
+        "recipient_count": 2,
         "dry_run": true,
         "encoding": "UCS-2"
       },
@@ -126,10 +135,11 @@
         "lang": "si"
       },
       "expected_recipient_farmer_ids": [
-        6
+        6,
+        17
       ],
       "expected_result": {
-        "recipient_count": 1,
+        "recipient_count": 2,
         "dry_run": true,
         "encoding": "UCS-2"
       },
@@ -147,10 +157,11 @@
         "lang": "ta"
       },
       "expected_recipient_farmer_ids": [
-        7
+        7,
+        18
       ],
       "expected_result": {
-        "recipient_count": 1,
+        "recipient_count": 2,
         "dry_run": true,
         "encoding": "UCS-2"
       },
@@ -166,7 +177,10 @@
       2,
       3,
       6,
-      7
+      7,
+      16,
+      17,
+      18
     ],
     "must_not_receive_farmer_ids": [
       4,
@@ -178,7 +192,13 @@
       12,
       13,
       14,
-      15
+      15,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
     ],
     "rule": "Only farmers whose ds_id is in affected_ds_ids may receive an SMS. Any SMS to Anuradhapura or Nuwara Eliya is a FAIL."
   },
@@ -224,6 +244,33 @@
       "phone": "+94700000007",
       "ds_id": "KAL-BER",
       "gn_name": "Maradana",
+      "lang": "ta",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "வெள்ள அபாயம் 81%, 12 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
+    },
+    {
+      "farmer_id": 16,
+      "phone": "+94700000016",
+      "ds_id": "KAL-BUL",
+      "gn_name": "Govinna North",
+      "lang": "si",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "ගංවතුර අවදානම 92%, පැය 6කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2"
+    },
+    {
+      "farmer_id": 17,
+      "phone": "+94700000017",
+      "ds_id": "KAL-PAL",
+      "gn_name": "Bellana",
+      "lang": "si",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "ගංවතුර අවදානම 84%, පැය 10කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2"
+    },
+    {
+      "farmer_id": 18,
+      "phone": "+94700000018",
+      "ds_id": "KAL-BER",
+      "gn_name": "Payagala North",
       "lang": "ta",
       "rescue_plan_id": "rp_flood_paddy",
       "sms_text": "வெள்ள அபாயம் 81%, 12 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
@@ -349,7 +396,7 @@
     {
       "step": 3,
       "actor": "system",
-      "action_en": "SMS goes only to Kalutara farmers 1, 2, 3, 6, 7. Anuradhapura and Nuwara Eliya farmers get nothing."
+      "action_en": "SMS goes only to Kalutara farmers 1, 2, 3, 6, 7, 16, 17, 18. Anuradhapura and Nuwara Eliya farmers get nothing."
     },
     {
       "step": 4,

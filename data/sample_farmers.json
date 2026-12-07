@@ -6,7 +6,7 @@
     "demo_data": true,
     "note": "Fictional demo farmers. farmer_id 1, 5 and 9 reuse the ids and names already used in data/mock/dashboard.json relief_queue so all demo files join. farmer_id 1, 2, 5, 9 and their plots are unchanged from v1.0.",
     "phone_policy": "All phones are synthetic placeholders (+9470000000x, WORKSPACE.md section 2). phone = +947000000 + farmer_id (2 digits). Real consenting team phones go only in .env / Twilio verified list, never in Git.",
-    "count_note": "15 farmers (Doc 04): Kalutara 5, Anuradhapura 5, Nuwara Eliya 5; all 12 DS covered.",
+    "count_note": "24 farmers (Doc 04): Kalutara 8, Anuradhapura 8, Nuwara Eliya 8; 2 farmers per DS across all 12 DS.",
     "backend_alignment": "backend/db.py users table stores only phone, role, ds_id, pw_hash (+ is_demo, provenance). name/lang/mode/plots are not stored by the backend yet. backend/manage.py DEMO_FARMERS seeds +94700000002 into KAL-BUL, but here farmer 2 (phone 02) is in KAL-AGA. Phones 01, 03, 04 match the seed. M2 must align DEMO_FARMERS (or seed from this file).",
     "sms_language_note": "In each Kalutara DS all farmers share one lang (KAL-BUL si, KAL-AGA ta, KAL-PAL si, KAL-BER ta) because POST /api/alerts/send sends one {message, lang} per DS and the DS cooldown blocks a second-language dispatch.",
     "stage_vocab": [
@@ -482,6 +482,255 @@
           "crop": "potato",
           "acres": 0.5,
           "stage": "land_prep",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 16,
+      "name": "Kasun Madushanka",
+      "name_si": "කසුන් මධුශංක",
+      "name_ta": "கசுன் மதுஷங்க",
+      "phone": "+94700000016",
+      "ds_id": "KAL-BUL",
+      "district": "Kalutara",
+      "gn_name": "Govinna North",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 2.0,
+      "plots": [
+        {
+          "plot_id": "f016_p1",
+          "crop": "paddy",
+          "acres": 2.0,
+          "stage": "vegetative",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 17,
+      "name": "Priyantha Jayasinghe",
+      "name_si": "ප්‍රියන්ත ජයසිංහ",
+      "name_ta": "பிரியந்த ஜயசிங்க",
+      "phone": "+94700000017",
+      "ds_id": "KAL-PAL",
+      "district": "Kalutara",
+      "gn_name": "Bellana",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 1.5,
+      "plots": [
+        {
+          "plot_id": "f017_p1",
+          "crop": "paddy",
+          "acres": 1.5,
+          "stage": "flowering",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 18,
+      "name": "Niyas Mohamed",
+      "name_si": "නියාස් මොහොමඩ්",
+      "name_ta": "நியாஸ் மொஹமட்",
+      "phone": "+94700000018",
+      "ds_id": "KAL-BER",
+      "district": "Kalutara",
+      "gn_name": "Payagala North",
+      "lang": "ta",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 1.25,
+      "plots": [
+        {
+          "plot_id": "f018_p1",
+          "crop": "paddy",
+          "acres": 1.25,
+          "stage": "tillering",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 19,
+      "name": "Chandrika Senanayake",
+      "name_si": "චන්ද්‍රිකා සේනානායක",
+      "name_ta": "சந்திரிகா சேனநாயக்க",
+      "phone": "+94700000019",
+      "ds_id": "ANU-NUW",
+      "district": "Anuradhapura",
+      "gn_name": "Abhayawewa",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 3.0,
+      "plots": [
+        {
+          "plot_id": "f019_p1",
+          "crop": "paddy",
+          "acres": 2.0,
+          "stage": "vegetative",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f019_p2",
+          "crop": "chilli",
+          "acres": 1.0,
+          "stage": "flowering",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 20,
+      "name": "Ruwan Ekanayake",
+      "name_si": "රුවන් ඒකනායක",
+      "name_ta": "ருவன் ஏகநாயக்க",
+      "phone": "+94700000020",
+      "ds_id": "ANU-KEK",
+      "district": "Anuradhapura",
+      "gn_name": "Ganewalpola",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 2.5,
+      "plots": [
+        {
+          "plot_id": "f020_p1",
+          "crop": "paddy",
+          "acres": 1.75,
+          "stage": "tillering",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f020_p2",
+          "crop": "tomato",
+          "acres": 0.75,
+          "stage": "fruiting",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 21,
+      "name": "Sathish Kumar",
+      "name_si": "සතිෂ් කුමාර්",
+      "name_ta": "சதீஷ் குமார்",
+      "phone": "+94700000021",
+      "ds_id": "ANU-MED",
+      "district": "Anuradhapura",
+      "gn_name": "Medawachchiya West",
+      "lang": "ta",
+      "mode": "BEGINNER",
+      "consent_sms": true,
+      "total_acres": 2.25,
+      "plots": [
+        {
+          "plot_id": "f021_p1",
+          "crop": "paddy",
+          "acres": 1.5,
+          "stage": "seedling",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f021_p2",
+          "crop": "chilli",
+          "acres": 0.75,
+          "stage": "vegetative",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 22,
+      "name": "Velayudham Ganesh",
+      "name_si": "වේලායුධම් ගනේෂ්",
+      "name_ta": "வேலாயுதம் கணேஷ்",
+      "phone": "+94700000022",
+      "ds_id": "NUE-WAL",
+      "district": "Nuwara Eliya",
+      "gn_name": "Highforest",
+      "lang": "ta",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 1.75,
+      "plots": [
+        {
+          "plot_id": "f022_p1",
+          "crop": "potato",
+          "acres": 1.25,
+          "stage": "tuber_bulking",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f022_p2",
+          "crop": "tomato",
+          "acres": 0.5,
+          "stage": "flowering",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 23,
+      "name": "Tharindu Dissanayake",
+      "name_si": "තරිඳු දිසානායක",
+      "name_ta": "தரிந்து திசாநாயக்க",
+      "phone": "+94700000023",
+      "ds_id": "NUE-HAN",
+      "district": "Nuwara Eliya",
+      "gn_name": "Karalliyadda",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 1.5,
+      "plots": [
+        {
+          "plot_id": "f023_p1",
+          "crop": "tomato",
+          "acres": 1.0,
+          "stage": "fruiting",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f023_p2",
+          "crop": "carrot",
+          "acres": 0.5,
+          "stage": "vegetative",
+          "season": "maha"
+        }
+      ]
+    },
+    {
+      "farmer_id": 24,
+      "name": "Nadeesha Wickramasinghe",
+      "name_si": "නදීෂා වික්‍රමසිංහ",
+      "name_ta": "நதீஷா விக்ரமசிங்க",
+      "phone": "+94700000024",
+      "ds_id": "NUE-KOT",
+      "district": "Nuwara Eliya",
+      "gn_name": "Kadadora",
+      "lang": "si",
+      "mode": "ACTIVE",
+      "consent_sms": true,
+      "total_acres": 2.0,
+      "plots": [
+        {
+          "plot_id": "f024_p1",
+          "crop": "paddy",
+          "acres": 1.25,
+          "stage": "flowering",
+          "season": "maha"
+        },
+        {
+          "plot_id": "f024_p2",
+          "crop": "tomato",
+          "acres": 0.75,
+          "stage": "vegetative",
           "season": "maha"
         }
       ]
