@@ -150,3 +150,20 @@ Priority coordination, time-sensitive first:
 1. M1 — crop-explorer / triage existence, provenance, dotenv isolation, demo cache
 2. Technical Lead — risk formula (B-1), photo retention, contract ownership of 5 routes
 3. M4 — rescue dataset, fallback refresh, TDR-001 prose, LABELS.md
+
+---
+
+## DEV-009 addendum (2026-12-07)
+
+Remaining independently achievable backend work completed; full record in
+`backend/docs/qa/DEV009_BACKEND_COMPLETION.md`.
+
+* New modules: `datasets`, `risk`, `crop_balance`, `rescue_plans`,
+  `flood_simulation`, `dashboard`, `auto_alerts`, `routes/officer`, `routes/demo`;
+  migration 015 `demo_simulations`; 5 new routes (19 `/api` operations total).
+* Tests: 372 -> **466 passed, 0 failed, 0 skipped**; 51/51 loopback HTTP checks;
+  10/10 safety mutations killed.
+* Still blocked: B-1 risk formula, B-3 explorer/triage, B-4 rescue review,
+  B-6, B-7, QA007-C11 two-way SMS, GN targeting. New coordination QA009-C13..C16.
+* Not committed. Next step requires authorisation: checkpoint commit, then
+  cross-layer integration.

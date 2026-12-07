@@ -36,13 +36,13 @@ Process environment variables always win over `.env`.
 | `SMS_REAL_SEND_APPROVED` | **`0` (fail-closed)** | Second, independent gate for real delivery. Clearing `SMS_DRY_RUN` alone must not authorise real traffic: the team must also approve the verified-ownership and consent policy (QA007-C05). |
 | `SMS_COOLDOWN_MIN` | `30` | Minutes between dispatches per DS (0 disables). |
 | `SMS_MAX_SEGMENTS` | `2` | Maximum real SMS segments per alert. |
-| `RISK_SMS_THRESHOLD` | `80` | Reserved for risk-triggered SMS (blocked: no approved risk formula). |
+| `RISK_SMS_THRESHOLD` | `80` | Automatic-alert trigger used by `auto_alerts.evaluate` (red band). Evaluation only: automatic dispatch is disabled until the risk formula (B-1) and alert wording are approved. |
 | `AI_MODE` | `auto` | `auto`, `live`, `cache`; pushed into `nova_ai.config`. Use `cache` for testing. |
 | `AI_TIMEOUT_S` | `12` | Per-attempt AI timeout; overall deadline is `2×AI_TIMEOUT_S+5`. |
 | `GEMINI_MODEL` / `GEMINI_API_KEY` | — | Read by `nova_ai`. Never logged. |
 | `WEATHER_TIMEOUT_S` | `8` | Open-Meteo timeout per attempt (2 attempts). |
 | `MAX_UPLOAD_BYTES` | `5242880` | Image upload limit. |
-| `NOVA_DATA_DIR` | `<repo>/data` (absolute) | M4 datasets (`ds_divisions.json`, `crops.json`, `diseases.json`, `fallback/`). Default is an absolute path derived from config.py location (G-10 fix). |
+| `NOVA_DATA_DIR` | `<repo>/data` (absolute) | M4 datasets, read-only: `ds_divisions.json`, `crops.json`, `fallback/`, `sample_farmers.json` (seeding), and since DEV-009 `supply_demand.json`, `rescue_plans.json`, `flood_scenario.json`. A missing or invalid file yields an explicit 503, never invented values. |
 | `NOVA_AI_PATH` | `<repo>/ai` | Folder containing the M1 `nova_ai` package. |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | — | Only used for real SMS. |
 | `NOVA_SKIP_DOTENV` | `0` | `1` = do not read `.env` (tests and isolated manual testing). |
@@ -55,8 +55,16 @@ Process environment variables always win over `.env`.
 backend/
 ├── config.py          — Settings; .env read-only loading; secret + numeric validation
 ├── constants.py       — 12 ds_ids, M4 coordinate + crop_id snapshots (labelled), risk bands
-├── db.py              — connection factory; transactional, idempotent migrations 002-014
+├── db.py              — connection factory; transactional, idempotent migrations 002-015
+├── datasets.py        — shared read-only M4 JSON loader (mtime cache, private copies, fail closed)
 ├── catalog.py         — shared crop catalog: crops.json, else approved CORE_CROP_IDS snapshot
+├── risk.py            — risk boundary: strict values, approved bands, provenance, freshness,
+│                        12-DS aggregation, guarded explain_risk inputs (no formula: B-1)
+├── crop_balance.py    — supply-demand balance + capacity-bounded salvage (proposed rules, labelled)
+├── rescue_plans.py    — rescue-plan validation / matching / localisation (not published: B-4)
+├── flood_simulation.py — demo scenario validation + designated simulation state (no sending)
+├── dashboard.py       — officer dashboard aggregation: map, relief queue, impact, SMS stats
+├── auto_alerts.py     — automatic-alert evaluation only; dispatch disabled by construction
 ├── phone.py           — canonical Sri Lankan mobile identity (+947XXXXXXXX) for every boundary
 ├── todo_rules.py      — deterministic Smart To-Do rule set (Rain Guard deferral actions only)
 ├── tasks.py           — server-issued task identity; authoritative, once-only impact credit
@@ -72,8 +80,9 @@ backend/
 ├── ai_adapter.py      — lazy nova_ai import, AI_MODE propagation, deadline, 503 on failure
 ├── manage.py          — CLI: init-db, seed-demo (farmers + plots, idempotent), issue-invite
 ├── main.py            — app, routers, envelope exception handlers, /health
-├── routes/            — auth, weather, features (todo/damage/dashboard), alerts,
-│                        ai_features, plots, todos (todos/{plot_id} + impact/me)
+├── routes/            — auth, weather (+ spray-window), features (todo/damage/damage-report/{id}/
+│                        dashboard), alerts, ai_features, plots, todos (todos/{plot_id} +
+│                        impact/me), officer (supply-demand), demo (simulate-flood, reset)
 └── tests/             — pytest suite (conftest blocks network, forces dry-run + cache)
 ```
 
@@ -199,6 +208,33 @@ dataset's own instruction to M2.
 deployment configuration, but a `crops.json` refresh needs a restart, and a malformed catalog is
 masked by the labelled snapshot rather than surfaced. Reported, not refactored.
 
+**One risk boundary; unknown is never green (DEV-009).** `risk.py` is the only source of
+`risk_pct / risk_level / hazard / eta_hours / risk_status` for weather and the dashboard. With no
+approved formula every DS is `formula_pending_approval`; `risk.summarize` counts that as
+`unknown`, never as green. `risk_level` is always derived from `risk_pct` through the approved
+bands, so the two cannot disagree. A formula, once approved, is implemented in `risk.assess()`.
+
+**Simulation is designated, separate, and cannot send (DEV-009).** `demo_simulations` (migration
+015) is the only state the flood demo owns; reset only marks it ended. Simulated risk appears in a
+separate `simulated_risk` block on demo officers' dashboards, never in live risk fields and never on
+the public weather endpoint. The simulation calls no dispatch; officers send prefilled text through
+the ordinary alerts route, which is a dry run in DEMO_MODE. A scenario not labelled demo data, or
+whose colours contradict the approved bands, is refused.
+
+**Proposed rules are applied but labelled (DEV-009).** Supply-demand classification (10 %) and
+salvage matching are M4 proposals. They are computed -- exact fractions at the boundary,
+capacity-bounded, deterministic tie-breaking -- and every output carries
+`proposed_pending_approval`. Distance is straight-line between DS centroids, never road distance.
+
+**Additive dashboard keys follow M4's fixture (DEV-009).** `ds_markers`, `relief_queue`,
+`impact_totals` and `sms_stats` use `data/mock/dashboard.json` names with real or null values.
+Other divisions' farmer counts are null. `crop_balance` is omitted: M4's two files define it
+differently (QA009-C13).
+
+**No in-process scheduler (DEV-009).** Cloud Run scales to zero and runs instances in parallel, so a
+timer inside the app would neither fire reliably nor run once. Automatic alerts are evaluation-only;
+see `backend/docs/DEPLOYMENT.md`.
+
 ---
 
 ## Session Continuity
@@ -208,11 +244,13 @@ Before starting any new Claude Code or Codex session on this backend, read these
 1. Root `CLAUDE.md`
 2. This file (`backend/WORKSPACE.md`)
 3. `docs/api_contract.md`
-4. **`backend/docs/qa/DEV008_FINAL_DAY2_ACCEPTANCE.md`** — current state, defect-closure
-   matrix, coordination register (**start here**)
-5. `backend/docs/progress/DEV007_LOG.md` — gap tracking, blockers, module status
-6. `backend/docs/qa/DEV007_CODEX_REVIEW.md` — the independent review DEV-008 answers
-7. `backend/docs/DEV006_PLAN.md` and `backend/docs/progress/DEV006_LOG.md` — historical
+4. **`backend/docs/qa/DEV009_BACKEND_COMPLETION.md`** — current state, completion matrix,
+   integration backlog, coordination register (**start here**)
+5. `backend/docs/qa/DEV008_FINAL_DAY2_ACCEPTANCE.md` — QA-007 defect closure and safety gate
+6. `backend/docs/DEPLOYMENT.md` — Cloud Run, persistence, scheduler and configuration needs
+7. `backend/docs/progress/DEV007_LOG.md` — gap tracking, blockers, module status
+8. `backend/docs/qa/DEV007_CODEX_REVIEW.md` — the independent review DEV-008 answers
+9. `backend/docs/DEV006_PLAN.md` and `backend/docs/progress/DEV006_LOG.md` — historical
 
 Actual QA evidence is stored under `backend/docs/qa/` as it accumulates.
 

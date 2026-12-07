@@ -7,13 +7,14 @@ from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from .. import tasks
+from .. import dashboard, risk, tasks
 from ..constants import SL_LAT_RANGE, SL_LON_RANGE
 from ..db import get_connection
-from ..deps import require_farmer, require_officer
+from ..deps import get_current_user, require_farmer, require_officer
 from ..envelope import error, ok
 from ..impact import compute_impact
 from ..uploads import UploadRejected, read_image
+from ..weather_service import ds_catalog
 
 router = APIRouter(tags=["features"])
 
@@ -247,6 +248,10 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
                 (ds_id, is_demo),
             ).fetchall()
         ]
+        # Additive Document 00 sections (data/mock/dashboard.json key names).
+        map_view = dashboard.ds_markers(conn, user)
+        queue = dashboard.relief_queue(conn, user)
+        stats = dashboard.sms_stats(conn, user)
     finally:
         conn.close()
 
@@ -264,8 +269,77 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
             "total_impact": compute_impact(valid_acres),
             "excluded_invalid_tasks": excluded,
             "sms_history": sms_history,
-            "risk_pct": None,
-            "risk_status": "formula_pending_approval",
+            # risk_pct and risk_status keep their published meaning; risk_level,
+            # hazard and eta_hours are added from the same single boundary that
+            # serves GET /api/weather/{ds_id}, so the two never disagree.
+            **risk.assess(ds_id).as_fields(),
+            **map_view,
+            "relief_queue": queue,
+            "relief_queue_order": dashboard.QUEUE_ORDER,
+            "impact_totals": dashboard.impact_totals(completed),
+            "sms_stats": stats,
+        }),
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /api/damage-report/{report_id}   (owner farmer or same-DS officer)
+# ---------------------------------------------------------------------------
+
+@router.get("/api/damage-report/{report_id}")
+def get_damage_report(report_id: int, user: dict = Depends(get_current_user)) -> JSONResponse:
+    """One report plus its printable claim-slip fields (Document 00 section 5).
+
+    Visible to the farmer who filed it and to an officer of the same DS and
+    identity class. Anyone else gets the same 404 as a missing id, so report ids
+    cannot be probed across divisions. The officer's claim code -- a credential
+    -- is never part of the slip, unlike the mock fixture.
+    """
+    if report_id <= 0:
+        return JSONResponse(status_code=404, content=error("NOT_FOUND", "Damage report not found"))
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT d.*, u.name AS farmer_name, u.is_demo AS reporter_is_demo "
+            "FROM damage_reports d JOIN users u ON u.id = d.user_id WHERE d.id = ?",
+            (report_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return JSONResponse(status_code=404, content=error("NOT_FOUND", "Damage report not found"))
+    if user["role"] == "farmer":
+        visible = row["user_id"] == user["user_id"]
+    else:
+        visible = (row["ds_id"] == user["ds_id"]
+                   and bool(row["reporter_is_demo"]) == user["is_demo"])
+    if not visible:
+        return JSONResponse(status_code=404, content=error("NOT_FOUND", "Damage report not found"))
+
+    catalog, _ = ds_catalog()
+    ds = catalog.get(row["ds_id"], {})
+    report = _report_row_to_dict(row)
+    return JSONResponse(
+        status_code=200,
+        content=ok({
+            **report,
+            "claim_slip": {
+                "report_id": row["id"],
+                "farmer_name": row["farmer_name"],
+                "ds_id": row["ds_id"],
+                "ds_name_en": ds.get("name_en"),
+                "ds_name_si": ds.get("name_si"),
+                "ds_name_ta": ds.get("name_ta"),
+                "gn_name": row["gn_name"],
+                "crop_id": row["crop_id"],
+                "acres_affected": row["acres_affected"],
+                # No approved link between a report and a hazard, and no triage.
+                "hazard": None,
+                "triage_priority": None,
+                "assessment_status": row["assessment_status"],
+                "reported_at": row["reported_at"],
+                "slip_status": "requires_officer_verification",
+            },
         }),
     )
 

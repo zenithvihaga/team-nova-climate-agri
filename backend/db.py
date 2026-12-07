@@ -467,6 +467,36 @@ def _m014_canonical_phones(conn: sqlite3.Connection) -> None:
         )
 
 
+def _m015_demo_simulations(conn: sqlite3.Connection) -> None:
+    """Designated state for the flood-simulation demo (WP-06).
+
+    This table is the ONLY thing POST /api/demo/reset may change, and it changes
+    rows here only by ending them: users, todo_log, issued_tasks, damage_reports
+    and sms_log are never touched by the simulation, so resetting a demo cannot
+    erase an account, an impact credit, a damage report or dispatch history.
+
+    At most one simulation is active at a time; the partial unique index makes a
+    second concurrent start impossible rather than merely unlikely.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS demo_simulations (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            scenario_id      TEXT    NOT NULL,
+            scenario_version TEXT,
+            started_by       INTEGER NOT NULL REFERENCES users(id),
+            started_at       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            status           TEXT    NOT NULL DEFAULT 'active'
+                             CHECK(status IN ('active', 'ended')),
+            ended_by         INTEGER REFERENCES users(id),
+            ended_at         TEXT
+        )"""
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_demo_simulations_active "
+        "ON demo_simulations(status) WHERE status = 'active'"
+    )
+
+
 MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("002_todo_log_occurrences", _m002_todo_log_occurrences),
     ("003_users_demo_isolation", _m003_users_demo_isolation),
@@ -481,6 +511,7 @@ MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("012_issued_tasks", _m012_issued_tasks),
     ("013_users_sms_eligibility", _m013_users_sms_eligibility),
     ("014_canonical_phones", _m014_canonical_phones),
+    ("015_demo_simulations", _m015_demo_simulations),
 ]
 
 

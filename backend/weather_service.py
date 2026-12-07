@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 
+from . import risk
 from .config import settings
 from .constants import (
     DS_COORDS_SNAPSHOT,
@@ -780,10 +781,9 @@ def build_weather_payload(ds_id: str, include_history: bool = True) -> dict:
         "spray_window_48h": spray_window_48h(hourly, current_local_hour()),
         "history_summary": history,
         "history_source": history_source,
-        # Deterministic risk formula is not yet approved: never estimated.
-        "risk_pct": None,
-        "risk_level": None,
-        "hazard": None,
-        "eta_hours": None,
-        "risk_status": "formula_pending_approval",
+        # risk_pct / risk_level / hazard / eta_hours / risk_status come from the
+        # single risk boundary. No formula is approved (B-1), so they are null
+        # with risk_status "formula_pending_approval"; a demo simulation is never
+        # applied to this public, observation-based payload.
+        **risk.assess(ds_id).as_fields(),
     }

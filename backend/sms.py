@@ -156,6 +156,29 @@ class CooldownActive(Exception):
         self.until = until
 
 
+def cooldown_until(
+    conn: sqlite3.Connection, ds_id: str, is_demo: int, now: datetime | None = None
+) -> datetime | None:
+    """When the DS cooldown ends, or None if no cooldown is active.
+
+    One query used both by dispatch() (inside its BEGIN IMMEDIATE, where it
+    decides) and by the dashboard (where it only reports), so the two can never
+    disagree about whether a DS may be messaged.
+    """
+    cooldown = timedelta(minutes=settings.sms_cooldown_min)
+    if cooldown.total_seconds() <= 0:
+        return None
+    last = conn.execute(
+        "SELECT sent_at FROM sms_log WHERE ds_id = ? AND is_demo = ? AND status IN "
+        f"({','.join('?' * len(ACTIVE_STATUSES))}) ORDER BY id DESC LIMIT 1",
+        (ds_id, is_demo, *ACTIVE_STATUSES),
+    ).fetchone()
+    if not last:
+        return None
+    until = _parse(last["sent_at"]) + cooldown
+    return until if until > (now or _now()) else None
+
+
 class ProviderNotConfigured(Exception):
     pass
 
@@ -175,16 +198,10 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
     try:
         conn.execute("BEGIN IMMEDIATE")  # serialises concurrent dispatches
         try:
-            last = conn.execute(
-                "SELECT sent_at FROM sms_log WHERE ds_id = ? AND is_demo = ? AND status IN "
-                f"({','.join('?' * len(ACTIVE_STATUSES))}) ORDER BY id DESC LIMIT 1",
-                (ds_id, is_demo, *ACTIVE_STATUSES),
-            ).fetchone()
-            if last and cooldown.total_seconds() > 0:
-                until = _parse(last["sent_at"]) + cooldown
-                if until > now:
-                    conn.execute("ROLLBACK")
-                    raise CooldownActive(until)
+            until = cooldown_until(conn, ds_id, is_demo, now)
+            if until is not None:
+                conn.execute("ROLLBACK")
+                raise CooldownActive(until)
             candidates = conn.execute(
                 "SELECT phone, phone_verified_at, sms_consent_at FROM users "
                 "WHERE role = 'farmer' AND ds_id = ? AND is_demo = ? ORDER BY id",
