@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "data": {
+    "token": "mock-officer",
+    "role": "officer",
+    "ds_id": "KAL-BUL",
+    "lang": "si"
+  },
+  "error": null
+}

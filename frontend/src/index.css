@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 17px;
+  }
+
+  body {
+    @apply font-sans bg-gray-50 text-gray-900;
+    line-height: 1.6;
+  }
+
+  :focus-visible {
+    outline: 3px solid #166534;
+    outline-offset: 2px;
+  }
+}
+
+.leaflet-container {
+  height: 100%;
+  width: 100%;
+}

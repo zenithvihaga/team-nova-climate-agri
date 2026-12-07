@@ -1,0 +1,91 @@
+{
+  "app": {
+    "name": "Team Nova",
+    "tagline": "Climate-smart farming"
+  },
+  "lang": {
+    "switcher_label": "Language",
+    "si": "සිංහල",
+    "ta": "தமிழ்",
+    "en": "English"
+  },
+  "login": {
+    "title": "Log in",
+    "role_tabs_label": "Who are you?",
+    "farmer_tab": "Farmer",
+    "officer_tab": "Officer",
+    "phone": "Phone number",
+    "pin": "PIN",
+    "password": "Password",
+    "submit": "Log in",
+    "submitting": "Logging in...",
+    "claim_link": "First time? Claim your DS division"
+  },
+  "claim": {
+    "title": "Officer registration",
+    "subtitle": "Use the special code you received to claim your DS division.",
+    "code": "Special code",
+    "code_hint": "Example: AGRI-KAL-BUL-2026",
+    "name": "Full name",
+    "phone": "Phone number",
+    "password": "Password",
+    "submit": "Claim my DS",
+    "submitting": "Claiming...",
+    "success": "Registration successful!",
+    "back_to_login": "Back to log in"
+  },
+  "common": {
+    "loading": "Loading...",
+    "retry": "Try again",
+    "logout": "Log out",
+    "back": "Back"
+  },
+  "farmer": {
+    "home_title": "Farmer home",
+    "home_soon": "Weather and risk information will appear here soon."
+  },
+  "officer": {
+    "home_title": "Officer dashboard",
+    "your_ds": "Your DS division: {name}"
+  },
+  "map": {
+    "title": "DS division risk map",
+    "risk_pct": "Risk: {pct}%",
+    "eta_hours": "Expected in: {hours} hours",
+    "no_eta": "No arrival time (ETA)",
+    "legend_title": "What the colours mean",
+    "legend_green": "Low risk (below 40%)",
+    "legend_yellow": "Medium risk (40% – 79%)",
+    "legend_red": "High risk (80% or more)",
+    "no_data": "No risk data for the map yet."
+  },
+  "ds": {
+    "KAL-BUL": "Bulathsinhala",
+    "KAL-AGA": "Agalawatta",
+    "KAL-PAL": "Palindanuwara",
+    "KAL-BER": "Beruwala",
+    "ANU-NUW": "Nuwaragam Palatha East",
+    "ANU-KEK": "Kekirawa",
+    "ANU-THA": "Thambuttegama",
+    "ANU-MED": "Medawachchiya",
+    "NUE-NUE": "Nuwara Eliya",
+    "NUE-WAL": "Walapane",
+    "NUE-HAN": "Hanguranketha",
+    "NUE-KOT": "Kotmale"
+  },
+  "errors": {
+    "VALIDATION_ERROR": "Some details are not correct. Please check and try again.",
+    "UNAUTHORIZED": "Wrong phone number or PIN/password. Please try again.",
+    "FORBIDDEN_ROLE": "You do not have permission to open this page.",
+    "DS_ALREADY_CLAIMED": "This DS division is already registered by another officer.",
+    "INVALID_CODE": "The special code is wrong. Type it like AGRI-KAL-BUL-2026.",
+    "BAD_REQUEST": "The details could not be accepted. Please check and try again.",
+    "NOT_FOUND": "We could not find what you asked for.",
+    "RATE_LIMITED": "Too many tries. Please wait a few minutes and try again.",
+    "SMS_COOLDOWN": "An SMS was sent recently. Please wait a little before sending again.",
+    "SERVICE_UNAVAILABLE": "The service is not available right now. Please try again later.",
+    "AI_UNAVAILABLE": "The AI service is not available right now. Please try again later.",
+    "NETWORK_ERROR": "Connection failed. Check your internet and try again.",
+    "UNKNOWN_ERROR": "Something went wrong. Please try again in a little while."
+  }
+}
