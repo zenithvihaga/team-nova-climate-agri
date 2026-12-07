@@ -1,0 +1,370 @@
+{
+  "demo_data": true,
+  "meta": {
+    "version": "1.1",
+    "updated": "2026-12-07",
+    "demo_data": true,
+    "purpose": "Offline script for the 'Simulate Monsoon Flood' demo and the Dec 8 Geo-Filter Leak Test.",
+    "consistency": "risk_pct/eta_hours copied from data/demo_inputs.json risk_alerts; farmers from data/sample_farmers.json; SMS rendered from data/rescue_plans.json rp_flood_paddy; impact from backend/impact.py compute_impact().",
+    "backend_alignment": "v1.1 checked against M2 backend (Dec 7): POST /api/alerts/send body {message, lang}, ds_id from officer JWT, one dispatch per DS (cooldown -> 429 SMS_COOLDOWN), dry-run in demo mode. POST /api/todo-complete body {action, acres} returns impact = compute_impact(acres). POST /api/damage-report body {description, crop_id, acres_affected, gn_name} returns {report_id, ds_id, description, crop_id, acres_affected, gn_name, status, reported_at}; report_id is assigned by the DB.",
+    "assumed_keys": "backend/sms.py dispatch() was not uploaded. expected_result keys follow the sms_log columns read by GET /api/officer/dashboard sms_history (recipient_count, dry_run, encoding); confirm with M2.",
+    "open_issues": [
+      "alerts.py: risk-driven automatic alerts are blocked until the risk formula is approved, and the dashboard returns risk_pct null. For the demo the officer presses Send per DS (auto_sms_eligible only shows the >= 80% rule).",
+      "No two-way SMS reply route (1/2) in the uploaded backend files. In the demo, farmer 1 taps To-Do Done in the app and farmer 2 taps SOS.",
+      "AI triage (TriageResult HIGH/MEDIUM/LOW) is not called in features.py; damage reports are stored with status 'pending' and no triage_priority.",
+      "backend/manage.py DEMO_FARMERS seeds +94700000002 into KAL-BUL, but sample_farmers.json farmer 2 is in KAL-AGA. M2 must align the seed."
+    ],
+    "real_phone_note": "Phones are synthetic. For the live test, map verified team phones in .env / Twilio, never in Git."
+  },
+  "scenario_id": "kalutara_monsoon_flood_demo",
+  "title_en": "Kalutara monsoon flood (demo)",
+  "title_si": "කළුතර මෝසම් ගංවතුර (ආදර්ශනය)",
+  "title_ta": "களுத்துறை பருவமழை வெள்ளம் (மாதிரி)",
+  "district": "Kalutara",
+  "hazard": "flood",
+  "trigger": {
+    "ui_button": "Simulate Monsoon Flood",
+    "endpoint": "POST /api/alerts/send",
+    "auto_sms_threshold_pct": 80,
+    "auto_sms_backend_status": "blocked_until_risk_formula_approved",
+    "mode": "officer_manual_send_per_ds"
+  },
+  "affected_ds_ids": [
+    "KAL-BUL",
+    "KAL-AGA",
+    "KAL-PAL",
+    "KAL-BER"
+  ],
+  "ds_risks": [
+    {
+      "ds_id": "KAL-BUL",
+      "hazard": "flood",
+      "risk_pct": 92,
+      "risk_level": "red",
+      "eta_hours": 6,
+      "auto_sms_eligible": true,
+      "rescue_plan_id": "rp_flood_paddy"
+    },
+    {
+      "ds_id": "KAL-AGA",
+      "hazard": "flood",
+      "risk_pct": 88,
+      "risk_level": "red",
+      "eta_hours": 8,
+      "auto_sms_eligible": true,
+      "rescue_plan_id": "rp_flood_paddy"
+    },
+    {
+      "ds_id": "KAL-PAL",
+      "hazard": "heavy_rain",
+      "risk_pct": 84,
+      "risk_level": "red",
+      "eta_hours": 10,
+      "auto_sms_eligible": true,
+      "rescue_plan_id": "rp_flood_paddy"
+    },
+    {
+      "ds_id": "KAL-BER",
+      "hazard": "flood",
+      "risk_pct": 81,
+      "risk_level": "red",
+      "eta_hours": 12,
+      "auto_sms_eligible": true,
+      "rescue_plan_id": "rp_flood_paddy"
+    }
+  ],
+  "officer_dispatches": [
+    {
+      "ds_id": "KAL-BUL",
+      "officer_code": "AGRI-KAL-BUL-2026",
+      "auth": "officer JWT for this ds_id",
+      "request": {
+        "message": "ගංවතුර අවදානම 92%, පැය 6කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2",
+        "lang": "si"
+      },
+      "expected_recipient_farmer_ids": [
+        1
+      ],
+      "expected_result": {
+        "recipient_count": 1,
+        "dry_run": true,
+        "encoding": "UCS-2"
+      },
+      "repeat_press_expected": {
+        "http_status": 429,
+        "error_code": "SMS_COOLDOWN"
+      }
+    },
+    {
+      "ds_id": "KAL-AGA",
+      "officer_code": "AGRI-KAL-AGA-2026",
+      "auth": "officer JWT for this ds_id",
+      "request": {
+        "message": "வெள்ள அபாயம் 88%, 8 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2",
+        "lang": "ta"
+      },
+      "expected_recipient_farmer_ids": [
+        2,
+        3
+      ],
+      "expected_result": {
+        "recipient_count": 2,
+        "dry_run": true,
+        "encoding": "UCS-2"
+      },
+      "repeat_press_expected": {
+        "http_status": 429,
+        "error_code": "SMS_COOLDOWN"
+      }
+    },
+    {
+      "ds_id": "KAL-PAL",
+      "officer_code": "AGRI-KAL-PAL-2026",
+      "auth": "officer JWT for this ds_id",
+      "request": {
+        "message": "ගංවතුර අවදානම 84%, පැය 10කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2",
+        "lang": "si"
+      },
+      "expected_recipient_farmer_ids": [
+        6
+      ],
+      "expected_result": {
+        "recipient_count": 1,
+        "dry_run": true,
+        "encoding": "UCS-2"
+      },
+      "repeat_press_expected": {
+        "http_status": 429,
+        "error_code": "SMS_COOLDOWN"
+      }
+    },
+    {
+      "ds_id": "KAL-BER",
+      "officer_code": "AGRI-KAL-BER-2026",
+      "auth": "officer JWT for this ds_id",
+      "request": {
+        "message": "வெள்ள அபாயம் 81%, 12 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2",
+        "lang": "ta"
+      },
+      "expected_recipient_farmer_ids": [
+        7
+      ],
+      "expected_result": {
+        "recipient_count": 1,
+        "dry_run": true,
+        "encoding": "UCS-2"
+      },
+      "repeat_press_expected": {
+        "http_status": 429,
+        "error_code": "SMS_COOLDOWN"
+      }
+    }
+  ],
+  "geo_filter_check": {
+    "must_receive_farmer_ids": [
+      1,
+      2,
+      3,
+      6,
+      7
+    ],
+    "must_not_receive_farmer_ids": [
+      4,
+      5,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "rule": "Only farmers whose ds_id is in affected_ds_ids may receive an SMS. Any SMS to Anuradhapura or Nuwara Eliya is a FAIL."
+  },
+  "sms_alerts": [
+    {
+      "farmer_id": 1,
+      "phone": "+94700000001",
+      "ds_id": "KAL-BUL",
+      "gn_name": "Delmella",
+      "lang": "si",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "ගංවතුර අවදානම 92%, පැය 6කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2"
+    },
+    {
+      "farmer_id": 2,
+      "phone": "+94700000002",
+      "ds_id": "KAL-AGA",
+      "gn_name": "Omatta",
+      "lang": "ta",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "வெள்ள அபாயம் 88%, 8 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
+    },
+    {
+      "farmer_id": 3,
+      "phone": "+94700000003",
+      "ds_id": "KAL-AGA",
+      "gn_name": "Pimbura",
+      "lang": "ta",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "வெள்ள அபாயம் 88%, 8 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
+    },
+    {
+      "farmer_id": 6,
+      "phone": "+94700000006",
+      "ds_id": "KAL-PAL",
+      "gn_name": "Baduraliya",
+      "lang": "si",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "ගංවතුර අවදානම 84%, පැය 10කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2"
+    },
+    {
+      "farmer_id": 7,
+      "phone": "+94700000007",
+      "ds_id": "KAL-BER",
+      "gn_name": "Maradana",
+      "lang": "ta",
+      "rescue_plan_id": "rp_flood_paddy",
+      "sms_text": "வெள்ள அபாயம் 81%, 12 மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
+    }
+  ],
+  "farmer_actions": [
+    {
+      "farmer_id": 1,
+      "action_type": "todo_complete",
+      "endpoint": "POST /api/todo-complete",
+      "requests": [
+        {
+          "plot_id": "f001_p1",
+          "body": {
+            "action": "clear_drainage",
+            "acres": 2.5
+          },
+          "expected_impact": {
+            "water_saved_l": 10000.0,
+            "fertilizer_saved_kg": 37.5,
+            "cost_saved_lkr": 11250.0,
+            "energy_saved_kwh": 6.25,
+            "emissions_avoided_kg_co2e": 115.5,
+            "basis": "model_estimate",
+            "note": "Estimates based on approved per-acre coefficients (not measured values)"
+          }
+        },
+        {
+          "plot_id": "f001_p2",
+          "body": {
+            "action": "clear_drainage",
+            "acres": 1.0
+          },
+          "expected_impact": {
+            "water_saved_l": 4000.0,
+            "fertilizer_saved_kg": 15.0,
+            "cost_saved_lkr": 4500.0,
+            "energy_saved_kwh": 2.5,
+            "emissions_avoided_kg_co2e": 46.2,
+            "basis": "model_estimate",
+            "note": "Estimates based on approved per-acre coefficients (not measured values)"
+          }
+        }
+      ],
+      "acres_protected": 3.5
+    },
+    {
+      "farmer_id": 2,
+      "action_type": "damage_report",
+      "endpoint": "POST /api/damage-report",
+      "plot_id": "f002_p1",
+      "body": {
+        "description": "Flash flood water entered lowland paddy fields near Omatta; embankments eroding and harvest due in 5 days is at immediate loss risk.",
+        "crop_id": "paddy",
+        "acres_affected": 2.0,
+        "gn_name": "Omatta"
+      },
+      "expected_response": {
+        "ds_id": "KAL-AGA",
+        "crop_id": "paddy",
+        "acres_affected": 2.0,
+        "gn_name": "Omatta",
+        "status": "pending"
+      },
+      "expected_ai_triage": {
+        "urgency": "HIGH",
+        "matches_demo_input": "triage_02",
+        "backend_status": "not_wired_yet"
+      }
+    }
+  ],
+  "rescue_plan_ids": [
+    "rp_flood_paddy"
+  ],
+  "impact_summary": {
+    "basis": "model_estimate",
+    "label_en": "Estimated impact per acre protected (model-based, not measured)",
+    "label_si": "ආරක්ෂා කළ අක්කරයකට ඇස්තමේන්තුගත බලපෑම (ආකෘති මත පදනම්, මනින ලද අගයන් නොවේ)",
+    "label_ta": "பாதுகாக்கப்பட்ட ஏக்கருக்கான மதிப்பிடப்பட்ட தாக்கம் (மாதிரி அடிப்படையில், அளவிடப்பட்டதல்ல)",
+    "source": "backend/impact.py compute_impact(acres)",
+    "counted_actions": "todo_complete only (farmer 1); damage reports are not counted as savings",
+    "acres_protected": 3.5,
+    "per_acre": {
+      "water_saved_l": 4000.0,
+      "fertilizer_saved_kg": 15.0,
+      "cost_saved_lkr": 4500.0,
+      "energy_saved_kwh": 2.5,
+      "emissions_avoided_kg_co2e": 46.2
+    },
+    "totals": {
+      "water_saved_l": 14000.0,
+      "fertilizer_saved_kg": 52.5,
+      "cost_saved_lkr": 15750.0,
+      "energy_saved_kwh": 8.75,
+      "emissions_avoided_kg_co2e": 161.7
+    },
+    "expected_dashboard": {
+      "endpoint": "GET /api/officer/dashboard (KAL-BUL officer)",
+      "total_acres_protected": 3.5,
+      "total_impact": {
+        "water_saved_l": 14000.0,
+        "fertilizer_saved_kg": 52.5,
+        "cost_saved_lkr": 15750.0,
+        "energy_saved_kwh": 8.75,
+        "emissions_avoided_kg_co2e": 161.7,
+        "basis": "model_estimate",
+        "note": "Estimates based on approved per-acre coefficients (not measured values)"
+      }
+    },
+    "open_issue": "data/impact_factors.json co2e_kg.value is 46 (grid factor 0.4) but backend/impact.py uses 46.2 (grid factor 0.5). This scenario follows impact.py. Team must pick one cited grid factor and update the other file."
+  },
+  "demo_timeline": [
+    {
+      "step": 1,
+      "actor": "officer",
+      "action_en": "Open the 12-DS map; the 4 Kalutara DS are shown at risk >= 80% (demo values)."
+    },
+    {
+      "step": 2,
+      "actor": "officer",
+      "action_en": "Press 'Simulate Monsoon Flood'; each Kalutara officer sends the prefilled rescue-plan SMS (KAL-BUL si, KAL-AGA ta)."
+    },
+    {
+      "step": 3,
+      "actor": "system",
+      "action_en": "SMS goes only to Kalutara farmers 1, 2, 3, 6, 7. Anuradhapura and Nuwara Eliya farmers get nothing."
+    },
+    {
+      "step": 4,
+      "actor": "farmer",
+      "action_en": "Farmer 1 taps To-Do Done on both plots; Impact Counter adds 3.5 acres protected."
+    },
+    {
+      "step": 5,
+      "actor": "farmer",
+      "action_en": "Farmer 2 taps SOS; the report appears in the KAL-AGA officer's damage_reports as pending."
+    },
+    {
+      "step": 6,
+      "actor": "officer",
+      "action_en": "Press Send again; the backend refuses with 429 SMS_COOLDOWN (no duplicate SMS)."
+    }
+  ]
+}
