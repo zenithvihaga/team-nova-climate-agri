@@ -77,3 +77,57 @@ def test_leaf_crop_falls_back_to_synthetic_rotation() -> None:
 )
 def test_soil_matches(expected: str, got: str, ok: bool) -> None:
     assert _soil_matches(expected, got) is ok
+
+
+class _Model:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class _FakeModels:
+    def __init__(self, names: list[str] | None, get_ok: bool) -> None:
+        self._names = names
+        self._get_ok = get_ok
+
+    def list(self) -> list[_Model]:
+        if self._names is None:
+            raise RuntimeError("list not supported")
+        return [_Model(n) for n in self._names]
+
+    def get(self, model: str) -> _Model:
+        if not self._get_ok:
+            raise RuntimeError("get failed")
+        return _Model(f"publishers/google/models/{model}")
+
+
+def _preflight_with(
+    monkeypatch: pytest.MonkeyPatch, *, vertex: bool, names: list[str] | None, get_ok: bool
+) -> tuple[bool, str]:
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from nova_ai import config
+
+    monkeypatch.setattr(config, "GOOGLE_GENAI_USE_VERTEXAI", vertex)
+    monkeypatch.setattr(config, "GEMINI_MODEL", "gemini-3.5-flash")
+    fake = SimpleNamespace(models=_FakeModels(names, get_ok))
+    monkeypatch.setattr(run_smoke, "get_client", lambda: fake)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return run_smoke._preflight(executor)
+
+
+def test_preflight_api_key_mode_is_strict(monkeypatch: pytest.MonkeyPatch) -> None:
+    ok, note = _preflight_with(monkeypatch, vertex=False, names=["models/gemini-2.0"], get_ok=True)
+    assert ok is False and "NO" in note
+    ok, _ = _preflight_with(monkeypatch, vertex=False, names=["models/gemini-3.5-flash"], get_ok=False)
+    assert ok is True
+
+
+def test_preflight_vertex_uses_models_get(monkeypatch: pytest.MonkeyPatch) -> None:
+    ok, note = _preflight_with(monkeypatch, vertex=True, names=None, get_ok=True)
+    assert ok is True and "models.get" in note
+
+
+def test_preflight_vertex_never_blocks_live_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    ok, note = _preflight_with(monkeypatch, vertex=True, names=None, get_ok=False)
+    assert ok is True and "relying on live checks" in note
