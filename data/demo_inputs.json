@@ -1,0 +1,81 @@
+{
+  "meta": {
+    "version": "1.1",
+    "updated": "2026-12-07",
+    "demo_data": true,
+    "purpose": "Deterministic demo inputs for ai/scripts/record_cache.py before AI credits expire"
+  },
+  "plant_doctor": [
+    {"id": "leaf_01", "image_path": "data/test_images/leaf_01.jpg", "crop_id": "paddy", "expected_disease_id": "paddy_blast", "rain_48h_pct": 75, "lang": "si"},
+    {"id": "leaf_02", "image_path": "data/test_images/leaf_02.jpg", "crop_id": "paddy", "expected_disease_id": "paddy_bacterial_leaf_blight", "rain_48h_pct": 20, "lang": "si"},
+    {"id": "leaf_03", "image_path": "data/test_images/leaf_03.jpg", "crop_id": "chilli", "expected_disease_id": "chilli_leaf_curl", "rain_48h_pct": 15, "lang": "si"},
+    {"id": "leaf_04", "image_path": "data/test_images/leaf_04.jpg", "crop_id": "chilli", "expected_disease_id": "chilli_anthracnose", "rain_48h_pct": 65, "lang": "ta"},
+    {"id": "leaf_05", "image_path": "data/test_images/leaf_05.jpg", "crop_id": "tomato", "expected_disease_id": "tomato_late_blight", "rain_48h_pct": 80, "lang": "si"},
+    {"id": "leaf_06", "image_path": "data/test_images/leaf_06.jpg", "crop_id": "tomato", "expected_disease_id": "tomato_bacterial_wilt", "rain_48h_pct": 25, "lang": "en"},
+    {"id": "leaf_07", "image_path": "data/test_images/leaf_07.jpg", "crop_id": "potato", "expected_disease_id": "potato_late_blight", "rain_48h_pct": 85, "lang": "ta"},
+    {"id": "leaf_08", "image_path": "data/test_images/leaf_08.jpg", "crop_id": "carrot", "expected_disease_id": "carrot_leaf_blight", "rain_48h_pct": 30, "lang": "en"}
+  ],
+  "soil_vision": [
+    {"id": "soil_01", "image_path": "data/test_images/soil_01.jpg", "ds_id": "ANU-NUW", "budget_rs": 75000, "acres": 1.5, "lang": "si", "expected_soil_type": "reddish_brown_earth"},
+    {"id": "soil_02", "image_path": "data/test_images/soil_02.jpg", "ds_id": "KAL-BUL", "budget_rs": 50000, "acres": 1.0, "lang": "si", "expected_soil_type": "alluvial"},
+    {"id": "soil_03", "image_path": "data/test_images/soil_03.jpg", "ds_id": "NUE-NUE", "budget_rs": 120000, "acres": 0.5, "lang": "ta", "expected_soil_type": "red_yellow_podzolic"}
+  ],
+  "risk_alerts": [
+    {"ds_id": "KAL-BUL", "lang": "si", "hazard": "flood", "risk_pct": 92, "eta_hours": 6, "crops": ["paddy"]},
+    {"ds_id": "KAL-BUL", "lang": "ta", "hazard": "flood", "risk_pct": 92, "eta_hours": 6, "crops": ["paddy"]},
+    {"ds_id": "KAL-BUL", "lang": "en", "hazard": "flood", "risk_pct": 92, "eta_hours": 6, "crops": ["paddy"]},
+    {"ds_id": "KAL-AGA", "lang": "si", "hazard": "flood", "risk_pct": 88, "eta_hours": 8, "crops": ["paddy"]},
+    {"ds_id": "KAL-AGA", "lang": "ta", "hazard": "flood", "risk_pct": 88, "eta_hours": 8, "crops": ["paddy"]},
+    {"ds_id": "KAL-AGA", "lang": "en", "hazard": "flood", "risk_pct": 88, "eta_hours": 8, "crops": ["paddy"]},
+    {"ds_id": "KAL-PAL", "lang": "si", "hazard": "heavy_rain", "risk_pct": 84, "eta_hours": 10, "crops": ["paddy"]},
+    {"ds_id": "KAL-PAL", "lang": "ta", "hazard": "heavy_rain", "risk_pct": 84, "eta_hours": 10, "crops": ["paddy"]},
+    {"ds_id": "KAL-PAL", "lang": "en", "hazard": "heavy_rain", "risk_pct": 84, "eta_hours": 10, "crops": ["paddy"]},
+    {"ds_id": "KAL-BER", "lang": "si", "hazard": "flood", "risk_pct": 81, "eta_hours": 12, "crops": ["paddy"]},
+    {"ds_id": "KAL-BER", "lang": "ta", "hazard": "flood", "risk_pct": 81, "eta_hours": 12, "crops": ["paddy"]},
+    {"ds_id": "KAL-BER", "lang": "en", "hazard": "flood", "risk_pct": 81, "eta_hours": 12, "crops": ["paddy"]},
+    {"ds_id": "ANU-NUW", "lang": "si", "hazard": "drought", "risk_pct": 62, "eta_hours": 48, "crops": ["paddy", "chilli"]},
+    {"ds_id": "ANU-NUW", "lang": "ta", "hazard": "drought", "risk_pct": 62, "eta_hours": 48, "crops": ["paddy", "chilli"]},
+    {"ds_id": "ANU-NUW", "lang": "en", "hazard": "drought", "risk_pct": 62, "eta_hours": 48, "crops": ["paddy", "chilli"]},
+    {"ds_id": "ANU-KEK", "lang": "si", "hazard": "drought", "risk_pct": 55, "eta_hours": 48, "crops": ["paddy", "tomato"]},
+    {"ds_id": "ANU-KEK", "lang": "ta", "hazard": "drought", "risk_pct": 55, "eta_hours": 48, "crops": ["paddy", "tomato"]},
+    {"ds_id": "ANU-KEK", "lang": "en", "hazard": "drought", "risk_pct": 55, "eta_hours": 48, "crops": ["paddy", "tomato"]},
+    {"ds_id": "ANU-THA", "lang": "si", "hazard": "drought", "risk_pct": 48, "eta_hours": 72, "crops": ["paddy", "tomato", "chilli"]},
+    {"ds_id": "ANU-THA", "lang": "ta", "hazard": "drought", "risk_pct": 48, "eta_hours": 72, "crops": ["paddy", "tomato", "chilli"]},
+    {"ds_id": "ANU-THA", "lang": "en", "hazard": "drought", "risk_pct": 48, "eta_hours": 72, "crops": ["paddy", "tomato", "chilli"]},
+    {"ds_id": "ANU-MED", "lang": "si", "hazard": "drought", "risk_pct": 70, "eta_hours": 36, "crops": ["paddy", "chilli"]},
+    {"ds_id": "ANU-MED", "lang": "ta", "hazard": "drought", "risk_pct": 70, "eta_hours": 36, "crops": ["paddy", "chilli"]},
+    {"ds_id": "ANU-MED", "lang": "en", "hazard": "drought", "risk_pct": 70, "eta_hours": 36, "crops": ["paddy", "chilli"]},
+    {"ds_id": "NUE-NUE", "lang": "si", "hazard": "heavy_rain", "risk_pct": 65, "eta_hours": 18, "crops": ["potato", "carrot"]},
+    {"ds_id": "NUE-NUE", "lang": "ta", "hazard": "heavy_rain", "risk_pct": 65, "eta_hours": 18, "crops": ["potato", "carrot"]},
+    {"ds_id": "NUE-NUE", "lang": "en", "hazard": "heavy_rain", "risk_pct": 65, "eta_hours": 18, "crops": ["potato", "carrot"]},
+    {"ds_id": "NUE-WAL", "lang": "si", "hazard": "heavy_rain", "risk_pct": 45, "eta_hours": 24, "crops": ["potato", "tomato"]},
+    {"ds_id": "NUE-WAL", "lang": "ta", "hazard": "heavy_rain", "risk_pct": 45, "eta_hours": 24, "crops": ["potato", "tomato"]},
+    {"ds_id": "NUE-WAL", "lang": "en", "hazard": "heavy_rain", "risk_pct": 45, "eta_hours": 24, "crops": ["potato", "tomato"]},
+    {"ds_id": "NUE-HAN", "lang": "si", "hazard": "heavy_rain", "risk_pct": 35, "eta_hours": 36, "crops": ["tomato", "carrot", "paddy"]},
+    {"ds_id": "NUE-HAN", "lang": "ta", "hazard": "heavy_rain", "risk_pct": 35, "eta_hours": 36, "crops": ["tomato", "carrot", "paddy"]},
+    {"ds_id": "NUE-HAN", "lang": "en", "hazard": "heavy_rain", "risk_pct": 35, "eta_hours": 36, "crops": ["tomato", "carrot", "paddy"]},
+    {"ds_id": "NUE-KOT", "lang": "si", "hazard": "heavy_rain", "risk_pct": 72, "eta_hours": 14, "crops": ["paddy", "tomato"]},
+    {"ds_id": "NUE-KOT", "lang": "ta", "hazard": "heavy_rain", "risk_pct": 72, "eta_hours": 14, "crops": ["paddy", "tomato"]},
+    {"ds_id": "NUE-KOT", "lang": "en", "hazard": "heavy_rain", "risk_pct": 72, "eta_hours": 14, "crops": ["paddy", "tomato"]}
+  ],
+  "crop_explorer": [
+    {"id": "exp_01", "crop_name": "paddy", "verified": true, "lang": "si"},
+    {"id": "exp_02", "crop_name": "chilli", "verified": true, "lang": "si"},
+    {"id": "exp_03", "crop_name": "tomato", "verified": true, "lang": "en"},
+    {"id": "exp_04", "crop_name": "carrot", "verified": true, "lang": "ta"},
+    {"id": "exp_05", "crop_name": "potato", "verified": true, "lang": "si"},
+    {"id": "exp_06", "crop_name": "cinnamon", "verified": false, "lang": "si"},
+    {"id": "exp_07", "crop_name": "banana", "verified": false, "lang": "si"},
+    {"id": "exp_08", "crop_name": "maize", "verified": false, "lang": "en"},
+    {"id": "exp_09", "crop_name": "big_onion", "verified": false, "lang": "ta"},
+    {"id": "exp_10", "crop_name": "cabbage", "verified": false, "lang": "en"}
+  ],
+  "triage_reports": [
+    {"id": "triage_01", "ds_id": "KAL-BUL", "crop_id": "paddy", "acres_affected": 3.5, "description": "Kalu Ganga tributaries overflowing rapidly; 3.5 acres of flowering paddy completely submerged under 3 feet of water and drainage bund breached.", "expected_urgency": "HIGH"},
+    {"id": "triage_02", "ds_id": "KAL-AGA", "crop_id": "paddy", "acres_affected": 2.0, "description": "Flash flood water entered lowland paddy fields near Omatta; embankments eroding and harvest due in 5 days is at immediate loss risk.", "expected_urgency": "HIGH"},
+    {"id": "triage_03", "ds_id": "NUE-KOT", "crop_id": "tomato", "acres_affected": 1.2, "description": "Continuous heavy rain caused slope runoff washing away mulch and early late-blight spots appearing on half the tomato vines.", "expected_urgency": "MEDIUM"},
+    {"id": "triage_04", "ds_id": "ANU-MED", "crop_id": "chilli", "acres_affected": 1.5, "description": "Irrigation canal water delayed by 10 days; chilli plants wilting during midday heat and leaf curl spreading on outer rows.", "expected_urgency": "MEDIUM"},
+    {"id": "triage_05", "ds_id": "ANU-THA", "crop_id": "tomato", "acres_affected": 0.5, "description": "Minor spotted leaves observed on a few border plants after morning dew; overall yield looks healthy so far.", "expected_urgency": "LOW"},
+    {"id": "triage_06", "ds_id": "NUE-HAN", "crop_id": "carrot", "acres_affected": 0.25, "description": "Slight soil crusting on one terraced bed after light drizzle; requesting general advice for next week fertilizer schedule.", "expected_urgency": "LOW"}
+  ]
+}
