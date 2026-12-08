@@ -23,6 +23,7 @@ import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
+import { localCropLabel } from '../../lib/sosMessage';
 import {
   CropCatalogItem,
   DamageReport,
@@ -342,6 +343,7 @@ export const FarmerIntelligenceView: React.FC<{
   plots: FarmPlot[];
   reports: DamageReport[];
 }> = ({ farmers, plots, reports }) => {
+  const { lang } = useLanguage();
   const [query, setQuery] = useState('');
   const [selectedFarmer, setSelectedFarmer] = useState<OfficerFarmerSummary | null>(
     farmers[0] || null
@@ -393,7 +395,7 @@ export const FarmerIntelligenceView: React.FC<{
               <thead className="border-b border-white/12 text-xs text-[#F4F2E8]/65">
                 <tr>
                   <th className="py-2 pr-3">Farmer</th>
-                  <th className="py-2 pr-3">Ref ID</th>
+                  <th className="py-2 pr-3">{IS_LIVE_API ? 'Phone (masked)' : 'Ref ID'}</th>
                   <th className="py-2 pr-3">Crops</th>
                   <th className="py-2 pr-3 text-right">Acres</th>
                   <th className="py-2 text-right">Tasks Done</th>
@@ -412,7 +414,9 @@ export const FarmerIntelligenceView: React.FC<{
                     <td className="py-3 pr-3 font-mono-tabular text-xs text-[#D8B45A]">
                       {f.farmer_ref}
                     </td>
-                    <td className="py-3 pr-3 capitalize">{f.crops.join(', ')}</td>
+                    <td className="py-3 pr-3">
+                      {f.crops.length ? f.crops.map((c) => localCropLabel(c, lang)).join(', ') : '—'}
+                    </td>
                     <td className="py-3 pr-3 text-right font-mono-tabular">{f.total_acres}</td>
                     <td className="py-3 text-right font-mono-tabular">{f.tasks_completed}</td>
                   </tr>
@@ -437,7 +441,7 @@ export const FarmerIntelligenceView: React.FC<{
                   <p className="font-semibold text-[#D8B45A]">Plots ({farmerPlots.length})</p>
                   {farmerPlots.map((p) => (
                     <div key={p.id} className="rounded-lg bg-black/25 p-2.5">
-                      <strong>{p.plot_name}</strong> · {p.crop_id} ({p.area_value} {p.area_unit}) —{' '}
+                      <strong>{p.plot_name}</strong> · {localCropLabel(p.crop_id, lang)} ({p.area_value} {p.area_unit}) —{' '}
                       {p.farmer_reported_stage}
                     </div>
                   ))}

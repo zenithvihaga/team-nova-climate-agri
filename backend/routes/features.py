@@ -246,6 +246,67 @@ async def create_damage_report(
 # GET /api/officer/dashboard   (Officer JWT)
 # ---------------------------------------------------------------------------
 
+def mask_phone(phone: str | None) -> str:
+    """Officers only ever see the last four digits of a farmer's phone number."""
+    digits = re.sub(r"\D", "", phone or "")
+    return "••••" + digits[-4:] if len(digits) >= 4 else "••••"
+
+
+def _scoped_farmers_and_plots(conn: sqlite3.Connection, ds_id: str, is_demo: int) -> tuple[list, list]:
+    """Farmers and plots of exactly one DS division and one identity class.
+
+    Both filters come from the verified officer account, never from the request.
+    Plots are joined to their owner so a plot is only listed when its farmer is
+    in scope, and the plot's own ds_id must match as well.
+    """
+    farmer_rows = conn.execute(
+        "SELECT id, name, phone, ds_id, created_at FROM users "
+        "WHERE role = 'farmer' AND ds_id = ? AND is_demo = ? ORDER BY created_at DESC, id DESC",
+        (ds_id, is_demo),
+    ).fetchall()
+    plot_rows = conn.execute(
+        "SELECT p.id, p.user_id, p.name, p.crop_id, p.acres FROM plots p "
+        "JOIN users u ON u.id = p.user_id "
+        "WHERE u.role = 'farmer' AND u.ds_id = ? AND u.is_demo = ? AND p.ds_id = ? "
+        "ORDER BY p.user_id, p.id",
+        (ds_id, is_demo, ds_id),
+    ).fetchall()
+
+    plots = [
+        {
+            "id": r["id"],
+            "user_id": r["user_id"],
+            "name": r["name"],
+            "crop_id": r["crop_id"],
+            "acres": r["acres"],
+            # Not stored by POST /api/plots yet; kept as explicit nulls.
+            "season": None,
+            "growth_stage": None,
+            "irrigation_method": None,
+            "gn_division_id": None,
+        }
+        for r in plot_rows
+    ]
+    by_farmer: dict[int, list] = {}
+    for plot in plots:
+        by_farmer.setdefault(plot["user_id"], []).append(plot)
+
+    farmers = []
+    for r in farmer_rows:
+        own = by_farmer.get(r["id"], [])
+        farmers.append({
+            "id": r["id"],
+            "name": r["name"],
+            "phone_masked": mask_phone(r["phone"]),
+            "ds_id": r["ds_id"],
+            "registered_at": r["created_at"],
+            "crops": sorted({p["crop_id"] for p in own}),
+            "plot_count": len(own),
+            "acres": round(sum(p["acres"] for p in own), 2),
+        })
+    return farmers, plots
+
+
 @router.get("/api/officer/dashboard")
 def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
     """Officer only. Everything is scoped to the officer's verified ds_id and identity class."""
@@ -289,6 +350,7 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
         queue = dashboard.relief_queue(conn, user)
         stats = dashboard.sms_stats(conn, user)
         replies = dashboard.sms_replies(conn, user)
+        farmers, plots = _scoped_farmers_and_plots(conn, ds_id, is_demo)
     finally:
         conn.close()
 
@@ -316,6 +378,8 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
             "impact_totals": dashboard.impact_totals(completed),
             "sms_stats": stats,
             "sms_replies": replies,
+            "farmers": farmers,
+            "plots": plots,
         }),
     )
 

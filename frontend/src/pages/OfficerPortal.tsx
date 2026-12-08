@@ -72,6 +72,8 @@ interface OfficerOverviewPayload {
   reports: DamageReport[];
   sms_logs: SmsDispatchLog[];
   crop_breakdown: Array<{ crop_id: string; acres: number; plots: number }>;
+  /** Live mode: whether the server sent scoped farmer and plot lists. */
+  plot_records_shared?: boolean;
   kpis: Record<string, number>;
   weather: WeatherData;
   simulated_flood: boolean;
@@ -241,6 +243,8 @@ export const OfficerPortal: React.FC<{
   );
   const colors = ['#168B61', '#D8B45A', '#75B9D4', '#83B85C', '#d97757'];
   let cumulativePct = 0;
+  // Demo data always has records; live mode has them once the server shares scoped lists.
+  const liveRecords = !IS_LIVE_API || Boolean(data?.plot_records_shared);
   const donutSegments = (data?.crop_breakdown || []).map((item, idx) => {
     const pct = (item.acres / totalAcres) * 100;
     const start = cumulativePct;
@@ -481,10 +485,10 @@ export const OfficerPortal: React.FC<{
                     <LiquidGlassCard className="p-5" elevationSize="small">
                       <p className="text-xs text-[#F4F2E8]/65">Cultivation Plots & Area</p>
                       <p className="mt-2 font-mono-tabular text-3xl font-bold">
-                        {IS_LIVE_API ? '—' : `${data.kpis.registered_plots} · ${data.kpis.total_cultivated_acres} ac`}
+                        {!liveRecords ? '—' : `${data.kpis.registered_plots} · ${data.kpis.total_cultivated_acres} ac`}
                       </p>
                       <p className="mt-3 text-xs text-[#D8B45A]">
-                        {IS_LIVE_API ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} ${tr('GN divisions')})`}
+                        {!liveRecords ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} ${tr('GN divisions')})`}
                       </p>
                     </LiquidGlassCard>
 
@@ -531,12 +535,12 @@ export const OfficerPortal: React.FC<{
                           Drill Down
                         </button>
                       </div>
-                      {IS_LIVE_API && (
+                      {!liveRecords && (
                         <p className="mt-4 text-sm text-[#F4F2E8]/70">
                           Division crop records are not shared by the live server. See Supply & Demand for the demonstration dataset.
                         </p>
                       )}
-                      <div className={IS_LIVE_API ? 'hidden' : 'mt-4 flex flex-wrap items-center gap-5'}>
+                      <div className={!liveRecords ? 'hidden' : 'mt-4 flex flex-wrap items-center gap-5'}>
                         <svg width="136" height="136" viewBox="0 0 120 120" className="shrink-0">
                           {donutSegments.map((seg) => {
                             const r = 42;
@@ -615,7 +619,7 @@ export const OfficerPortal: React.FC<{
                         </div>
                       </div>
                       <div className="mt-5 space-y-2.5 border-t border-white/12 pt-4 text-xs">
-                        {!IS_LIVE_API && <p className="font-semibold text-[#D8B45A]">Active Plot Stage Snapshots</p>}
+                        {liveRecords && <p className="font-semibold text-[#D8B45A]">Active Plot Stage Snapshots</p>}
                         {data.plots.slice(0, 3).map((pl) => (
                           <div key={pl.id} className="flex items-center justify-between gap-2">
                             <span className="truncate">{pl.plot_name}</span>
@@ -713,7 +717,7 @@ export const OfficerPortal: React.FC<{
                 </LiquidGlassCard>
               )}
 
-              {IS_LIVE_API && (activeTab === 'crops' || activeTab === 'farmers') && (
+              {!liveRecords && (activeTab === 'crops' || activeTab === 'farmers') && (
                 <EmptyStateCard
                   variant="no_records"
                   title="Not available on the live server yet"
@@ -721,7 +725,7 @@ export const OfficerPortal: React.FC<{
                 />
               )}
 
-              {!IS_LIVE_API && activeTab === 'crops' && (
+              {liveRecords && activeTab === 'crops' && (
                 <CropIntelligenceView
                   ds={data.ds}
                   plots={data.plots}
@@ -730,7 +734,7 @@ export const OfficerPortal: React.FC<{
                 />
               )}
 
-              {!IS_LIVE_API && activeTab === 'farmers' && (
+              {liveRecords && activeTab === 'farmers' && (
                 <FarmerIntelligenceView
                   farmers={data.farmers}
                   plots={data.plots}

@@ -830,6 +830,101 @@ interface BackendDashboard extends BackendRisk {
   impact_totals: { water_l: number; money_rs: number; co2e_kg: number };
   ds_markers: Array<BackendRisk & { ds_id: string; simulated_risk?: BackendRisk | null }>;
   simulation: unknown;
+  // Added later; an older server omits them and the officer screens keep their placeholders.
+  farmers?: BackendOfficerFarmer[];
+  plots?: BackendOfficerPlot[];
+}
+
+interface BackendOfficerFarmer {
+  id: number;
+  name: string | null;
+  phone_masked: string;
+  ds_id: string;
+  registered_at: string;
+  crops: string[];
+  plot_count: number;
+  acres: number;
+}
+
+interface BackendOfficerPlot {
+  id: number;
+  user_id: number;
+  name: string;
+  crop_id: string;
+  acres: number;
+  season: string | null;
+  growth_stage: string | null;
+  irrigation_method: string | null;
+  gn_division_id: string | null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Farmer, plot and crop totals for the officer's own division, from the scoped dashboard lists. */
+function officerRecords(dash: BackendDashboard, dsId: string) {
+  if (!Array.isArray(dash.farmers) || !Array.isArray(dash.plots)) return null;
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const ds = findDSDivision(dsId);
+  const displayName = (f: BackendOfficerFarmer) => f.name?.trim() || `Farmer ${f.phone_masked}`;
+  const farmerById = new Map(dash.farmers.map((f) => [f.id, f]));
+  const month = new Date().getMonth() + 1;
+
+  const farmers = dash.farmers.map((f) => {
+    const done = dash.completed_tasks.filter((t) => t.user_id === f.id);
+    return {
+      farmer_id: String(f.id),
+      farmer_name: displayName(f),
+      farmer_ref: f.phone_masked,
+      gn_division_id: 'Not recorded',
+      plots_count: f.plot_count,
+      total_acres: round2(f.acres),
+      crops: f.crops,
+      active_7d: done.some((t) => Date.parse(t.completed_at) >= weekAgo),
+      tasks_completed: done.length,
+      pending_issues: 0,
+    };
+  });
+
+  const plots: FarmPlot[] = dash.plots.map((p) => {
+    const owner = farmerById.get(p.user_id);
+    return {
+      id: String(p.id),
+      farmer_id: String(p.user_id),
+      farmer_name: owner ? displayName(owner) : 'Registered farmer',
+      farmer_ref: owner?.phone_masked ?? '',
+      plot_name: p.name,
+      district_id: ds?.district_id ?? '',
+      ds_division_id: dsId,
+      gn_division_id: p.gn_division_id ?? '',
+      crop_id: p.crop_id,
+      additional_crops: [],
+      area_value: p.acres,
+      area_unit: 'acres',
+      planting_date: 'Not recorded',
+      farmer_reported_stage: p.growth_stage ?? 'Not recorded',
+      expected_stage: 'Not calculated',
+      ai_observed_note: '',
+      verified_measurement_status: 'farmer_reported',
+      irrigation_method: p.irrigation_method ?? 'Not recorded',
+      season: p.season === 'Yala' || p.season === 'Maha' ? p.season : month >= 4 && month <= 8 ? 'Yala' : 'Maha',
+    };
+  });
+
+  const crops = new Map<string, { crop_id: string; acres: number; plots: number }>();
+  for (const p of dash.plots) {
+    const row = crops.get(p.crop_id) ?? { crop_id: p.crop_id, acres: 0, plots: 0 };
+    row.acres = round2(row.acres + p.acres);
+    row.plots += 1;
+    crops.set(p.crop_id, row);
+  }
+
+  return {
+    farmers,
+    plots,
+    crop_breakdown: [...crops.values()].sort((a, b) => b.acres - a.acres),
+    registered_plots: plots.length,
+    total_cultivated_acres: round2(dash.plots.reduce((sum, p) => sum + p.acres, 0)),
+  };
 }
 
 function toSmsLog(row: BackendDashboard['sms_history'][number], dsId: string): SmsDispatchLog {
@@ -857,7 +952,7 @@ function officerKpis(dash: BackendDashboard) {
     active_farmers_7d: new Set(
       dash.completed_tasks.filter((t) => Date.parse(t.completed_at) >= weekAgo).map((t) => t.user_id)
     ).size,
-    // Not exposed by the officer dashboard; the UI prints "—" in live mode.
+    // Filled from the scoped plot list in officerOverview(); 0 against an older server.
     registered_plots: 0,
     total_cultivated_acres: 0,
     sos_requests: 0,
@@ -878,15 +973,23 @@ async function officerOverview(http: LiveHttp, requestedDs: string | null) {
   const dsId = toUiDs(dash.ds_id);
   const weather = await loadWeather(http, dash.ds_id);
   const marker = dash.ds_markers.find((m) => m.ds_id === dash.ds_id);
+  const records = officerRecords(dash, dsId);
+  const kpis = officerKpis(dash);
+  if (records) {
+    kpis.registered_plots = records.registered_plots;
+    kpis.total_cultivated_acres = records.total_cultivated_acres;
+  }
   return {
     sms_recipients: [],
     ds: findDSDivision(dsId)!,
-    farmers: [],
-    plots: [],
+    farmers: records?.farmers ?? [],
+    plots: records?.plots ?? [],
+    // False only against an older server that does not send farmer and plot lists.
+    plot_records_shared: Boolean(records),
     reports: dash.relief_queue.map((r) => toReport(r, dsId)),
     sms_logs: dash.sms_history.map((row) => toSmsLog(row, dsId)),
-    crop_breakdown: [],
-    kpis: officerKpis(dash),
+    crop_breakdown: records?.crop_breakdown ?? [],
+    kpis,
     weather: toWeather(weather.raw, weather.spray, marker?.simulated_risk ?? null),
     simulated_flood: Boolean(dash.simulation),
     pilot_geography: { districts: PILOT_DISTRICTS, ds_divisions: PILOT_DS_DIVISIONS },
