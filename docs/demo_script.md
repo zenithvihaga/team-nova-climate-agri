@@ -13,18 +13,18 @@
    python data/scripts/fetch_fallback_weather.py
    python data/scripts/validate_data.py   # Must output PASS (0 errors)
    ```
-   *(Current fallback files from `14:00+05:30` expire at **`20:00+05:30`**, so re-running before **9:00 PM** is mandatory for offline fallback safety.)*
+   *(Refreshed at **`20:15+05:30`**; valid offline until **`2026-12-09T02:15:00+05:30`**. Also run `python -m backend.manage warm-weather` while online to populate the 10-year `weather_archive` baseline for computed risk.)*
 2. **Initialize & Seed Demo Database:**
    ```powershell
-   $env:DEMO_MODE="1"; $env:AI_MODE="cache"
+   $env:DEMO_MODE="1"; $env:AI_MODE="cache"; $env:AUTO_ALERTS_ENABLED="0"
    python -m backend.manage init-db
    python -m backend.manage seed-demo
    uvicorn backend.main:app --host 0.0.0.0 --port 8000 --workers 1
    ```
 3. **Environment Safety Mode:**
    - **Software Demo / Dry-Run:** `DEMO_MODE=1`, `SMS_DRY_RUN=1`, `SMS_REAL_SEND_APPROVED=0`, `AI_MODE=cache` (replays all `105` recorded Dec 7 Gemini outputs + `5` generic fallbacks).
-   - **Physical 3-Phone Twilio Geo-Filter Proof (Blind Spot B — Only if M2 provides live gate & Twilio credentials):**
-     * Requires production officer identity (`is_demo=0`, `OFFICER_INVITES_ENABLED=1`), `DEMO_MODE=0`, `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, verified Twilio Trial caller IDs (`+94...`), and `phone_verified_at` + `sms_consent_at` set in DB for those 3 test farmers (never commit real phones to Git).
+   - **Physical 3-Phone Twilio Geo-Filter Proof (Blind Spot B — per [DEV010_TEST3_PROCEDURE.md](file:///c:/Users/mavli/team-nova-climate-agri/backend/docs/qa/DEV010_TEST3_PROCEDURE.md)):**
+     * Requires `DEMO_MODE=0`, `OFFICER_INVITES_ENABLED=1`, `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `AUTO_ALERTS_ENABLED=0`, registered Sender ID / Twilio Verified Caller IDs, and `python -m backend.manage enroll-test-recipient --phone ... --ds ... --confirm-consent --evidence "..."` (verified with `preview-recipients`; max 2 KAL, 1 ANU; rollback immediately after via `revoke-test-recipients`).
 
 ---
 
@@ -36,15 +36,15 @@
 | **Farmer Phone 2 (`KAL #2`)** | Team Member Phone B (Twilio verified / synthetic `+94700000002` in dry-run) | `KAL-AGA` (Agalawatta) | `ta` / `si` | **MUST RECEIVE** `KAL-AGA` flood alert (`88%`, ETA `8h`) |
 | **Control Phone 3 (`ANU #1`)** | Team Member Phone C (Twilio verified / synthetic `+94700000004` in dry-run) | `ANU-THA` (Thambuttegama) | `si` | **MUST RECEIVE NOTHING (0 SMS)** — proves zero cross-DS geo-leak |
 
-> **IMPORTANT SMS POLICY:** `POST /api/sms/inbound` does **not** exist (`two_way_status: "not_enabled"`). Outbound alerts are **one-way advisory only** (`<= 96` UTF-16 units for Sinhala/Tamil, `<= 159` GSM-7 units for English, zero raw `mm`, zero `"Reply 1 / 2"` prompts). Confirmations and SOS are logged exclusively inside the Farmer PWA.
+> **IMPORTANT SMS POLICY (`DEV-010`–`DEV-013`):** `POST /api/sms/inbound` exists only as a **signed Twilio simulation webhook** (`two_way_mode: "labelled_simulation"`), because Twilio does not support two-way inbound SMS for Sri Lanka. Outbound handset alerts must stay **one-way** (`<= 96` UTF-16 SI/TA, `<= 159` GSM-7 EN, zero raw `mm`, zero `"Reply 1 / 2"` prompts; for live Test #3, send an explicit `TEST ONLY` advisory). A simulated `"1"` reply **credits NO impact** — real Impact credits happen exclusively via Farmer PWA `POST /api/todo-complete`.
 
 ---
 
 ## 3. Live Walkthrough Script (10-Minute Sequence)
 
-### Step A — Public Weather & 48h Spray Window (`~1 min`)
+### Step A — Public Weather, Computed Risk & 72h Rescue Plans (`~1 min`)
 1. Open public landing page or call `GET /api/weather/KAL-BUL` and `GET /api/weather/KAL-BUL/spray-window`.
-2. Show plain-language Sinhala/Tamil/English conditions, **48h Safe Spray Window**, and `risk_status: "formula_pending_approval"` (`risk_pct: null` until simulation/approved formula).
+2. Show plain-language Sinhala/Tamil/English conditions, **48h Safe Spray Window**, and `risk_status: "computed"` (`nova_prototype_risk_v1` with 10y historical monthly baseline). Signed-in users can also view localized 72h preparedness steps via `GET /api/rescue-plan/{ds_id}` (prototype guidance, legacy reply prompts stripped).
 3. **Offline Fallback Proof (Optional):** Switch provider offline -> endpoint serves `data/fallback/weather_KAL-BUL.json` (`source: "fallback"`, `72+` contiguous `+05:30` hours, `spray_window_48h` stays operational).
 
 ### Step B — Officer Zone-Lock & Flood Simulation (`~2 min`)
@@ -66,12 +66,13 @@
    - **Phone A (`KAL-BUL`) & Phone B (`KAL-AGA`):** SMS received with localized instructions (zero raw `mm`, `<= 2` SMS segments).
    - **Phone C (`ANU-THA`):** **Zero SMS received**. Any SMS to `ANU-THA` or any non-Kalutara DS is an **IMMEDIATE TEST #3 FAIL**.
 4. Press Send a second time on `KAL-BUL` within 30 minutes -> Backend returns **`429 SMS_COOLDOWN`**.
+5. *(Optional Inbound Webhook Simulation)* Send signed Twilio request to `POST /api/sms/inbound` (`X-Twilio-Signature` + `SMS_INBOUND_URL`): `"1"` logs acknowledgement in `sms_replies` without crediting impact; `"2"` opens a bare SOS report (1/24h cap).
 
 ### Step D — Farmer PWA: Plant Doctor, Crop Plan & To-Do Impact (`~3 min`)
 1. Log in as `KAL-BUL` Farmer (`+94700000001`, Phone A):
    - **Plant Doctor (`POST /api/plant-doctor`):** Upload `data/test_images/leaf_01.jpg` (`paddy`, `si`, `<= 2 MB` kept untouched by `image.js`). Rain Guard blocks unsafe spraying (`rain_prob >= 60%` or `rain >= 15 mm` -> `spray_now: false`, `ai_treatment_steps_suppressed: true`, zero chemical dosages).
    - **Beginner Soil Mode (`POST /api/crop-plan`):** Upload `data/test_images/soil_02.jpg`, budget `Rs. 50,000`, `1.0` acre -> deterministic LKR cost breakdown from `data/crops.json`.
-   - **Universal Crop Explorer (`POST /api/crop-explorer`):** Query `paddy` (verified from DOA catalog, `verified: true`) and an unverified crop (`cucumber` / `mung`, grounded search sources). *(Mock fallback triggers if backend route is still being wired.)*
+   - **Universal Crop Explorer (`POST /api/crop-explorer`):** Query `paddy` (verified from DOA catalog, `verified: true`) and an unverified crop (`cucumber` / `mung`, grounded search sources) — **now wired live on FastAPI (`b536b8f`)**.
 2. **Server-Issued Task Completion (`GET /api/todos/{plot_id}` -> `POST /api/todo-complete`):**
    - Complete drainage tasks on both plots (`f001_p1`: `2.5 ac`, `f001_p2`: `1.0 ac` via integer `{task_id}`).
    - Check Impact Counter (`GET /api/impact/me`): **`3.5 acres` protected -> `14,000 L` water · `52.5 kg` fertilizer · `Rs. 15,750` · `8.75 kWh` · `161.7 kg CO2e` avoided** (at `46.2 kg CO2e/acre`, labeled `model_estimate`).
@@ -79,6 +80,6 @@
 ### Step E — 1-Tap SOS Damage Report, Crop Balance & Reset (`~2 min`)
 1. Log in as `KAL-AGA` Farmer (`+94700000002`, Phone B) -> submit **1-Tap SOS** (`POST /api/damage-report`, `2.0 acres` paddy, `Omatta`).
 2. Switch back to Officer Portal -> inspect:
-   - **Relief Queue (`GET /api/officer/dashboard`):** Shows new SOS report (`UNTRIAGED` / pending officer verification) and `GET /api/damage-report/{report_id}` printable claim slip (no claim code leaked).
-   - **Zero-Waste Crop Balance (`GET /api/officer/supply-demand`):** Shows `5 crops × 3 districts` surplus-to-deficit matches (`±10%` `proposed_pending_approval`).
+   - **Relief Queue (`GET /api/officer/dashboard`):** Shows new SOS report with **`triage_service.py` AI triage** (`urgency: HIGH`, `priority_score`, sorted above `LOW`/`unavailable`) and `GET /api/damage-report/{report_id}` printable claim slip (no claim code leaked).
+   - **Zero-Waste Crop Balance (`GET /api/officer/supply-demand`):** Shows `5 crops × 3 districts` with ratified `surplus_pct > 20` (`salvage_triggered`) and nearest-surplus transfers.
 3. Click **Reset Demo** (`POST /api/demo/reset`) -> ends flood simulation cleanly while preserving accounts, impact totals, damage reports, and SMS cooldown state.

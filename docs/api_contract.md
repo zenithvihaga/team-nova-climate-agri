@@ -1,6 +1,6 @@
 # Team Nova — Locked API Contract (Day 3 Core-16 Gate)
 
-> **Owner:** Member 4 (Data / QA / Pitch) · **Last Synced:** 2026-12-08 against `backend/main.py`, `backend/routes/*.py` (`auth.py`, `weather.py`, `plots.py`, `todos.py`, `features.py`, `alerts.py`, `ai_features.py`, `officer.py`, `demo.py`), `backend/*.py` (`envelope.py`, `deps.py`, `weather_service.py`, `impact.py`, `sms.py`, `crop_balance.py`, `flood_simulation.py`, `dashboard.py`, `risk.py`, `tasks.py`, `todo_rules.py`, `phone.py`, `rain_guard.py`, `rescue_plans.py`), `ai/nova_ai/schemas.py`, and `frontend/src/api/client.js`.  
+> **Owner:** Member 4 (Data / QA / Pitch) · **Last Synced:** 2026-12-08 (`b536b8f` / DEV-010 to DEV-013) against `backend/main.py`, `backend/routes/*.py` (`auth.py`, `weather.py`, `plots.py`, `todos.py`, `features.py`, `alerts.py`, `ai_features.py`, `officer.py`, `demo.py`, `rescue.py`, `sms_inbound.py`), `backend/*.py` (`envelope.py`, `deps.py`, `weather_service.py`, `impact.py`, `sms.py`, `crop_balance.py`, `flood_simulation.py`, `dashboard.py`, `risk.py`, `tasks.py`, `todo_rules.py`, `phone.py`, `rain_guard.py`, `rescue_plans.py`, `triage_service.py`, `body_limit.py`, `auto_alerts.py`), `ai/nova_ai/schemas.py`, `frontend/src/api/client.js`, and `frontend/src/lib/liveAdapter.ts`.  
 > **Contract Change Rule:** Any route, key, status code, or schema change requires a `CONTRACT CHANGE:` note here, alignment in affected `data/` / `docs/` artifacts, and sign-off from Technical Lead (M1) and affected owners (M2/M3/M4).
 
 ---
@@ -55,30 +55,33 @@ All request and response JSON keys MUST use **`snake_case`**.
 
 ---
 
-## 3. Implemented Backend Endpoints (19 Routes)
+## 3. Implemented Backend Endpoints (22 Routes + Hidden `/api/crop-explore` Alias)
 
 | # | Method & Path | Auth / Role | Status Codes |
 | :--- | :--- | :--- | :--- |
 | 0 | `GET /health` | Public | `200` |
 | 1 | `POST /api/auth/officer-claim` | Public (Claim / Invite Code) | `201`, `400`, `403`, `409`, `422`, `429`, `503` |
-| 2 | `POST /api/auth/farmer-register` | Public (`DEMO_MODE=1` only) | `201`, `400`, `409`, `422`, `429`, `503` |
+| 2 | `POST /api/auth/farmer-register` | Public (`DEMO_MODE=1` only; optional `sms_consent`) | `201`, `400`, `409`, `422`, `429`, `503` |
 | 3 | `POST /api/auth/login` | Public | `200`, `401`, `422`, `429` |
-| 4 | `GET /api/weather/{ds_id}` | Public | `200`, `404`, `503` |
+| 4 | `GET /api/weather/{ds_id}` | Public (computed risk + 10y baseline) | `200`, `404`, `503` |
 | 5 | `GET /api/weather/{ds_id}/spray-window` | Public | `200`, `404`, `503` |
 | 6 | `GET /api/plots` | Farmer (JWT) | `200`, `401`, `403` |
 | 7 | `POST /api/plots` | Farmer (JWT) | `201`, `400`, `401`, `403`, `409`, `422` |
-| 8 | `GET /api/todos/{plot_id}?lang=si\|ta\|en` | Farmer (JWT) | `200`, `401`, `403`, `404`, `422` |
-| 9 | `POST /api/todo-complete` | Farmer (JWT) | `200`, `401`, `403`, `404`, `409`, `422` |
+| 8 | `GET /api/todos/{plot_id}?lang=si\|ta\|en` | Farmer (JWT; daily `task_id`/`todo_id` + UTC date) | `200`, `401`, `403`, `404`, `422` |
+| 9 | `POST /api/todo-complete` | Farmer (JWT; `{task_id \| todo_id, plot_id?}`) | `200`, `401`, `403`, `404`, `409`, `422` |
 | 10 | `GET /api/impact/me` | Farmer (JWT) | `200`, `401`, `403` |
-| 11 | `POST /api/plant-doctor` | Farmer (JWT, multipart) | `200`, `400`, `401`, `403`, `422`, `503` |
-| 12 | `POST /api/crop-plan` | Farmer (JWT, multipart) | `200`, `400`, `401`, `403`, `422`, `503` |
-| 13 | `POST /api/damage-report` | Farmer (JWT, JSON or multipart) | `201`, `400`, `401`, `403`, `422` |
-| 14 | `GET /api/damage-report/{report_id}` | Farmer owner or same-DS Officer | `200`, `401`, `403`, `404` |
-| 15 | `POST /api/alerts/send` | Officer (JWT) | `200`, `401`, `403`, `422`, `429`, `503` |
-| 16 | `GET /api/officer/dashboard` | Officer (JWT) | `200`, `401`, `403` |
-| 17 | `GET /api/officer/supply-demand` | Officer (JWT) | `200`, `401`, `403`, `503` |
-| 18 | `POST /api/demo/simulate-flood` | Demo Officer (`DEMO_MODE=1`) | `200`, `401`, `403`, `503` |
-| 19 | `POST /api/demo/reset` | Demo Officer (`DEMO_MODE=1`) | `200`, `401`, `403`, `503` |
+| 11 | `POST /api/plant-doctor` | Farmer (JWT, multipart; 30/5m rate limit) | `200`, `400`, `401`, `403`, `413`, `422`, `429`, `503` |
+| 12 | `POST /api/crop-plan` | Farmer (JWT, multipart; 30/5m rate limit) | `200`, `400`, `401`, `403`, `413`, `422`, `429`, `503` |
+| 13 | `POST /api/crop-explorer` *(+ hidden alias `/api/crop-explore`)* | Farmer (JWT, JSON; 30/5m rate limit) | `200`, `401`, `403`, `422`, `429`, `503` |
+| 14 | `GET /api/rescue-plan/{ds_id}?lang=&crop=&hazard=` | Signed-in user (own `ds_id` only) | `200`, `401`, `403`, `404`, `422`, `503` |
+| 15 | `POST /api/damage-report` | Farmer (JWT, JSON or multipart + AI triage) | `201`, `400`, `401`, `403`, `413`, `422` |
+| 16 | `GET /api/damage-report/{report_id}` | Farmer owner or same-DS Officer | `200`, `401`, `403`, `404` |
+| 17 | `POST /api/alerts/send` | Officer (JWT) | `200`, `401`, `403`, `422`, `429`, `503` |
+| 18 | `POST /api/sms/inbound` | Twilio Signature (`X-Twilio-Signature` + `SMS_INBOUND_URL`) | `200` (TwiML), `401`, `422`, `503` |
+| 19 | `GET /api/officer/dashboard` | Officer (JWT) | `200`, `401`, `403` |
+| 20 | `GET /api/officer/supply-demand` | Officer (JWT) | `200`, `401`, `403`, `503` |
+| 21 | `POST /api/demo/simulate-flood` | Demo Officer (`DEMO_MODE=1`) | `200`, `401`, `403`, `503` |
+| 22 | `POST /api/demo/reset` | Demo Officer (`DEMO_MODE=1`) | `200`, `401`, `403`, `503` |
 
 ---
 
@@ -122,10 +125,11 @@ All request and response JSON keys MUST use **`snake_case`**.
   "phone": "+94700000099",
   "password": "NovaFarmer#2026",
   "ds_id": "KAL-BUL",
-  "name": "K. Perera"
+  "name": "K. Perera",
+  "sms_consent": false
 }
 ```
-(`name` is optional; `ds_id` is validated against the 12 pilot DS IDs at registration only.)  
+(`name` is optional; `sms_consent` is an optional strict boolean defaulting to `false`; `ds_id` is validated against the 12 pilot DS IDs at registration only.)  
 **Response `201` (`data`):**
 ```json
 {
@@ -208,6 +212,8 @@ Issues deterministic weather- and crop-gated tasks for a farmer-owned plot (`bac
   "tasks": [
     {
       "task_id": 1,
+      "todo_id": 1,
+      "task_date": "2026-12-08",
       "action": "clear_drainage",
       "title": "...",
       "reason": "...",
@@ -232,7 +238,9 @@ Issues deterministic weather- and crop-gated tasks for a farmer-owned plot (`bac
     "note": "Estimates based on approved per-acre coefficients (not measured values)"
   },
   "impact_basis": "model_estimate",
-  "repeat_policy": "one_credit_per_issued_task_until_repeat_policy_approved",
+  "repeat_policy": "one_credit_per_plot_action_per_utc_day",
+  "task_date": "2026-12-08",
+  "task_date_timezone": "UTC",
   "lang": "si"
 }
 ```
@@ -246,12 +254,15 @@ Issues deterministic weather- and crop-gated tasks for a farmer-owned plot (`bac
   "task_id": 1
 }
 ```
-> **IMPORTANT (`CONTRACT CHANGE:` QA-007 P0-A):** `action`, `acres`, and `plot_id` are **retired** client inputs. Supplying any of them returns **`422 VALIDATION_ERROR`**. Acreage and action are always resolved server-side from the issued task + plot record. Repeat submissions for an already completed `task_id` are idempotent (`already_completed: true`) and never double-credit impact.
+*(Also accepts `todo_id` as an alias of `task_id`, plus optional `plot_id` consistency check — returns `409 BAD_REQUEST` if `plot_id` mismatches the issued task or if the task belongs to an earlier UTC day.)*
+> **IMPORTANT (`CONTRACT CHANGE:` QA-007 P0-A + DEV-012):** `action` and `acres` are **retired** client inputs (`422 VALIDATION_ERROR` if supplied). Tasks renew daily (`one_credit_per_plot_action_per_utc_day`), and repeat submissions for the same day's already-completed `task_id` are idempotent (`already_completed: true`).
 
 **Response `200` (`data`):**
 ```json
 {
   "task_id": 1,
+  "todo_id": 1,
+  "task_date": "2026-12-08",
   "todo_log_id": 1,
   "action": "clear_drainage",
   "acres": 2.5,
@@ -269,7 +280,7 @@ Issues deterministic weather- and crop-gated tasks for a farmer-owned plot (`bac
   },
   "impact_basis": "model_estimate",
   "already_completed": false,
-  "repeat_policy": "one_credit_per_issued_task_until_repeat_policy_approved"
+  "repeat_policy": "one_credit_per_plot_action_per_utc_day"
 }
 ```
 **Impact Formula (`backend/impact.py`, deterministic per acre):** `4000 L` water, `15 kg` fertilizer, `Rs. 4500`, `2.5 kWh`, `round(15*3.0 + 2.5*0.5, 1) = 46.2 kg CO2e/acre` (`115.5 kg` for `2.5 acres`; `161.7 kg` for `3.5 acres`).
@@ -315,7 +326,7 @@ Issues deterministic weather- and crop-gated tasks for a farmer-owned plot (`bac
 #### `GET /api/weather/{ds_id}` — Public (`200`)
 Fetches live Open-Meteo data (6h cache TTL in SQLite) with automatic stale/offline fallback from `data/fallback/weather_{ds_id}.json`. **STALE_TTL_S = 21600s (6 hours)**; expired fallback files (> 6h old or non-contiguous hourly timestamps) return `503 SERVICE_UNAVAILABLE`.
 
-**Response `200` (`data`):** Includes `ds_id`, `district`, `name_en`, `coordinates`, `timezone: "Asia/Colombo"`, `units`, `source` (`live` | `cached` | `stale_cache` | `fallback`), `fetched_at`, `data_age_s`, `forecast_coverage_hours`, `current` (`observed_at`, `temp_c`, `humidity_pct`, `rain_mm`, `wind_kmh`, `weather_code`, `condition`), `hourly_72h[]` (`time` with `+05:30`, `temp_c`, `humidity_pct`, `rain_mm`, `rain_prob_pct`, `wind_kmh`), `daily[]` (`date`, `rain_mm`, `rain_prob_max_pct`, `temp_max_c`, `temp_min_c`), `spray_window_48h`, `history_source`, `history_summary`, `risk_pct: null`, `risk_level: null`, `hazard: null`, `eta_hours: null`, `risk_status: "formula_pending_approval"`.
+**Response `200` (`data`):** Includes `ds_id`, `district`, `name_en`, `coordinates`, `timezone: "Asia/Colombo"`, `units`, `source` (`live` | `cached` | `stale_cache` | `fallback`), `fetched_at`, `data_age_s`, `forecast_coverage_hours`, `current` (`observed_at`, `temp_c`, `humidity_pct`, `rain_mm`, `wind_kmh`, `weather_code`, `condition`), `hourly_72h[]` (`time` with `+05:30`, `temp_c`, `humidity_pct`, `rain_mm`, `rain_prob_pct`, `wind_kmh`), `daily[]` (`date`, `rain_mm`, `rain_prob_max_pct`, `temp_max_c`, `temp_min_c`), `spray_window_48h`, `history_source`, `history_summary` (incl. `monthly_avg_rain_mm`, `monthly_baseline_*`), `risk_pct`, `risk_level`, `hazard`, `eta_hours`, `risk_status` (`computed` | `stale` | `unavailable` | `simulated`), and `risk_detail` (`backend/risk.py` `nova_prototype_risk_v1` — replaces legacy `formula_pending_approval`).
 
 #### `GET /api/weather/{ds_id}/spray-window` — Public (`200`)
 Projection of `GET /api/weather/{ds_id}` without the 10-year archive lookup so both endpoints always agree on the 48h Rain Guard / spray window.
@@ -348,12 +359,15 @@ Projection of `GET /api/weather/{ds_id}` without the 10-year archive lookup so b
 **Form Fields:** `image` (soil photo), `budget_rs` (`> 0`), `acres` (`> 0`), `lang` (`"si"|"ta"|"en"`, default `"si"`).  
 **Response `200` (`data`):** `ds_id`, `soil_type`, `soil_type_basis: "ai_visual_estimate_not_lab_test"`, `top_crops[]` (`crop_id`, `suitability_pct`, `est_cost_rs`, `within_budget`, `reason`), `cost_plan` (dict of floats), `cost_plan_complete`, `cost_plan_crop_id`, `cost_source`, `budget_rs`, `acres`, `is_fallback`, `lang`, `ai_mode`.
 
-#### `POST /api/crop-explorer` — Planned Integration Gap (Core-16 Area `e`)
-- **Status in Codebase (`2026-12-08`):**
-  1. **AI Module Ready (`ai/nova_ai/agents/crop_explorer_agent.py` + `ai/nova_ai/schemas.py`):** Exposes `CropExplorerOut` (`{crop: str, verified: bool, guide: str, sources: list[str], is_fallback: bool}`). Exact normalized matches to the 5 core crops (`paddy`, `chilli`, `tomato`, `carrot`, `potato` + `si`/`ta`/English aliases) are served deterministically from `data/crops.json` + `data/diseases.json` (`verified: true`); other crops use grounded `google_search` (`verified: false`).
-  2. **Backend (`backend/routes/ai_features.py`):** **NOT YET WIRED** (currently returns `404 NOT_FOUND`).
-  3. **Frontend Mock (`frontend/src/api/client.js`):** Currently mocks **`POST /api/crop-explore`** (missing trailing `r`) with `{query, lang}` instead of Document 00's **`POST /api/crop-explorer`** `{crop_name, lang}`.
-- **Recommended Locked Shape (for M2/M3 alignment):** `POST /api/crop-explorer` (Farmer JWT, JSON `{ "crop_name": "brinjal", "lang": "si" }`) returning `CropExplorerOut`.
+#### `POST /api/crop-explorer` *(+ hidden alias `/api/crop-explore`)* — Farmer JWT (`200`)
+**WIRED (`DEV-012` / `b536b8f`):** Rate-limited to `30` requests / `5` min per farmer (`429 RATE_LIMITED`). Accepts JSON `{ "crop_name": "paddy", "lang": "si" }` (`query` is also accepted as an alias; if both are supplied they must agree).
+- Exact normalized matches to the 5 core crops (`paddy`, `chilli`, `tomato`, `carrot`, `potato` + `si`/`ta`/English aliases) are served deterministically from `data/crops.json` + `data/diseases.json` (`verified: true`, `verification_basis: "team_dataset"`).
+- Other crops invoke `crop_search_agent` via `ai/nova_ai` (Google Search Grounding / cache fallback: `verified: false`, `verification_basis: "unverified_web_guide" | "no_information_available"`).
+
+**Response `200` (`data`):** `crop`, `crop_name`, `verified`, `verification_basis`, `guide`, `sources[]`, `is_fallback`, `advisory`, `lang`, `ds_id`, `ai_mode`.
+
+#### `GET /api/rescue-plan/{ds_id}?lang=si|ta|en&crop=&hazard=` — Signed-In User (`200`)
+**WIRED (`DEV-012` / `b536b8f`):** Own DS only (`403 FORBIDDEN` cross-DS). Reads `data/rescue_plans.json`, deterministically strips legacy `"Reply 2"` / SMS template strings, pairs computed/simulated DS risk + `risk_alert` explanation, and returns `guidance` (`label: "illustrative_prototype_guidance"`, `approval: "technical_lead_prototype_approval"`, `expert_certified: false`, `dataset_review_status`).
 
 ---
 
@@ -375,7 +389,7 @@ Accepts **either** `application/json` **or** `multipart/form-data` (with optiona
 ```
 (`lat` and `lon` must either both be supplied within Sri Lanka bounds or both omitted.)
 
-**Response `201` (`data`):** `report_id`, `ds_id`, `description`, `crop_id`, `acres_affected`, `gn_name`, `status` (`"pending"`), `reported_at`, `lat`, `lon`, `has_photo`, `photo_sha256`, `assessment_status` (`"unverified"`).
+**Response `201` (`data`):** `report_id`, `ds_id`, `description`, `crop_id`, `acres_affected`, `gn_name`, `status` (`"pending"`), `reported_at`, `lat`, `lon`, `has_photo`, `photo_sha256`, `assessment_status` (`"completed"` | `"unavailable"` | `"pending"`), `urgency` (`"HIGH"` | `"MEDIUM"` | `"LOW"` | `null`), `reason` (string), `priority_score` (`0–100` | `null`).
 
 #### `GET /api/damage-report/{report_id}` — Owner Farmer or Same-DS Officer (`200`)
 Cross-DS, cross-farmer, or cross-identity-class (`is_demo`) lookups return **`404 NOT_FOUND`**. Never returns officer claim codes.  
@@ -395,34 +409,34 @@ Cross-DS, cross-farmer, or cross-identity-class (`is_demo`) lookups return **`40
     "crop_id": "paddy",
     "acres_affected": 2.5,
     "hazard": null,
-    "triage_priority": null,
-    "assessment_status": "unverified",
+    "triage_priority": "HIGH",
+    "assessment_status": "completed",
     "reported_at": "2026-12-08T08:45:00Z",
     "slip_status": "requires_officer_verification"
   }
 }
 ```
-**Triage Sync Gap (Core-16 Area `f`):** `ai/nova_ai/agents/triage_agent.py` + `TriageResult` (`urgency`, `reason`, `priority_score`, `is_fallback`) are implemented in `ai/`, while `backend/dashboard.py` & `backend/routes/features.py` currently return `triage_priority: null` and `triage_reason: null` (`relief_queue_order: "reported_at_asc_id_asc"` — chronological FIFO pending backend triage integration).
+**AI Triage Wired (`backend/triage_service.py`):** `POST /api/damage-report` commits the report first (`assessment_status: "pending"`), then runs `ai_adapter.triage()`. Fallback results or AI errors store `assessment_status: "unavailable"`, `urgency: null`, `priority_score: null`. Officer `relief_queue[]` sorts `HIGH` -> unassessed (`pending`/`unavailable`) -> `MEDIUM` -> `LOW`, then `priority_score DESC`, then oldest first.
 
 #### `GET /api/officer/dashboard` — Officer JWT (`200`)
 Everything is scoped to the officer's verified `ds_id` and `is_demo` class (except `ds_markers`, which shows all 12 DS map pins).
 **Response `200` (`data`) Top-Level Keys:**
 - `ds_id`, `account_type` (`"demo"` | `"production"`), `registered_farmers`
-- `damage_reports[]`, `relief_queue[]`, `relief_queue_order` (`"reported_at_asc_id_asc"`)
+- `damage_reports[]`, `relief_queue[]` (`triage_priority`, `triage_reason`, `priority_score`, `assessment_status`), `relief_queue_order`
 - `completed_tasks[]`, `total_acres_protected`, `total_impact`, `excluded_invalid_tasks`
 - `impact_totals` (`actions_completed`, `farmers_protected`, `acres_protected`, `water_l`, `fertilizer_kg`, `money_rs`, `energy_kwh`, `co2e_kg`, `basis`, `label`)
-- `sms_history[]`, `sms_stats` (`total_dispatches`, `dry_run_dispatches`, `total_recipients`, `total_sent`, `total_failed`, `total_delivered: null`, `total_replies: null`, `reply_1_confirmed: null`, `reply_2_damage_sos: null`, `delivery_receipts_status: "not_integrated"`, `two_way_status: "not_enabled"`, `active_cooldowns[]`)
-- `risk_pct`, `risk_level`, `hazard`, `eta_hours`, `risk_status` (from `backend/risk.py`; `null` / `"formula_pending_approval"` unless overlaid by an active simulation for a demo officer)
-- `ds_markers[12]`, `risk_summary`, `simulation`, `map_coordinate_source` (from `backend/dashboard.py`)
+- `sms_history[]`, `sms_replies[]`, `sms_stats` (`total_dispatches`, `dry_run_dispatches`, `total_recipients`, `total_sent`, `total_failed`, `total_delivered: null`, `total_replies`, `reply_1_confirmed`, `reply_2_damage_sos`, `delivery_receipts_status: "not_integrated"`, `two_way_status: "webhook_configured" | "not_enabled"`, `two_way_mode: "labelled_simulation"`, `active_cooldowns[]`)
+- `risk_pct`, `risk_level`, `hazard`, `eta_hours`, `risk_status` (`computed` | `stale` | `unavailable` | `simulated`)
+- `ds_markers[12]`, `risk_summary`, `simulation`, `map_coordinate_source`
 
 #### `GET /api/officer/supply-demand` — Officer JWT (`200`)
 Implemented in `backend/routes/officer.py` + `backend/crop_balance.py` using `data/supply_demand.json` and `data/ds_divisions.json`.
 **Response `200` (`data`):**
 - `officer_ds_id`, `demo_data: true`
-- `entries[]` (22 rows flagged with `in_jurisdiction: bool`, `matches_dataset_record: bool`)
+- `entries[]` (22 rows flagged with `surplus_pct`, `salvage_triggered` [ratified: `surplus_pct > 20`], `in_jurisdiction: bool`, `matches_dataset_record: bool`)
 - `crop_totals[]` (5 crops)
 - `salvage`: `{ transfers[], unmatched_deficits[], undefined_zero_demand[], allocation_status: "proposed_pending_approval", matches_dataset_suggestions: bool }` (`involves_jurisdiction: bool` on each transfer; distance = haversine straight-line km)
-- `provenance`: `{ dataset: "data/supply_demand.json", version, season, disclaimer, yield_basis: "assumption", yield_status: "needs_check", basis: "demo_estimate", classification_rule: "surplus if balance/demand >= 0.10, deficit if <= -0.10", classification_status: "proposed_pending_approval", distance_basis, coordinate_source, dataset_record_mismatches, not_included }`
+- `provenance`: `{ dataset: "data/supply_demand.json", version, season, disclaimer, yield_basis: "assumption", yield_status: "needs_check", basis: "demo_estimate", classification_rule, classification_status: "proposed_pending_approval", distance_basis, coordinate_source, dataset_record_mismatches, not_included }`
 
 #### `POST /api/demo/simulate-flood` — Demo Officer Only (`DEMO_MODE=1`, `200`)
 Loads `data/flood_scenario.json` via `backend/flood_simulation.py`. Idempotent (`already_active`). **Never sends SMS automatically** (`automatic_dispatch: false`, `real_sms_possible: false`). Returns simulated DS risk overlay (`ds_risks[]`), `own_ds_affected`, `own_ds_prefilled_alert` (for optional officer-triggered dry-run `POST /api/alerts/send`), and `rescue_plans` review status (`review_status`, `publishable`). Returns `503` when `DEMO_MODE=0` and `403 FORBIDDEN_ROLE` for production officers.
@@ -456,10 +470,10 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 - **Dry-Run & Production Gates:** `real_sms_allowed()` returns `True` **ONLY** when `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE!=1`, and the caller is a production officer (`is_demo=0`). Even then, each recipient must have both `phone_verified_at` and `sms_consent_at` set and a non-synthetic canonical SL number (`real_eligible_count`, `real_ineligible_reasons`).
 - **Cooldown:** Enforced atomically per `(ds_id, is_demo)` via `BEGIN IMMEDIATE` in SQLite; active cooldown returns **`429 SMS_COOLDOWN`**.
 
-#### No Inbound Two-Way SMS Webhook (`POST /api/sms/inbound` Does Not Exist)
-> **APPROVED POLICY (`2026-12-08`):** `POST /api/sms/inbound` is **NOT implemented** (`two_way_status: "not_enabled"`). Outbound SMS alerts MUST NOT instruct farmers to `"Reply 1"` or `"Reply 2"`.
-- SMS is **one-way outbound advisory only**.
-- Farmers confirm task completion and credit Impact Counter points via the **Farmer PWA (`GET /api/todos/{plot_id}` + `POST /api/todo-complete`)** and report crop damage via **Farmer PWA SOS (`POST /api/damage-report`)**.
+#### Inbound Two-Way SMS Simulation Webhook (`POST /api/sms/inbound`)
+> **APPROVED POLICY (`DEV-010`–`DEV-013`):** `POST /api/sms/inbound` is implemented for **signed Twilio webhook simulation only** (`two_way_mode: "labelled_simulation"`), because Twilio does not support two-way inbound SMS for Sri Lanka. Outbound alerts MUST still avoid `"Reply 1"` / `"Reply 2"` prompts (`backend/routes/rescue.py` strips any legacy reply wording).
+- Requires `X-Twilio-Signature` validated against `TWILIO_AUTH_TOKEN` + exact `SMS_INBOUND_URL`; returns `503 SERVICE_UNAVAILABLE` when unconfigured, `401` on invalid signature, and empty `<Response></Response>` TwiML XML on valid requests.
+- `Body="1"` logs an acknowledgement (`sms_replies`) and **credits NO impact** (Impact Counter credits require server-issued `task_id` via `POST /api/todo-complete`). `Body="2"` opens a bare damage report (`damage_reports`, max 1 per farmer per 24h) correlated to the farmer's stored `ds_id`.
 
 ---
 
@@ -468,36 +482,31 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 | HTTP Status | `error.code` | Emitted By |
 | :--- | :--- | :--- |
 | `400` | `BAD_REQUEST` | Invalid claim/invite code, weak password, invalid/oversized image upload |
-| `401` | `UNAUTHORIZED` | Missing/invalid/expired JWT or wrong login credentials |
+| `401` | `UNAUTHORIZED` | Missing/invalid/expired JWT, wrong login credentials, or invalid `X-Twilio-Signature` |
 | `403` | `DS_ALREADY_CLAIMED` | `ds_id` already claimed for this identity class |
-| `403` | `FORBIDDEN_ROLE` | Farmer calling officer endpoint, officer calling farmer endpoint, or production officer calling demo route |
+| `403` | `FORBIDDEN` / `FORBIDDEN_ROLE` | Role mismatch, production officer on demo route, or cross-DS `/api/rescue-plan/{ds_id}` |
 | `404` | `NOT_FOUND` | Unknown route, out-of-scope `ds_id`, unknown `plot_id` / `task_id` / `report_id` |
 | `405` | `METHOD_NOT_ALLOWED` | Wrong HTTP method on valid route |
-| `409` | `BAD_REQUEST` | Duplicate phone on `/officer-claim` or `/farmer-register`, duplicate plot name, or `Idempotency-Key` reused on different `task_id` |
-| `422` | `VALIDATION_ERROR` | Pydantic schema error, retired `{action, acres, plot_id}` on `/api/todo-complete`, invalid `Idempotency-Key`, raw `mm` or `>2` segments in SMS |
-| `429` | `RATE_LIMITED` | IP claim/login rate limit or per-phone failed login limit exceeded |
+| `409` | `BAD_REQUEST` | Duplicate phone, duplicate plot name, mismatched `plot_id`, expired yesterday's task, or `Idempotency-Key` reused on different `task_id` |
+| `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds `MAX_UPLOAD_BYTES` (`BodySizeLimit`, CORS-readable) |
+| `422` | `VALIDATION_ERROR` | Pydantic schema error, retired `{action, acres}` on `/api/todo-complete`, invalid `Idempotency-Key`, raw `mm` or `>2` segments in SMS |
+| `429` | `RATE_LIMITED` | IP claim/login limit, per-phone failed login limit, or AI route farmer rate limit (`30 / 5 min`) |
 | `429` | `SMS_COOLDOWN` | DS SMS cooldown active (`SMS_COOLDOWN_MIN`) |
 | `500` | `INTERNAL_ERROR` | Unhandled server exception |
-| `503` | `SERVICE_UNAVAILABLE` | Weather/AI/SMS provider unavailable, expired/missing fallback weather (>6h), or `DEMO_MODE=0` on demo/unverified routes |
+| `503` | `SERVICE_UNAVAILABLE` | Weather/AI/SMS provider unavailable, expired/missing fallback weather (>6h), unconfigured `/api/sms/inbound`, or `DEMO_MODE=0` on demo/unverified routes |
 
 ---
 
-## 5. Frontend (`frontend/src/api/client.js` @ `28b9f01`) vs Backend (`backend/`) Sync Status
+## 5. Frontend (`client.js` & `liveAdapter.ts` @ `b536b8f`) vs Backend Sync Status
 
-| Feature | Frontend (`28b9f01`) | Backend (`backend/routes/`) | Status / Action Needed |
+| Feature | Frontend (`b536b8f`) | Backend (`backend/routes/`) | Status / Action Needed |
 | :--- | :--- | :--- | :--- |
-| **Todo Complete** | **Fixed (`28b9f01`):** `FarmerHome.jsx` fetches `/api/todos/${firstPlotId}` and sends `{task_id}` | `POST /api/todo-complete` requires `{task_id}` (`422` otherwise) | **ALIGNED** |
-| **Crop Explorer** | **Fixed (`28b9f01`):** Calls `POST /api/crop-explorer` `{crop_name, lang}` (mock fallback on `NETWORK_ERROR` only) | Not yet wired in `ai_features.py` (currently returns `404`) | **M2 Pending:** Wire `POST /api/crop-explorer` using `ai/nova_ai/agents/crop_explorer_agent.py` |
-| **Damage Triage UI** | **Updated (`28b9f01`):** `TriageList.jsx` displays `UNTRIAGED (Unverified)` when null; reads `priority_score`, `triage_priority`, `triage_reason` | Returns `triage_priority: null`, `triage_reason: null` (`triage_agent.py` not wired) | **ALIGNED FOR SAFE FALLBACK** (M2 optional wiring of `triage_agent.py`) |
-| **Upload Hashing** | **Fixed (`28b9f01`):** `image.js` preserves JPEG/PNG/WEBP `<= 2 MB` untouched | Hashes / passes image bytes to `nova_ai` cache | **ALIGNED** (demo test images hit exact SHA cache keys) |
-| **Officer Claim** | `client.js` mock expects `{code, name, phone, password}` | `POST /api/auth/officer-claim` expects `{phone, password, claim_code}` | Update live frontend request payload to `{phone, password, claim_code}` |
-| **Login** | `client.js` mock checks `role`, `phone`, `pin \| password` | `POST /api/auth/login` expects `{phone, password}` | Send `{phone, password}` |
-| **Farmer Register** | `GET/POST` not mocked in `client.js` (`demo/api.ts` only) | `POST /api/auth/farmer-register` | Wire live registration form to `/api/auth/farmer-register` |
-| **Impact Summary** | `client.js` bundles inside `GET /api/plots` | Separate `GET /api/impact/me` | Call `/api/impact/me` on live backend |
-| **Spray Window** | Not called separately | `GET /api/weather/{ds_id}/spray-window` | Optional projection supported |
-| **Supply-Demand** | `client.js` calls `/api/supply-demand` | `GET /api/officer/supply-demand` | Update frontend path to `/api/officer/supply-demand` |
-| **Demo Reset** | `client.js` calls `/api/demo/reset-flood` | `POST /api/demo/reset` | Update frontend path to `/api/demo/reset` |
-| **Damage Report Get** | Not mocked in `client.js` | `GET /api/damage-report/{report_id}` | Wire claim slip view |
+| **Crop Explorer** | Both `client.js` (`28b9f01`) & `liveAdapter.ts` call `POST /api/crop-explorer` `{crop_name, lang}` | **Wired (`b536b8f`)** on `/api/crop-explorer` (+ hidden `/api/crop-explore`) | **ALIGNED** |
+| **Damage Triage** | `TriageList.jsx` & `liveAdapter.ts` read `urgency`/`triage_priority`, `priority_score`, `reason`/`triage_reason` | **Wired (`triage_service.py`)** on `POST/GET /api/damage-report` & `dashboard.relief_queue` | **ALIGNED** |
+| **Rescue Plans** | `liveAdapter.ts` calls `GET /api/rescue-plan/{ds_id}` | **Wired (`rescue.py`)** | **ALIGNED** |
+| **Todo Complete** | `FarmerHome.jsx` & `liveAdapter.ts` send `{task_id}` | `POST /api/todo-complete` accepts `{task_id \| todo_id, plot_id?}` | **ALIGNED** (`Plots.jsx:64` to include `task_id`) |
+| **Upload Hashing** | `image.js` preserves `<= 2 MB` (`leaf_08.jpg` is `2.47 MB`) | Hashes / passes image bytes to `nova_ai` | Raise `MAX_PASSTHROUGH_BYTES` to `5 MB` in M3 so `leaf_08.jpg` hits cache |
+| **JSX UI Screens (`dev`)** | Mock/JSX UI still has minor field gaps noted in `DEV-013` section L (`claim_code` vs `code`, `/api/officer/supply-demand`, `/api/demo/reset`, green risk fallback in `AlertBanner.jsx`) | Canonical paths implemented | Finish M3 `DEV-013` section L checklist; `liveAdapter.ts` translates TS portal cleanly |
 
 ---
 
@@ -505,17 +514,17 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 
 1. **`a76b601` — `DS_ALREADY_CLAIMED`:** Resolved to **`403 DS_ALREADY_CLAIMED`**.
 2. **`7494d20` — Production Officer Invites:** `OFFICER_INVITES_ENABLED=1` (`NOVA-INV-...`) added; `AGRI-{DISTRICT}-{DS}-2026` restricted to `DEMO_MODE=1`.
-3. **`DEV-009` (`cab852f..3cb3a77`) — Server-Issued Integer `task_id`:** `POST /api/todo-complete` now requires `{task_id}` from `GET /api/todos/{plot_id}` and rejects retired `action`/`acres`/`plot_id` with `422 VALIDATION_ERROR` (updated in `data/flood_scenario.json`, `data/scripts/validate_data.py`, and `frontend` `28b9f01`).
-4. **`DEV-009` — Day-3 Endpoints Added:** `POST /api/auth/farmer-register`, `GET/POST /api/plots`, `GET /api/todos/{plot_id}`, `GET /api/impact/me`, `GET /api/weather/{ds_id}/spray-window`, `GET /api/damage-report/{report_id}`, `GET /api/officer/supply-demand`, `POST /api/demo/simulate-flood`, `POST /api/demo/reset`.
-5. **`DEV-009` — SMS Verification, Consent & No Two-Way Reply:** `backend/sms.py` requires `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE!=1`, non-demo officer, and per-recipient `phone_verified_at` + `sms_consent_at`. `POST /api/sms/inbound` is not enabled (`two_way_status: "not_enabled"`), so `"Reply 1"` / `"Reply 2"` removed from `data/rescue_plans.json`, `data/flood_scenario.json`, and `docs/`.
-6. **`28b9f01` (`origin/dev` `bfd7ae0`) — Frontend Alignment Fixes:** Updated Crop Explorer path to `POST /api/crop-explorer`, replaced hardcoded `/api/todos/1` & `{action, acres, plot_id}` with dynamic `plot_id` + `{task_id}`, preserved `<= 2 MB` JPEG/PNG/WEBP image bytes for cache hits, and added honest `UNTRIAGED (Unverified)` display in `TriageList.jsx`.
-7. **`487ce7c` — Deterministic Weather Risk Formula (`BLOCKED`):** `GET /api/weather/{ds_id}` & `/api/officer/dashboard` return `risk_pct: null`, `risk_status: "formula_pending_approval"` unless overlaid by an active simulation (`flood_simulation.py`) for a demo officer.
-8. **`data/fallback/` Normalized 78h Schema (`2026-12-08`):** Live Open-Meteo refresh (`data/scripts/fetch_fallback_weather.py`) upgraded all 12 fallback files to include 78 contiguous `+05:30` `hourly_72h` entries + 5 `daily` entries so `spray_window_48h` and `PlantDoctor` Rain Guard remain deterministic offline within the 6h `STALE_TTL_S`.
-9. **`manage.py` vs `data/sample_farmers.json`:** `backend/manage.py` now reads `data/sample_farmers.json` as primary seed source and aligned `DEMO_FARMERS` fallback `+94700000002` to `KAL-AGA`.
+3. **`DEV-009` (`b4b9ee6`) — Day-3 Endpoints & Server-Issued `task_id`:** Added `/farmer-register`, `/plots`, `/todos/{plot_id}`, `/impact/me`, `/spray-window`, `/damage-report/{id}`, `/officer/supply-demand`, `/demo/simulate-flood`, `/demo/reset`; retired `{action, acres}` on `/todo-complete`.
+4. **`28b9f01` (Frontend):** Crop Explorer path aligned to `/api/crop-explorer`, dynamic `plot_id` + `{task_id}`, `<= 2 MB` passthrough in `image.js`, `UNTRIAGED` safe UI state.
+5. **`DEV-010`–`DEV-013` (`b536b8f`) — Ratified Feature Completion & Hardening:**
+   - Added `POST /api/crop-explorer` (+ `/api/crop-explore` alias), `GET /api/rescue-plan/{ds_id}`, `POST /api/sms/inbound` (signed Twilio webhook simulation; `"1"` credits NO impact; `sms_stats.two_way_mode: "labelled_simulation"`), and `backend/triage_service.py` on damage reports.
+   - Activated deterministic risk engine (`backend/risk.py` `nova_prototype_risk_v1` — `risk_status: computed|stale|unavailable|simulated`), daily task repeat policy (`one_credit_per_plot_action_per_utc_day`), optional `sms_consent` on registration, `surplus_pct > 20` salvage trigger (`salvage_triggered`), `BodySizeLimit` (`413`), and AI rate limits (`429`, 30 req/5m).
+   - Added root `Dockerfile` + `.dockerignore`.
+6. **`data/fallback/` Normalized 78h Schema (`2026-12-08`):** Refreshed at `20:15+05:30` for Test #3 (78 contiguous `+05:30` hours + 5 daily rows).
 
 ---
 
 ## 7. Sign-Off
-- [x] **M4 (Data/QA):** Synchronized with `DEV-009` backend (`b4b9ee6`), M1 AI (`c2f08d4`), M3 Frontend (`28b9f01` / `bfd7ae0`), and Day-3 Core-16 dataset updates (`2026-12-08`).
-- [ ] **M1 (AI / Team Lead):** Formal sign-off on `POST /api/crop-explorer` backend wiring, `triage_agent.py` wiring, `rescue_plans.json` DOA review, and deterministic risk formula.
-- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on remaining Section 5 routes (`officer-claim`, `login`, `/api/officer/supply-demand`, `/api/demo/reset`, `POST /api/crop-explorer`).
+- [x] **M4 (Data/QA):** Synchronized with `b536b8f` (`DEV-010`–`DEV-013`, `28b9f01`, `liveAdapter.ts`, `rescue.py`, `sms_inbound.py`, `triage_service.py`, `crop-explorer`).
+- [ ] **M1 (AI / Team Lead):** Formal sign-off on `DEV-012` open rules `R1–R7` & `rescue_plans.json` DOA expert review.
+- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on remaining M3 JSX `DEV-013` section L items & `liveAdapter.ts` E2E test.
