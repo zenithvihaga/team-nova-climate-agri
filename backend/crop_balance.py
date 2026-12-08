@@ -10,10 +10,10 @@ disclaimer, and nothing here is a production statistic.
 
 * Supply and balance are arithmetic definitions from the dataset's
   meta.formulas: supply_kg = round(acres * yield), balance_kg = supply - demand.
-* The 10 % surplus/deficit threshold and the nearest-surplus matching rule are
-  PROPOSED in the same file and not yet approved as operational policy. They are
-  applied, and every output they influence is marked
-  ``proposed_pending_approval`` (coordination QA009-C13).
+* Ratified (DEV-012): surplus_pct = (supply - demand) / demand * 100, and salvage
+  redirect is triggered strictly when surplus_pct > 20.
+* The deficit side (-10 %) and the nearest-surplus matching rule are still only
+  proposed by M4; outputs they influence stay ``proposed_pending_approval``.
 
 SALVAGE ALLOCATION GUARANTEES
 -----------------------------
@@ -42,9 +42,10 @@ from .weather_service import ds_catalog
 DATASET = "supply_demand.json"
 POLICY_STATUS = "proposed_pending_approval"
 DISTANCE_BASIS = "straight_line_haversine_km_between_ds_centroids_not_road_distance"
-# Proposed by M4 in supply_demand.json meta.formulas.status. Exact fraction so a
-# balance of exactly -10 % classifies identically on every platform.
-CLASSIFICATION_THRESHOLD = Fraction(1, 10)
+# Exact fractions so a balance of exactly +20 % or -10 % classifies identically
+# on every platform.
+SURPLUS_TRIGGER = Fraction(1, 5)      # ratified: strictly greater than
+DEFICIT_THRESHOLD = Fraction(1, 10)   # proposed by M4
 EARTH_MEAN_RADIUS_KM = 6371.0088
 MAX_QUANTITY = 10 ** 12  # far above any plausible pilot value; rejects corrupt data
 
@@ -97,17 +98,22 @@ def _optional_quantity(value: Any, field: str, where: str, *, signed: bool = Fal
 
 
 def classify(balance_kg: float, demand_kg: float) -> str:
-    """Proposed rule: surplus if balance/demand >= 10 %, deficit if <= -10 %."""
+    """Surplus strictly above +20 %; deficit at or below -10 %."""
     if demand_kg == 0:
-        # The proposed ratio is undefined. Reported as such rather than guessed,
-        # and excluded from salvage matching in both directions.
+        # The ratio is undefined. Reported as such rather than guessed, and
+        # excluded from salvage matching in both directions.
         return UNDEFINED_ZERO_DEMAND
     ratio = Fraction(balance_kg) / Fraction(demand_kg)
-    if ratio >= CLASSIFICATION_THRESHOLD:
+    if ratio > SURPLUS_TRIGGER:
         return SURPLUS
-    if ratio <= -CLASSIFICATION_THRESHOLD:
+    if ratio <= -DEFICIT_THRESHOLD:
         return DEFICIT
     return BALANCED
+
+
+def surplus_pct(balance_kg: float, demand_kg: float) -> float | None:
+    """Reported value only; classification uses the exact fraction."""
+    return None if demand_kg == 0 else round(balance_kg / demand_kg * 100, 2)
 
 
 def parse_entries(document: Any, crops: frozenset[str]) -> list[Entry]:
@@ -223,6 +229,7 @@ def _crop_totals(entries: list[Entry]) -> list[dict]:
             "supply_kg": _number(supply),
             "demand_kg": _number(demand),
             "balance_kg": _number(supply - demand),
+            "surplus_pct": surplus_pct(supply - demand, demand),
             "status": classify(supply - demand, demand),
         })
     return rows
@@ -259,6 +266,8 @@ def build_report(officer_ds_id: str) -> dict:
             "supply_kg": _number(e.supply_kg),
             "demand_kg": _number(e.demand_kg),
             "balance_kg": _number(e.balance_kg),
+            "surplus_pct": surplus_pct(e.balance_kg, e.demand_kg),
+            "salvage_triggered": e.status == SURPLUS,
             "status": e.status,
             "dataset_status": e.dataset_status,
             "matches_dataset_record": recorded_matches,
@@ -298,7 +307,8 @@ def build_report(officer_ds_id: str) -> dict:
             "yield_basis": meta.get("yield_basis"),
             "yield_status": meta.get("yield_status"),
             "basis": "demo_estimate",
-            "classification_rule": "surplus if balance/demand >= 0.10, deficit if <= -0.10",
+            "classification_rule": "surplus if surplus_pct > 20, deficit if surplus_pct <= -10",
+            "surplus_trigger_status": "approved",
             "classification_status": POLICY_STATUS,
             "distance_basis": DISTANCE_BASIS,
             "coordinate_source": coordinate_source,

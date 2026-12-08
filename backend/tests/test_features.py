@@ -284,7 +284,7 @@ def test_todo_complete_repeat_without_key_is_not_credited_twice(tmp_path, client
     assert r1.json()["data"]["already_completed"] is False
     assert r2.json()["data"]["already_completed"] is True
     assert r2.json()["data"]["todo_log_id"] == r1.json()["data"]["todo_log_id"]
-    assert r2.json()["data"]["repeat_policy"] == "repeat_policy_pending_approval"
+    assert r2.json()["data"]["repeat_policy"] == "one_credit_per_plot_action_per_utc_day"
 
 
 def test_todo_complete_rejects_client_supplied_acreage(tmp_path, client):

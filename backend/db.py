@@ -497,6 +497,93 @@ def _m015_demo_simulations(conn: sqlite3.Connection) -> None:
     )
 
 
+def _m016_damage_report_triage(conn: sqlite3.Connection) -> None:
+    """AI triage result columns. Nullable: existing reports stay 'not_requested'."""
+    cols = _columns(conn, "damage_reports")
+    additions = {
+        "triage_urgency": "TEXT CHECK(triage_urgency IN ('HIGH', 'MEDIUM', 'LOW'))",
+        "triage_reason": "TEXT",
+        "triage_priority_score": "INTEGER",
+        "triaged_at": "TEXT",
+    }
+    for name, decl in additions.items():
+        if name not in cols:
+            conn.execute(f"ALTER TABLE damage_reports ADD COLUMN {name} {decl}")
+
+
+def _m017_sms_replies(conn: sqlite3.Connection) -> None:
+    """Inbound SMS replies. UNIQUE(message_sid) makes provider retries and replays inert.
+
+    The message body and phone number are not stored: only which farmer replied
+    and with which code.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS sms_replies (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_sid      TEXT    NOT NULL UNIQUE,
+            user_id          INTEGER NOT NULL REFERENCES users(id),
+            ds_id            TEXT    NOT NULL,
+            is_demo          INTEGER NOT NULL,
+            reply_code       TEXT    NOT NULL CHECK(reply_code IN ('1', '2', 'other')),
+            dispatch_id      INTEGER REFERENCES sms_log(id),
+            damage_report_id INTEGER REFERENCES damage_reports(id),
+            received_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sms_replies_ds ON sms_replies(ds_id, is_demo)")
+
+
+def _m018_daily_tasks_and_alert_state(conn: sqlite3.Connection) -> None:
+    """One impact credit per (user, plot, action, UTC date), and alert bookkeeping.
+
+    Nothing is deleted or rewritten except the new columns. The once-ever unique
+    index on issued_tasks is replaced by a per-day one. A completed historical
+    task is dated by its completion, so it also blocks a second credit that day.
+    todo_log rows from before server-issued tasks keep credit_date NULL.
+    """
+    if "task_date" not in _columns(conn, "issued_tasks"):
+        conn.execute("ALTER TABLE issued_tasks ADD COLUMN task_date TEXT")
+    conn.execute(
+        "UPDATE issued_tasks SET task_date = substr(COALESCE(completed_at, issued_at), 1, 10) "
+        "WHERE task_date IS NULL"
+    )
+    # No occurrence may exist without a date, whichever code path inserts it.
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_issued_tasks_date
+           AFTER INSERT ON issued_tasks WHEN NEW.task_date IS NULL
+           BEGIN UPDATE issued_tasks SET task_date = substr(NEW.issued_at, 1, 10)
+                 WHERE id = NEW.id; END"""
+    )
+    conn.execute("DROP INDEX IF EXISTS uq_issued_tasks_identity")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_issued_tasks_daily "
+        "ON issued_tasks(user_id, plot_id, action, task_date)"
+    )
+    if "credit_date" not in _columns(conn, "todo_log"):
+        conn.execute("ALTER TABLE todo_log ADD COLUMN credit_date TEXT")
+    conn.execute(
+        "UPDATE todo_log SET credit_date = substr(completed_at, 1, 10) "
+        "WHERE issued_task_id IS NOT NULL AND credit_date IS NULL"
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_todo_log_daily_credit "
+        "ON todo_log(user_id, plot_id, action, credit_date) WHERE credit_date IS NOT NULL"
+    )
+    if "auto_event_key" not in _columns(conn, "sms_log"):
+        conn.execute("ALTER TABLE sms_log ADD COLUMN auto_event_key TEXT")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_sms_log_auto_event "
+        "ON sms_log(auto_event_key) WHERE auto_event_key IS NOT NULL"
+    )
+    if "verification_evidence" not in _columns(conn, "users"):
+        conn.execute("ALTER TABLE users ADD COLUMN verification_evidence TEXT")
+    # Past-years rainfall never changes, so a restart need not download it again.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS weather_archive "
+        "(cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+    )
+
+
 MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("002_todo_log_occurrences", _m002_todo_log_occurrences),
     ("003_users_demo_isolation", _m003_users_demo_isolation),
@@ -512,6 +599,9 @@ MIGRATIONS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("013_users_sms_eligibility", _m013_users_sms_eligibility),
     ("014_canonical_phones", _m014_canonical_phones),
     ("015_demo_simulations", _m015_demo_simulations),
+    ("016_damage_report_triage", _m016_damage_report_triage),
+    ("017_sms_replies", _m017_sms_replies),
+    ("018_daily_tasks_and_alert_state", _m018_daily_tasks_and_alert_state),
 ]
 
 

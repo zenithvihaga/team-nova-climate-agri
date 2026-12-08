@@ -1,8 +1,10 @@
-"""In-process sliding-window rate limiter for authentication endpoints.
+"""In-process sliding-window rate limiter for authentication and AI endpoints.
 
 Proportionate protection for a single-process prototype: per-IP limits on all
-attempts and per-account limits on failed attempts. State lives in memory and
-resets on restart; a multi-instance deployment would need a shared store.
+authentication attempts, per-account limits on failed ones, and a per-farmer
+limit on AI requests. Damage reports are never rate limited, so an SOS cannot be
+refused. State lives in memory and resets on restart; a multi-instance
+deployment would need a shared store.
 """
 
 import threading
@@ -13,6 +15,8 @@ from collections import deque
 LOGIN_PER_IP = (30, 5 * 60)
 LOGIN_FAILURES_PER_PHONE = (8, 15 * 60)
 CLAIM_PER_IP = (10, 15 * 60)
+AI_PER_USER = (30, 5 * 60)
+MAX_BUCKETS = 10_000
 
 
 class SlidingWindowLimiter:
@@ -41,9 +45,10 @@ class SlidingWindowLimiter:
             if len(bucket) >= self.max_events:
                 return True
             bucket.append(now)
-            if len(self._events) > 10_000:
-                # Bound memory: drop empty buckets.
-                for stale in [k for k, v in self._events.items() if not v]:
+            if len(self._events) > MAX_BUCKETS:
+                # Bound memory: drop buckets that are empty or wholly expired.
+                cutoff = now - self.window_s
+                for stale in [k for k, v in self._events.items() if not v or v[-1] <= cutoff]:
                     del self._events[stale]
             return False
 
@@ -55,3 +60,4 @@ class SlidingWindowLimiter:
 login_ip_limiter = SlidingWindowLimiter(*LOGIN_PER_IP)
 login_phone_failure_limiter = SlidingWindowLimiter(*LOGIN_FAILURES_PER_PHONE)
 claim_ip_limiter = SlidingWindowLimiter(*CLAIM_PER_IP)
+ai_user_limiter = SlidingWindowLimiter(*AI_PER_USER)

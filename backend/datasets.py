@@ -6,9 +6,10 @@ file raises DatasetUnavailable, which callers turn into an explicit
 "unavailable" response. No caller may substitute invented values.
 
 Parsed documents are cached per process, keyed by file name and the file's
-modification time, so an updated dataset is picked up without a restart and
-an unchanged one is not re-parsed on every request. Callers receive a deep
-copy, so no request can mutate the shared cached document.
+modification time and size, so an updated dataset is picked up without a restart
+and an unchanged one is not re-parsed on every request. Size is included because
+two writes can share a timestamp on coarse filesystem clocks. Callers receive a
+deep copy, so no request can mutate the shared cached document.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ class DatasetUnavailable(Exception):
 
 
 _lock = threading.Lock()
-_cache: dict[str, tuple[float, Any]] = {}
+_cache: dict[str, tuple[tuple[int, int], Any]] = {}
 
 
 def dataset_path(name: str) -> Path:
@@ -38,19 +39,20 @@ def load_json(name: str) -> Any:
     """Return a private copy of the parsed JSON document ``name``."""
     path = dataset_path(name)
     try:
-        mtime = path.stat().st_mtime
+        stat = path.stat()
     except OSError as exc:
         raise DatasetUnavailable(f"{name} is not available") from exc
+    signature = (stat.st_mtime_ns, stat.st_size)
     with _lock:
         cached = _cache.get(name)
-        if cached is not None and cached[0] == mtime:
+        if cached is not None and cached[0] == signature:
             return copy.deepcopy(cached[1])
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise DatasetUnavailable(f"{name} could not be parsed") from exc
     with _lock:
-        _cache[name] = (mtime, document)
+        _cache[name] = (signature, document)
     return copy.deepcopy(document)
 
 

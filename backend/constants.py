@@ -43,8 +43,11 @@ CORE_CROP_IDS: frozenset[str] = frozenset({
 SL_LAT_RANGE = (5.8, 10.0)
 SL_LON_RANGE = (79.4, 82.0)
 
+# Largest SQLite integer. A bigger client-supplied id cannot name a row and would
+# raise OverflowError inside the driver.
+MAX_DB_ID = 2**63 - 1
+
 # Risk colour bands from data/WORKSPACE.md (M4): green < 40, yellow 40-79, red >= 80.
-# The bands are approved; the risk_pct formula itself is NOT yet approved.
 RISK_YELLOW_MIN = 40
 RISK_RED_MIN = 80
 

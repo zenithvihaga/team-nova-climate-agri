@@ -1,109 +1,205 @@
-# Backend deployment requirements (Cloud Run)
+# Backend deployment (Cloud Run)
 
-**Owner:** Member 2 (backend). **Status:** preparation only, nothing deployed.
-README assigns deployment to Member 4, so this file states what the backend
-needs; it is not a deployment script. No Dockerfile or Cloud Run configuration
-exists anywhere in the repository at `475cf91`.
+**Owner:** Member 2 (backend). **Status (DEV-013, 2026-12-08):** prepared, **nothing
+deployed**. No cloud resource has been created. Docker and `gcloud` are not
+installed on the development machine, so the image has **never been built**. The
+build context was emulated from `.dockerignore` and the application was started from
+those files only (`docs/qa/DEV013_FINAL_BACKEND_ACCEPTANCE.md`, section K). That does
+not test the image, its base packages or Cloud Run.
+
+Every command in section 4 creates billable or public resources. Run it only
+after explicit approval.
+
+Local container check, once Docker is installed (free; run before any deploy):
+
+```powershell
+docker build -t nova-api .
+$b = New-Object byte[] 48
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$env:JWT_SECRET = [Convert]::ToBase64String($b)
+docker run --rm -p 8080:8080 -e JWT_SECRET -e DEMO_MODE=1 -e CORS_ORIGINS=http://localhost:5173 nova-api
+# second terminal: Invoke-RestMethod http://localhost:8080/health ; docker ps  (expect "healthy")
+```
 
 ---
 
-## 1. Process and entry point
+## 1. What the image contains
 
-| Item | Requirement |
-|---|---|
-| Command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` (Cloud Run sets `PORT`) |
-| Working directory | Repository root: the package is imported as `backend.*` |
-| Workers | **One uvicorn worker per instance.** Rate limits, the weather cache, the AI admission semaphore and dataset caches are in-process (see section 3). |
-| Health check | `GET /health` -- liveness only; it does not open the database |
-| Request timeout | At least 30 s. AI routes allow `2 x AI_TIMEOUT_S + 5` (29 s at the default 12 s) |
-| Startup | The lifespan hook runs migrations 002-015 transactionally; a failed migration aborts startup rather than serving a half-migrated schema |
-
-## 2. Files the image must contain
+Root [`Dockerfile`](../../Dockerfile) + [`.dockerignore`](../../.dockerignore) (allowlist).
 
 | Path | Owner | Why |
 |---|---|---|
-| `backend/` | M2 | the application |
-| `ai/nova_ai/` | M1 | imported lazily from `NOVA_AI_PATH` by `/api/crop-plan` and `/api/plant-doctor` |
-| `data/` | M4 | read-only datasets (`NOVA_DATA_DIR`) including `fallback/` |
+| `backend/` (without tests, qa, docs) | M2 | the application |
+| `ai/nova_ai/` including `cache/` (110 files) | M1 | recorded AI results for `AI_MODE=cache` |
+| `data/*.json`, `data/fallback/` | M4 | read-only datasets and weather fallback |
 
-Must **not** be in the image: `.env`, `data/officer_codes.json` unless deliberately
-provided as a secret, `*.db`, `backend/uploads/`, test images if size matters.
+Excluded: `.env`, `data/officer_codes.json`, `*.db`, `backend/uploads/`, virtual
+environments, test images.
 
-`backend/requirements.txt` currently mixes runtime and test dependencies
-(`pytest`, `pytest-anyio`, `anyio[trio]`) and pins `apscheduler`, which no
-backend or AI module imports. Splitting runtime from test requirements is
-recommended before building an image; it is not done here because dependency
-changes are outside this phase's authorisation.
+`nova_ai` is copied, not pip-installed: `ai/pyproject.toml` declares no package
+data, so a normal install would silently drop the cache.
 
-## 3. State and persistence -- the decisive constraint
+| Item | Value |
+|---|---|
+| Base | `python:3.11-slim`, non-root user |
+| Command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1` |
+| Startup | `seed-demo` when `DEMO_MODE=1`; migrations 002-018 run transactionally, a failure aborts startup |
+| Health | `GET /health` (liveness only; does not open the database). The Dockerfile `HEALTHCHECK` serves `docker run`; Cloud Run ignores it and by default only waits for the port. An HTTP startup or liveness probe on `/health` can be added in the service YAML |
+| Request limits | body 64 KiB, or `MAX_UPLOAD_BYTES` + 256 KiB for multipart, else `413 PAYLOAD_TOO_LARGE`; 30 AI requests per farmer per 5 minutes (damage reports are never limited) |
+| Image defaults | `AI_MODE=cache`, `SMS_DRY_RUN=1`, `SMS_REAL_SEND_APPROVED=0`, `DEMO_MODE=0`, `AUTO_ALERTS_ENABLED=0`, `TRUST_PROXY_HEADERS=0` (the deploy config sets `1` for Cloud Run) |
 
-SQLite and every in-process structure live **per instance**:
+## 2. State and persistence: the decisive constraint
 
-| State | Where | Effect of a second instance | Effect of a restart |
-|---|---|---|---|
-| Users, claims, plots, tasks, impact, damage reports, SMS log, simulations | SQLite file | a different, divergent database | **lost** (Cloud Run's filesystem is in-memory) |
-| Login / claim rate limits | memory | limits multiply by instance count | reset |
-| Weather forecast and history cache | memory | extra provider calls | refetched |
-| AI admission semaphore | memory | capacity multiplies | reset |
-| Dataset caches | memory | none (read-only data) | re-read |
+SQLite and every in-process structure live **per instance**, on an in-memory
+filesystem. **This is not durable cloud storage.**
 
-Therefore:
+| State | Second instance | Restart / new revision |
+|---|---|---|
+| Users, officer claims, plots, tasks, impact, damage reports, triage, SMS log, replies | a separate, divergent database | **lost** |
+| SMS cooldown (stored in SQLite) | each instance has its own: **duplicate alerts possible** | reset: an alert can be repeated at once |
+| Login / claim rate limits | limits multiply | reset |
+| Weather and dataset caches, AI admission semaphore | duplicated | reset |
 
-* **Demo deployment:** `--max-instances=1` and `--min-instances=1`, so there is
-  exactly one database and it is not discarded between requests. Seed with
-  `python -m backend.manage seed-demo` at startup or as a job. Accept that a new
-  revision starts from an empty database.
-* **Do not** put the SQLite file on a Cloud Storage FUSE mount: it does not give
-  SQLite the file locking it relies on for `BEGIN IMMEDIATE`.
-* **Production:** move to a managed database (the pitch's Phase 2 names
-  Firestore; Cloud SQL is the closer fit for the existing SQL). Until then the
-  backend is not production-ready for persistence, regardless of features.
+Consequences:
 
-## 4. Configuration and secrets
+* `--min-instances=1 --max-instances=1`: exactly one database. Cloud Run can still
+  restart the instance, and can briefly run old and new revisions during a deploy.
+* Do not deploy during a demo or an SMS test.
+* Do not put the SQLite file on a Cloud Storage FUSE mount (no reliable locking).
+* Production needs a managed database (Cloud SQL is the closest fit).
 
-Secrets go in Secret Manager and are injected as environment variables:
-`JWT_SECRET` (required, >= 32 random bytes), `GEMINI_API_KEY`,
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`.
+## 3. Public demo safety
 
-Set `NOVA_SKIP_DOTENV=1` in the container. M1's `nova_ai/config.py` still calls
-`load_dotenv` at import (G-6), so the image must also not contain a `.env`.
+`DEMO_MODE=1` is required for the demo (farmer registration and the
+`AGRI-{DS}-2026` officer codes are closed otherwise). It also means:
 
-Safe settings for the competition demo:
+* The codes are predictable and **each DS has one officer**. Anyone with the URL
+  can claim a DS first. **Claim the officer accounts you need immediately after
+  every deploy or restart.**
+* Anyone can register a demo farmer. **Never enter a real person's phone number or
+  details into the public demo.**
+* Demo identities can never send a real SMS.
+* The seeded farmer password is public in the repository.
 
+Run the real-SMS test (`docs/qa/DEV010_TEST3_PROCEDURE.md`) locally with
+`DEMO_MODE=0`, not on the public demo.
+
+## 4. Deploy (approval required)
+
+Prerequisites: Google Cloud SDK installed, a project with billing enabled, and a
+role that can deploy Cloud Run, run Cloud Build and manage secrets. PowerShell,
+from the repository root. Replace `PROJECT_ID`. The two frontend origins below come
+from `frontend/.firebaserc` (project `team-nova-climate-agri`, default Hosting site);
+change them if the frontend is hosted elsewhere.
+
+```powershell
+gcloud auth login
+gcloud config set project PROJECT_ID
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+
+# JWT secret: random, written without a newline, never printed
+$f = "$env:TEMP\nova-jwt.txt"
+$b = New-Object byte[] 48
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[IO.File]::WriteAllText($f, [Convert]::ToBase64String($b))
+gcloud secrets create nova-jwt-secret --data-file=$f
+Remove-Item $f
+
+$num = gcloud projects describe PROJECT_ID --format="value(projectNumber)"
+gcloud secrets add-iam-policy-binding nova-jwt-secret --member="serviceAccount:$num-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
+
+# Non-secret settings (a file avoids shell quoting problems with commas)
+@'
+DEMO_MODE: "1"
+AI_MODE: "cache"
+SMS_DRY_RUN: "1"
+SMS_REAL_SEND_APPROVED: "0"
+AUTO_ALERTS_ENABLED: "0"
+TRUST_PROXY_HEADERS: "1"
+CORS_ORIGINS: "https://team-nova-climate-agri.web.app,https://team-nova-climate-agri.firebaseapp.com"
+'@ | Set-Content -Encoding ascii "$env:TEMP\nova-env.yaml"
+
+# STOP and check: this list must contain no .env, *.db or officer_codes.json
+gcloud meta list-files-for-upload .
+
+gcloud run deploy nova-api --source . --region asia-south1 --allow-unauthenticated --port 8080 --cpu 1 --memory 1Gi --min-instances 1 --max-instances 1 --timeout 60 --set-secrets JWT_SECRET=nova-jwt-secret:latest --env-vars-file "$env:TEMP\nova-env.yaml"
 ```
-DEMO_MODE=1  SMS_DRY_RUN=1  SMS_REAL_SEND_APPROVED=0  AI_MODE=cache|auto
-OFFICER_INVITES_ENABLED=0   NOVA_DATA_DIR=/app/data   NOVA_AI_PATH=/app/ai
-DB_PATH=/app/backend/nova.db  CORS_ORIGINS=<exact Firebase Hosting origin(s)>
+
+Notes:
+
+* `--source` uploads according to `.gitignore` (there is no `.gcloudignore`), then
+  builds with the root `Dockerfile`.
+* If the build fails with a permission error, grant `roles/run.builder` to the
+  same compute service account.
+* **Cost:** `--min-instances=1` bills an idle instance continuously, and Cloud
+  Build and Artifact Registry may bill beyond their free tiers. Check current
+  pricing. After the event: `gcloud run services delete nova-api --region asia-south1`.
+
+**Rollback:** `gcloud run revisions list --service nova-api --region asia-south1`,
+then `gcloud run services update-traffic nova-api --region asia-south1 --to-revisions REVISION=100`
+(the database starts empty again).
+
+## 5. Post-deploy verification
+
+```powershell
+$u = gcloud run services describe nova-api --region asia-south1 --format="value(status.url)"
+Invoke-RestMethod "$u/health"     # expect ai_mode=cache, sms_dry_run=true, demo_mode=true
+$login = Invoke-RestMethod "$u/api/auth/login" -Method Post -ContentType "application/json" -Body '{"phone":"+94700000001","password":"NovaDemo#2026"}'
+$farmer = @{ Authorization = "Bearer " + $login.data.token }
+Invoke-RestMethod "$u/api/crop-explorer" -Method Post -Headers $farmer -ContentType "application/json" -Body '{"crop_name":"paddy","lang":"si"}'
+Invoke-RestMethod "$u/api/damage-report" -Method Post -Headers $farmer -ContentType "application/json" -Body '{"description":"Deployment smoke test"}'
+$claim = Invoke-RestMethod "$u/api/auth/officer-claim" -Method Post -ContentType "application/json" -Body '{"phone":"+94700000090","password":"REPLACE_WITH_A_PRIVATE_PASSWORD","claim_code":"AGRI-KAL-BUL-2026"}'
+$officer = @{ Authorization = "Bearer " + $claim.data.token }
+Invoke-RestMethod "$u/api/officer/dashboard" -Headers $officer
+Invoke-RestMethod "$u/api/alerts/send" -Method Post -Headers $officer -ContentType "application/json" -Body '{"message":"TEST ONLY","lang":"en"}'   # expect dry_run=true
 ```
 
-Real SMS requires `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE=0`, a
-production officer and verified, consenting recipients -- and no approved flow
-sets verification or consent yet (QA007-C05), so real delivery reaches nobody.
+CORS: from the deployed frontend, check that the browser console shows no CORS
+error. The frontend sets `VITE_API_BASE` to the service URL.
 
-The repository-root `.env.example` (shared root configuration, not backend-owned)
-does not list `DB_PATH`, `NOVA_AI_PATH`, `NOVA_SKIP_DOTENV`,
-`OFFICER_INVITES_ENABLED`, `SMS_MAX_SEGMENTS`, `SMS_REAL_SEND_APPROVED`,
-`WEATHER_TIMEOUT_S` or `MAX_UPLOAD_BYTES` (coordination QA009-C14).
+Proxy header (not verifiable before deployment): send 31 logins within 5 minutes
+with a wrong password for different unused numbers, each with a different invented
+`X-Forwarded-For` value. The IP limit (30) must still answer `429`. If it does
+not, set `TRUST_PROXY_HEADERS: "0"` and report it.
 
-## 5. CORS
+## 6. Configuration reference
 
-`CORS_ORIGINS` must list the exact frontend origin(s), comma-separated, for
-example the Firebase Hosting `https://<project>.web.app`. Credentials are
-allowed, so a wildcard is not acceptable. Allowed methods: `GET, POST, OPTIONS`;
-allowed headers: `Authorization, Content-Type, Idempotency-Key`. The final URL is
-an integration-phase input from M3/M4.
+Secrets (Secret Manager): `JWT_SECRET` (required, at least 32 random bytes), and
+only when needed `GEMINI_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`TWILIO_FROM_NUMBER`. Other variables: `backend/WORKSPACE.md`.
 
-## 6. Scheduling
+`AI_MODE=cache` answers only inputs recorded by M1. Anything else returns an
+explicit, labelled fallback (and triage is `unavailable`). Image matching is by exact
+bytes: a client that re-encodes a photo misses the cache.
+Switching to `auto` or `live` needs `GEMINI_API_KEY` and spends credits.
 
-No scheduler runs inside the app, deliberately. With scale-to-zero and parallel
-instances an in-process timer neither fires reliably nor runs exactly once.
-When automatic alerts are approved (risk formula B-1 plus alert wording), the
-intended shape is Cloud Scheduler calling one authenticated backend endpoint
-that runs `auto_alerts.run_cycle` and dispatches through `sms.dispatch`, whose
-database-backed DS cooldown already prevents duplicate sends across instances.
-That endpoint does not exist yet because nothing may trigger automatically.
+`CORS_ORIGINS` lists exact origins; credentials are allowed, so no wildcard.
 
-## 7. Uploads
+## 7. Scheduling and weather
+
+Automatic alerts are **off** (`AUTO_ALERTS_ENABLED=0`). When enabled, one loop in the
+API process runs a cycle at startup and then every `AUTO_ALERTS_INTERVAL_MIN`.
+Limitations on Cloud Run:
+
+* with default CPU throttling the loop does not run reliably between requests; it
+  needs `--no-cpu-throttling` (bills the instance's CPU continuously);
+* a restart or redeploy runs a cycle immediately, with an empty cooldown history;
+* more than one instance would mean more than one loop and separate cooldowns.
+
+Risk uses Open-Meteo (no key). The first assessment of all divisions downloads ten
+years of daily rainfall per division, two at a time, and stores it in SQLite; a new
+instance downloads it again. The provider's free tier is rate limited: if it refuses,
+risk shows `unavailable`, never green. Open the officer dashboard once before a demo.
+A provider that times out is not called again for 30 seconds; cached or fallback data
+is served meanwhile.
+
+The committed weather fallback files cover a fixed period; when they run out, risk
+without the live forecast is `unavailable`. For a local offline demo, run
+`python -m backend.manage warm-weather` while online (stores the 12 ten-year baselines
+in the local database). It cannot be run inside a Cloud Run instance; there, opening
+the officer dashboard stores them.
+
+## 8. Uploads
 
 Images are validated and discarded in memory; only a SHA-256 and metadata are
-stored. No bucket is needed until a photo-retention policy is approved.
+stored. No bucket is needed.

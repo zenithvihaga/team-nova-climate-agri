@@ -12,6 +12,7 @@ DEMO_MODE is not 1.
 import argparse
 import json
 import math
+import secrets
 import sys
 from pathlib import Path
 
@@ -20,8 +21,9 @@ from .config import settings
 from .constants import VALID_DS_IDS
 from .db import get_connection, init_schema
 from .invites import issue_invite
-from .phone import try_normalize
+from .phone import is_synthetic_placeholder, try_normalize
 from .security import hash_password
+from .sms import recipient_eligibility
 
 DEMO_PASSWORD = "NovaDemo#2026"
 
@@ -225,6 +227,175 @@ def cmd_issue_invite(args: argparse.Namespace) -> int:
     return 0
 
 
+TEST_RECIPIENT = "test_recipient"
+# Approved controlled-test audience: two phones in Kalutara, one in Anuradhapura.
+TEST_RECIPIENT_LIMITS = {"KAL": 2, "ANU": 1}
+
+
+def _masked(phone: str) -> str:
+    return f"{phone[:5]}*****{phone[-2:]}"
+
+
+def cmd_enroll_test_recipient(args: argparse.Namespace) -> int:
+    """Record one consenting person as an SMS test recipient (production identity).
+
+    This is the operator's attestation that the owner of the number is taking part
+    in the test and agreed to receive it. It sends nothing: delivery still needs
+    every real-send gate. An existing account of any other kind is never changed,
+    and a recipient's DS is never reassigned.
+    """
+    if not args.confirm_consent:
+        print("Refusing: pass --confirm-consent only after the number's owner agreed.", file=sys.stderr)
+        return 2
+    evidence = (args.evidence or "").strip()
+    if len(evidence) < 10:
+        print("Refusing: pass --evidence describing how ownership of the number was verified.",
+              file=sys.stderr)
+        return 2
+    phone = try_normalize(args.phone)
+    ds_id = args.ds.strip().upper()
+    if phone is None or is_synthetic_placeholder(phone):
+        print("Refusing: not a real Sri Lankan mobile number.", file=sys.stderr)
+        return 2
+    if ds_id not in VALID_DS_IDS:
+        print(f"Refusing: {ds_id} is not a pilot DS division.", file=sys.stderr)
+        return 2
+
+    conn = get_connection()
+    try:
+        init_schema(conn)
+        with conn:
+            district = ds_id.split("-")[0]
+            enrolled = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE provenance = ? AND sms_consent_at IS NOT NULL "
+                "AND substr(ds_id, 1, 3) = ? AND phone != ?",
+                (TEST_RECIPIENT, district, phone),
+            ).fetchone()[0]
+            if enrolled >= TEST_RECIPIENT_LIMITS.get(district, 0):
+                print(
+                    f"Refusing: the approved test audience allows "
+                    f"{TEST_RECIPIENT_LIMITS.get(district, 0)} recipient(s) in {district}.",
+                    file=sys.stderr,
+                )
+                return 2
+            existing = conn.execute(
+                "SELECT id, role, ds_id, is_demo, provenance FROM users WHERE phone = ?", (phone,)
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance, name) "
+                    "VALUES (?, 'farmer', ?, ?, 0, ?, ?)",
+                    (phone, ds_id, hash_password(secrets.token_urlsafe(32)), TEST_RECIPIENT, args.name),
+                )
+            elif (existing["role"], existing["is_demo"], existing["provenance"], existing["ds_id"]) != (
+                "farmer", 0, TEST_RECIPIENT, ds_id,
+            ):
+                print(
+                    f"Refusing: {_masked(phone)} already belongs to another account "
+                    f"(user {existing['id']}, {existing['ds_id']}); left unchanged.",
+                    file=sys.stderr,
+                )
+                return 2
+            conn.execute(
+                "UPDATE users SET phone_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
+                "sms_consent_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
+                "verification_evidence = ? WHERE phone = ?",
+                (evidence[:300], phone),
+            )
+    finally:
+        conn.close()
+    print(f"Test recipient {_masked(phone)} enrolled in {ds_id}. No message was sent.")
+    return 0
+
+
+def cmd_revoke_test_recipients(_args: argparse.Namespace) -> int:
+    """Withdraw consent from every test recipient. Other accounts are untouched."""
+    conn = get_connection()
+    try:
+        init_schema(conn)
+        with conn:
+            revoked = conn.execute(
+                "UPDATE users SET sms_consent_at = NULL WHERE provenance = ? "
+                "AND sms_consent_at IS NOT NULL",
+                (TEST_RECIPIENT,),
+            ).rowcount
+    finally:
+        conn.close()
+    print(f"Consent withdrawn for {revoked} test recipient(s).")
+    return 0
+
+
+def cmd_preview_recipients(args: argparse.Namespace) -> int:
+    """Show who a production officer's alert for one DS would reach. Sends nothing."""
+    ds_id = args.ds.strip().upper()
+    if ds_id not in VALID_DS_IDS:
+        print(f"{ds_id} is not a pilot DS division.", file=sys.stderr)
+        return 2
+    conn = get_connection()
+    try:
+        init_schema(conn)
+        rows = conn.execute(
+            "SELECT phone, phone_verified_at, sms_consent_at, provenance FROM users "
+            "WHERE role = 'farmer' AND ds_id = ? AND is_demo = 0 ORDER BY id",
+            (ds_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    eligible = 0
+    for row in rows:
+        allowed, reason = recipient_eligibility(row)
+        eligible += allowed
+        print(f"  {_masked(row['phone'])}  {'ELIGIBLE' if allowed else 'excluded: ' + str(reason)}")
+    print(f"{ds_id}: {eligible} of {len(rows)} production farmer(s) eligible for a real message.")
+    configured = bool(
+        settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number
+    )
+    print(
+        f"Gates: SMS_DRY_RUN={int(settings.sms_dry_run)} "
+        f"SMS_REAL_SEND_APPROVED={int(settings.sms_real_send_approved)} "
+        f"DEMO_MODE={int(settings.demo_mode)} twilio_configured={int(configured)}"
+    )
+    return 0
+
+
+def cmd_auto_alert_cycle(args: argparse.Namespace) -> int:
+    """One automatic-alert cycle. Without --send it only reports decisions."""
+    from . import auto_alerts
+
+    conn = get_connection()
+    try:
+        init_schema(conn)
+    finally:
+        conn.close()
+    print(json.dumps(auto_alerts.run_cycle(send=args.send), indent=2))
+    return 0
+
+
+def cmd_warm_weather(_args: argparse.Namespace) -> int:
+    """Store the ten-year rainfall baseline of every DS, for risk without the archive.
+
+    Risk needs this baseline. Once stored in the database it is not downloaded
+    again, so offline (fallback weather) risk can still be computed. Reads public
+    Open-Meteo data only, one division at a time.
+    """
+    from . import weather_service
+
+    conn = get_connection()
+    try:
+        init_schema(conn)
+    finally:
+        conn.close()
+    missing = []
+    for ds_id in sorted(VALID_DS_IDS):
+        history, _ = weather_service.get_history(ds_id, None)
+        stored = history is not None and history.get("monthly_avg_rain_mm") is not None
+        print(f"  {ds_id}: {'baseline stored' if stored else 'UNAVAILABLE'}")
+        if not stored:
+            missing.append(ds_id)
+    print(f"{len(VALID_DS_IDS) - len(missing)} of {len(VALID_DS_IDS)} baselines in {settings.db_path}")
+    return 1 if missing else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="backend.manage")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -236,6 +407,26 @@ def main(argv: list[str] | None = None) -> int:
     p_inv.add_argument("--ds", required=True)
     p_inv.add_argument("--hours", type=int, default=48)
     p_inv.set_defaults(func=cmd_issue_invite)
+    p_enr = sub.add_parser("enroll-test-recipient", help="Record a consenting SMS test recipient")
+    p_enr.add_argument("--phone", required=True)
+    p_enr.add_argument("--ds", required=True)
+    p_enr.add_argument("--name", default=None)
+    p_enr.add_argument("--confirm-consent", action="store_true")
+    p_enr.add_argument("--evidence", default=None, help="How ownership was verified")
+    p_enr.set_defaults(func=cmd_enroll_test_recipient)
+    sub.add_parser("revoke-test-recipients", help="Withdraw all test recipients' consent").set_defaults(
+        func=cmd_revoke_test_recipients
+    )
+    p_pre = sub.add_parser("preview-recipients", help="List who a real DS alert would reach")
+    p_pre.add_argument("--ds", required=True)
+    p_pre.set_defaults(func=cmd_preview_recipients)
+    sub.add_parser("warm-weather", help="Store all ten-year rainfall baselines").set_defaults(
+        func=cmd_warm_weather
+    )
+    p_auto = sub.add_parser("auto-alert-cycle", help="Evaluate automatic alerts once")
+    p_auto.add_argument("--send", action="store_true",
+                        help="Dispatch eligible alerts (dry run unless every SMS gate is open)")
+    p_auto.set_defaults(func=cmd_auto_alert_cycle)
     args = parser.parse_args(argv)
     return args.func(args)
 

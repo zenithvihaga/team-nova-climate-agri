@@ -88,6 +88,11 @@ class Settings:
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_from_number: str = ""
+    sms_inbound_url: str = ""
+    trust_proxy_headers: bool = False
+    auto_alerts_enabled: bool = False
+    auto_alerts_interval_min: int = 30
+    auto_alert_lang: str = "si"
 
     def __init__(self) -> None:
         _load_dotenv_if_allowed()
@@ -99,6 +104,9 @@ class Settings:
         self.nova_ai_path = os.getenv("NOVA_AI_PATH", str(_REPO_ROOT / "ai"))
         raw_cors = os.getenv("CORS_ORIGINS", "http://localhost:5173")
         self.cors_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
+        # Credentialed CORS with a wildcard would reflect any website's origin.
+        if "*" in self.cors_origins:
+            raise RuntimeError("CORS_ORIGINS must list exact origins; '*' is not allowed")
         # Real SMS only when SMS_DRY_RUN is exactly "0".
         self.sms_dry_run = os.getenv("SMS_DRY_RUN", "1").strip() != "0"
         # Second, independent gate (QA007-C05). Clearing SMS_DRY_RUN alone must not
@@ -114,13 +122,27 @@ class Settings:
         self.risk_sms_threshold = _int_env("RISK_SMS_THRESHOLD", 80, 0, 100)
         ai_mode = os.getenv("AI_MODE", "auto").strip().lower()
         self.ai_mode = ai_mode if ai_mode in ("auto", "live", "cache") else "auto"
-        self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        # Empty means "use the model M1 configures in nova_ai.config".
+        self.gemini_model = os.getenv("GEMINI_MODEL", "").strip()
         self.ai_timeout_s = _int_env("AI_TIMEOUT_S", 12, 1, 120)
         self.weather_timeout_s = _int_env("WEATHER_TIMEOUT_S", 8, 1, 60)
         self.max_upload_bytes = _int_env("MAX_UPLOAD_BYTES", 5 * 1024 * 1024, 1024, 20 * 1024 * 1024)
         self.twilio_account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
         self.twilio_auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
         self.twilio_from_number = os.getenv("TWILIO_FROM_NUMBER", "")
+        # Exact public URL of POST /api/sms/inbound, as configured at the SMS
+        # provider. The signature is computed over it, so it cannot be derived from
+        # a proxied request. Empty disables the webhook.
+        self.sms_inbound_url = os.getenv("SMS_INBOUND_URL", "").strip()
+        # Only behind one trusted reverse proxy (Cloud Run) that appends the
+        # client address to X-Forwarded-For.
+        self.trust_proxy_headers = _flag("TRUST_PROXY_HEADERS", "0")
+        # Automatic alert loop: off unless explicitly enabled. Real delivery still
+        # needs every SMS gate.
+        self.auto_alerts_enabled = _flag("AUTO_ALERTS_ENABLED", "0")
+        self.auto_alerts_interval_min = _int_env("AUTO_ALERTS_INTERVAL_MIN", 30, 5, 24 * 60)
+        alert_lang = os.getenv("AUTO_ALERT_LANG", "si").strip().lower()
+        self.auto_alert_lang = alert_lang if alert_lang in ("si", "ta", "en") else "si"
 
 
 settings = Settings()

@@ -15,7 +15,7 @@ import sqlite3
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, StrictBool
 
 from ..config import settings
 from ..constants import VALID_DS_IDS
@@ -54,6 +54,19 @@ _INVALID_CREDENTIALS = "Invalid credentials"
 
 
 def _client_ip(request: Request) -> str:
+    """Rate-limit key for the caller.
+
+    Behind a reverse proxy every request arrives from the proxy's address, which
+    would put all users in one bucket. With TRUST_PROXY_HEADERS=1 the LAST
+    X-Forwarded-For entry is used: the proxy appends it, whereas earlier entries
+    are whatever the client sent. All header lines are joined first, because a
+    client can send its own line ahead of the proxy's.
+    """
+    if settings.trust_proxy_headers:
+        lines = request.headers.getlist("x-forwarded-for")
+        forwarded = ",".join(lines).split(",")[-1].strip()
+        if forwarded:
+            return forwarded
     return request.client.host if request.client else "unknown"
 
 
@@ -112,6 +125,9 @@ class FarmerRegisterRequest(BaseModel):
     password: str = Field(max_length=128, examples=["NovaFarmer#2026"])
     ds_id: str = Field(max_length=16, examples=["KAL-BUL"])
     name: str | None = Field(default=None, max_length=80, examples=["K. Perera"])
+
+    # Explicit opt-in only: a real JSON boolean, default no consent.
+    sms_consent: StrictBool = False
 
     @field_validator("phone", "password", "ds_id")
     @classmethod
@@ -272,10 +288,13 @@ def farmer_register(body: FarmerRegisterRequest, request: Request) -> JSONRespon
     try:
         try:
             with conn:
+                # Consent is recorded as given. It is not proof of ownership, so
+                # phone_verified_at is never set here.
                 user_id: int = conn.execute(
-                    "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance, name) "
-                    "VALUES (?, 'farmer', ?, ?, 1, 'self_registered_unverified', ?)",
-                    (body.phone, body.ds_id, pw_hash, body.name),
+                    "INSERT INTO users (phone, role, ds_id, pw_hash, is_demo, provenance, name, "
+                    "sms_consent_at) VALUES (?, 'farmer', ?, ?, 1, 'self_registered_unverified', ?, "
+                    "CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END)",
+                    (body.phone, body.ds_id, pw_hash, body.name, body.sms_consent),
                 ).lastrowid  # type: ignore[assignment]
         except sqlite3.IntegrityError:
             # Phone is UNIQUE. Status kept at 409 to match officer-claim behaviour.
@@ -295,6 +314,8 @@ def farmer_register(body: FarmerRegisterRequest, request: Request) -> JSONRespon
             "ds_id": body.ds_id,
             "account_type": "demo",
             "verification_status": "unverified",
+            "sms_consent": body.sms_consent,
+            "phone_verified": False,
             "note": (
                 "Demo identity. Verified farmer registration is pending the "
                 "production registration contract."

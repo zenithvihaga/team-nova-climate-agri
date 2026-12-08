@@ -306,6 +306,25 @@ def test_all_twelve_pinned_m4_files_are_schema_compatible(tmp_path, monkeypatch)
         source_file = Path(source) / f"weather_{ds_id}.json"
         assert source_file.is_file(), ds_id
         (folder / source_file.name).write_bytes(source_file.read_bytes())
+        raw = json.loads(source_file.read_text(encoding="utf-8"))
+        pinned = raw.get("data", raw)
+        # Evaluate each file as of its own timestamp so the result does not depend on today.
+        made = datetime.fromisoformat(pinned.get("generated_at") or pinned.get("fetched_at"))
+
+        class PinnedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return made.astimezone(tz) if tz else made.replace(tzinfo=None)
+
+        monkeypatch.setattr(ws, "datetime", PinnedClock)
         result = ws._load_fallback_file(ds_id)
+        monkeypatch.setattr(ws, "datetime", datetime)
         assert result is not None, ds_id
-        assert result["hourly_72h"] == [], ds_id
+        # M4 ships either the raw format (no hourly series) or the normalized 72h format.
+        if "hourly_72h" not in pinned:
+            assert result["hourly_72h"] == [], ds_id
+        else:
+            first = made.astimezone(ws.COLOMBO_TZ).replace(minute=0, second=0, microsecond=0)
+            expected = [h for h in pinned["hourly_72h"] if datetime.fromisoformat(h["time"]) >= first]
+            assert len(expected) >= 48, ds_id
+            assert result["hourly_72h"] == expected, ds_id

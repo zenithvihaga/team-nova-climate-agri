@@ -9,6 +9,7 @@ BACKEND_MODULES = [
     "backend.config",
     "backend.constants",
     "backend.envelope",
+    "backend.body_limit",
     "backend.datasets",
     "backend.phone",
     "backend.db",
@@ -28,10 +29,12 @@ BACKEND_MODULES = [
     "backend.ai_adapter",
     # rain_guard reads weather_service and ai_adapter, so it reloads after both.
     "backend.rain_guard",
+    "backend.triage_service",
     "backend.crop_balance",
     "backend.rescue_plans",
     "backend.flood_simulation",
     "backend.dashboard",
+    "backend.risk_alerts",
     "backend.auto_alerts",
     "backend.routes.auth",
     "backend.routes.weather",
@@ -42,6 +45,8 @@ BACKEND_MODULES = [
     "backend.routes.todos",
     "backend.routes.officer",
     "backend.routes.demo",
+    "backend.routes.sms_inbound",
+    "backend.routes.rescue",
     "backend.main",
     "backend.manage",
 ]
@@ -64,6 +69,7 @@ def reload_backend(monkeypatch, tmp_path, **env) -> None:
         "OFFICER_INVITES_ENABLED": "0",
         "NOVA_DATA_DIR": str(tmp_path / "data"),
         "SMS_COOLDOWN_MIN": "30",
+        "AUTO_ALERTS_ENABLED": "0",
         "TWILIO_ACCOUNT_SID": "",
         "TWILIO_AUTH_TOKEN": "",
         "TWILIO_FROM_NUMBER": "",
@@ -96,12 +102,11 @@ def seed_user(phone: str, role: str, ds_id: str, *, is_demo: int = 1, password: 
 
 
 def make_sms_eligible(*phones: str) -> None:
-    """Mark accounts as verified and consenting, for real-delivery tests only.
+    """Make accounts approved test recipients, for real-delivery tests only.
 
-    No API or CLI sets these columns: there is no approved verification or
-    consent flow yet (QA007-C05), so production code leaves every account
-    ineligible. A test that wants to exercise the send path must say so
-    explicitly here, which keeps the fail-closed default visible.
+    In production only ``manage enroll-test-recipient`` does this. A test that
+    wants to exercise the send path must say so explicitly here, which keeps the
+    fail-closed default visible.
     """
     from backend.db import get_connection
 
@@ -111,7 +116,8 @@ def make_sms_eligible(*phones: str) -> None:
             for phone in phones:
                 conn.execute(
                     "UPDATE users SET phone_verified_at = '2026-12-07T00:00:00Z', "
-                    "sms_consent_at = '2026-12-07T00:00:00Z' WHERE phone = ?",
+                    "sms_consent_at = '2026-12-07T00:00:00Z', provenance = 'test_recipient' "
+                    "WHERE phone = ?",
                     (phone,),
                 )
     finally:

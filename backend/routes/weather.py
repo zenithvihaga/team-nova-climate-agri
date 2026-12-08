@@ -30,7 +30,8 @@ def _payload_or_error(ds_id: str, *, include_history: bool) -> dict | JSONRespon
 def get_weather(ds_id: str) -> JSONResponse:
     """Public. Live/cached/stale/fallback weather, 72h hourly, history and spray window.
 
-    risk_pct / hazard / eta_hours are always null until a deterministic formula is approved.
+    risk_pct / hazard / eta_hours come from the deterministic prototype rule set and
+    are null when risk_status is 'stale' or 'unavailable'.
     """
     payload = _payload_or_error(ds_id, include_history=True)
     if isinstance(payload, JSONResponse):

@@ -1,8 +1,9 @@
 """SMS encoding, segmentation, cooldown and dispatch.
 
 Real SMS is sent ONLY when every condition holds:
-  SMS_DRY_RUN=0, DEMO_MODE!=1, the officer is a production identity, and all
-  Twilio credentials are configured. Otherwise the dispatch is a dry run that
+  SMS_DRY_RUN=0, SMS_REAL_SEND_APPROVED=1, DEMO_MODE!=1, the officer is a
+  production identity, all Twilio credentials are configured, and the recipient
+  passes recipient_eligibility(). Otherwise the dispatch is a dry run that
   records counts but contacts no provider.
 """
 
@@ -38,6 +39,8 @@ _RAW_MM_RE = re.compile(
 _CONTROL_RE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
 
 ACTIVE_STATUSES = ("dispatching", "dry_run", "sent", "partial")
+TEST_RECIPIENT_PROVENANCE = "test_recipient"
+PROVIDER_TIMEOUT_S = 15
 
 
 class SmsValidationError(ValueError):
@@ -89,6 +92,11 @@ def _parse(ts: str) -> datetime:
     raise ValueError(f"unparseable timestamp {ts!r}")
 
 
+def inbound_configured() -> bool:
+    """The reply webhook works only with a signing token and its public URL."""
+    return bool(settings.twilio_auth_token and settings.sms_inbound_url)
+
+
 def real_sms_allowed(officer_is_demo: bool) -> bool:
     """True only when every independent gate for real delivery is open.
 
@@ -109,18 +117,19 @@ def recipient_eligibility(row: sqlite3.Row | dict) -> tuple[bool, str | None]:
 
     A probe selected a production-labelled account whose number was one of M4's
     synthetic placeholders, so account class alone is not a sufficient test
-    (QA-007 P1-E). Three independent conditions must hold:
+    (QA-007 P1-E). Independent conditions that must all hold:
 
     * the number is not a documented synthetic placeholder -- checked first and
       regardless of ``is_demo``, because nobody has shown those numbers are
       unassigned;
+    * the account is an approved controlled-test recipient (enrolled with
+      ``manage enroll-test-recipient``, at most two in Kalutara and one in
+      Anuradhapura);
     * phone ownership has been verified (``phone_verified_at``);
     * the farmer has consented to alerts (``sms_consent_at``).
 
-    No approved verification or consent flow exists yet, so both columns are NULL
-    for every account and this function currently rejects everyone. That is the
-    intended fail-closed state: dry-run keeps working, real delivery selects
-    nobody.
+    Ordinary registration records consent only, never ownership, so it can never
+    make an account eligible for real delivery.
     """
     phone_value = row["phone"] if not isinstance(row, dict) else row.get("phone")
     if is_synthetic_placeholder(phone_value):
@@ -131,6 +140,8 @@ def recipient_eligibility(row: sqlite3.Row | dict) -> tuple[bool, str | None]:
         return False, "phone_ownership_unverified"
     if not _value(row, "sms_consent_at"):
         return False, "no_sms_consent"
+    if _value(row, "provenance") != TEST_RECIPIENT_PROVENANCE:
+        return False, "not_an_approved_test_recipient"
     return True, None
 
 
@@ -144,10 +155,13 @@ def _value(row: sqlite3.Row | dict, key: str) -> object:
         return None
 
 
-def _twilio_client_factory():  # pragma: no cover - replaced in tests, never used in dry run
+def _twilio_client_factory():  # replaced in tests, never used in dry run
+    from twilio.http.http_client import TwilioHttpClient
     from twilio.rest import Client
 
-    return Client(settings.twilio_account_sid, settings.twilio_auth_token)
+    # The library's default has no timeout. No automatic retry: it could send twice.
+    return Client(settings.twilio_account_sid, settings.twilio_auth_token,
+                  http_client=TwilioHttpClient(timeout=PROVIDER_TIMEOUT_S))
 
 
 class CooldownActive(Exception):
@@ -183,7 +197,8 @@ class ProviderNotConfigured(Exception):
     pass
 
 
-def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, lang: str) -> dict:
+def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, lang: str,
+             *, auto_event_key: str | None = None) -> dict:
     """Reserve a dispatch slot atomically, then send (or dry-run) to DS farmers."""
     ds_id = officer["ds_id"]
     is_demo = 1 if officer["is_demo"] else 0
@@ -203,7 +218,7 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
                 conn.execute("ROLLBACK")
                 raise CooldownActive(until)
             candidates = conn.execute(
-                "SELECT phone, phone_verified_at, sms_consent_at FROM users "
+                "SELECT phone, phone_verified_at, sms_consent_at, provenance FROM users "
                 "WHERE role = 'farmer' AND ds_id = ? AND is_demo = ? ORDER BY id",
                 (ds_id, is_demo),
             ).fetchall()
@@ -223,10 +238,13 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
             status = "dispatching" if phones else "no_recipients"
             dispatch_id = conn.execute(
                 "INSERT INTO sms_log (ds_id, officer_id, message, recipient_count, sent_at, lang, encoding, "
-                "segments, status, dry_run, is_demo, message_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "segments, status, dry_run, is_demo, message_hash, auto_event_key) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (ds_id, officer["user_id"], message, len(phones), _iso(now), lang, info["encoding"],
                  info["segments"], status, 0 if real else 1, is_demo,
-                 hashlib.sha256(message.encode("utf-8")).hexdigest()),
+                 hashlib.sha256(message.encode("utf-8")).hexdigest(),
+                 # A dispatch that reached nobody must not consume the event.
+                 auto_event_key if phones else None),
             ).lastrowid
             conn.execute("COMMIT")
         except CooldownActive:
@@ -240,8 +258,12 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
     sent = failed = 0
     if phones:
         if real:
-            client = _twilio_client_factory()
-            for phone in phones:
+            try:
+                client = _twilio_client_factory()
+            except Exception as exc:  # noqa: BLE001 - the dispatch row must still be closed
+                logger.error("SMS provider client unavailable: %s", type(exc).__name__)
+                client, failed = None, len(phones)
+            for phone in phones if client is not None else ():
                 # Defence in depth: the provider is never handed a placeholder or
                 # non-canonical number even if the selection query changes.
                 if is_synthetic_placeholder(phone) or not is_canonical(phone):

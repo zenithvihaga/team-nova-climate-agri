@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -7,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from . import auto_alerts
+from .body_limit import BodySizeLimit
 from .config import settings
 from .db import get_connection, init_schema
 from .deps import AuthException
@@ -18,10 +21,24 @@ from .routes.demo import router as demo_router
 from .routes.features import router as features_router
 from .routes.officer import router as officer_router
 from .routes.plots import router as plots_router
+from .routes.rescue import router as rescue_router
+from .routes.sms_inbound import router as sms_inbound_router
 from .routes.todos import router as todos_router
 from .routes.weather import router as weather_router
 
 logger = logging.getLogger(__name__)
+
+
+async def _auto_alert_loop() -> None:
+    """One cycle per interval. Cycles never overlap and failures never stop it."""
+    while True:
+        try:
+            result = await asyncio.to_thread(auto_alerts.run_cycle, send=True)
+            logger.info("Automatic alert cycle %s: %d dispatch result(s)",
+                        result["status"], len(result["dispatches"]))
+        except Exception:  # noqa: BLE001
+            logger.exception("Automatic alert cycle failed")
+        await asyncio.sleep(settings.auto_alerts_interval_min * 60)
 
 
 @asynccontextmanager
@@ -35,7 +52,17 @@ async def lifespan(app: FastAPI):
         logger.warning("DEMO_MODE=1: demo identities are active; never use this mode in production")
     if not settings.sms_dry_run:
         logger.warning("SMS_DRY_RUN=0: real SMS may be sent for production officers")
-    yield
+    task = None
+    if settings.auto_alerts_enabled:
+        logger.warning("AUTO_ALERTS_ENABLED=1: automatic alert loop started")
+        task = asyncio.create_task(_auto_alert_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
@@ -49,6 +76,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Added before CORS so that CORS stays outermost and a 413 is readable by the browser.
+app.add_middleware(BodySizeLimit, max_upload_bytes=settings.max_upload_bytes)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -66,6 +95,8 @@ app.include_router(plots_router)
 app.include_router(todos_router)
 app.include_router(officer_router)
 app.include_router(demo_router)
+app.include_router(sms_inbound_router)
+app.include_router(rescue_router)
 
 
 @app.exception_handler(AuthException)

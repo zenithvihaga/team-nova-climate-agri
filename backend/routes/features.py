@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import math
 import re
 import sqlite3
@@ -6,15 +7,19 @@ import sqlite3
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .. import dashboard, risk, tasks
-from ..constants import SL_LAT_RANGE, SL_LON_RANGE
+from .. import dashboard, risk, tasks, triage_service
+from ..constants import MAX_DB_ID, SL_LAT_RANGE, SL_LON_RANGE
 from ..db import get_connection
 from ..deps import get_current_user, require_farmer, require_officer
 from ..envelope import error, ok
 from ..impact import compute_impact
 from ..uploads import UploadRejected, read_image
 from ..weather_service import ds_catalog
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["features"])
 
@@ -114,7 +119,47 @@ def _report_row_to_dict(row: sqlite3.Row) -> dict:
         "has_photo": row["photo_sha256"] is not None,
         "photo_sha256": row["photo_sha256"],
         "assessment_status": row["assessment_status"],
+        # AI triage (decision support). Null unless assessment_status is 'completed';
+        # 'reason' also explains an 'unavailable' assessment.
+        "urgency": row["triage_urgency"],
+        "reason": row["triage_reason"],
+        "priority_score": row["triage_priority_score"],
     }
+
+
+def _store_and_triage(user: dict, body: DamageReportRequest, photo: tuple) -> sqlite3.Row:
+    """Commit the report, then triage it with no connection open.
+
+    A failure after the commit never fails the request: the farmer's report is
+    already stored, so the response reports whatever state was reached.
+    """
+    conn = get_connection()
+    try:
+        with conn:
+            row_id: int = conn.execute(
+                "INSERT INTO damage_reports "
+                "(user_id, ds_id, description, crop_id, acres_affected, gn_name, "
+                " lat, lon, photo_sha256, photo_mime, photo_bytes, assessment_status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (user["user_id"], user["ds_id"], body.description, body.crop_id,
+                 body.acres_affected, body.gn_name, body.lat, body.lon,
+                 *photo, triage_service.STATUS_PENDING),
+            ).lastrowid  # type: ignore[assignment]
+        row = conn.execute("SELECT * FROM damage_reports WHERE id = ?", (row_id,)).fetchone()
+    finally:
+        conn.close()
+
+    outcome = triage_service.assess(
+        description=body.description,
+        crop_id=body.crop_id,
+        acres_affected=body.acres_affected,
+        ds_id=user["ds_id"],
+    )
+    try:
+        return triage_service.record(row_id, outcome)
+    except sqlite3.Error as exc:
+        logger.warning("Could not store triage for report %s: %s", row_id, type(exc).__name__)
+        return row
 
 
 def _blank_to_none(value: object) -> str | None:
@@ -168,6 +213,8 @@ async def create_damage_report(
     else:
         try:
             raw = await request.json()
+        except StarletteHTTPException:  # body-size limit: keep its 413
+            raise
         except Exception:  # noqa: BLE001 - malformed or missing JSON body
             return JSONResponse(
                 status_code=422,
@@ -188,21 +235,10 @@ async def create_damage_report(
             message += ": " + ", ".join(fields[:5])
         return JSONResponse(status_code=422, content=error("VALIDATION_ERROR", message))
 
-    conn = get_connection()
-    try:
-        with conn:
-            row_id: int = conn.execute(
-                "INSERT INTO damage_reports "
-                "(user_id, ds_id, description, crop_id, acres_affected, gn_name, "
-                " lat, lon, photo_sha256, photo_mime, photo_bytes) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (user["user_id"], user["ds_id"], body.description, body.crop_id,
-                 body.acres_affected, body.gn_name, body.lat, body.lon,
-                 photo_sha256, photo_mime, photo_bytes),
-            ).lastrowid  # type: ignore[assignment]
-        row = conn.execute("SELECT * FROM damage_reports WHERE id = ?", (row_id,)).fetchone()
-    finally:
-        conn.close()
+    # Blocking (database and AI): keep the event loop free.
+    row = await run_in_threadpool(
+        _store_and_triage, user, body, (photo_sha256, photo_mime, photo_bytes)
+    )
     return JSONResponse(status_code=201, content=ok(_report_row_to_dict(row)))
 
 
@@ -252,6 +288,7 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
         map_view = dashboard.ds_markers(conn, user)
         queue = dashboard.relief_queue(conn, user)
         stats = dashboard.sms_stats(conn, user)
+        replies = dashboard.sms_replies(conn, user)
     finally:
         conn.close()
 
@@ -278,6 +315,7 @@ def officer_dashboard(user: dict = Depends(require_officer)) -> JSONResponse:
             "relief_queue_order": dashboard.QUEUE_ORDER,
             "impact_totals": dashboard.impact_totals(completed),
             "sms_stats": stats,
+            "sms_replies": replies,
         }),
     )
 
@@ -295,7 +333,7 @@ def get_damage_report(report_id: int, user: dict = Depends(get_current_user)) ->
     cannot be probed across divisions. The officer's claim code -- a credential
     -- is never part of the slip, unlike the mock fixture.
     """
-    if report_id <= 0:
+    if not 0 < report_id <= MAX_DB_ID:
         return JSONResponse(status_code=404, content=error("NOT_FOUND", "Damage report not found"))
     conn = get_connection()
     try:
@@ -333,9 +371,10 @@ def get_damage_report(report_id: int, user: dict = Depends(get_current_user)) ->
                 "gn_name": row["gn_name"],
                 "crop_id": row["crop_id"],
                 "acres_affected": row["acres_affected"],
-                # No approved link between a report and a hazard, and no triage.
+                # No approved link between a report and a hazard.
                 "hazard": None,
-                "triage_priority": None,
+                # AI suggestion only; the slip still requires officer verification.
+                "triage_priority": row["triage_urgency"],
                 "assessment_status": row["assessment_status"],
                 "reported_at": row["reported_at"],
                 "slip_status": "requires_officer_verification",
@@ -349,27 +388,24 @@ def get_damage_report(report_id: int, user: dict = Depends(get_current_user)) ->
 # ---------------------------------------------------------------------------
 
 class TodoCompleteRequest(BaseModel):
-    """Only a server-issued task id is accepted (QA-007 P0-A).
+    """A server-issued task id, as ``task_id`` or ``todo_id`` (QA-007 P0-A).
 
-    ``action`` and ``acres`` used to be client-supplied and were credited as
-    given; they are now rejected rather than ignored, so a caller still sending
-    the old body gets a clear error instead of silently losing the values it
-    believes it submitted.
+    ``plot_id`` is optional and only checked against the task. ``action`` and
+    ``acres`` are declared so that sending them is an explicit error instead of a
+    silently ignored value.
     """
 
-    task_id: int = Field(examples=[1], description="Task id from GET /api/todos/{plot_id}")
-    # Retired fields, declared only so that still sending them is an explicit
-    # error instead of a silently ignored value.
+    task_id: int | None = Field(default=None, gt=0, le=MAX_DB_ID, examples=[1],
+                                description="Task id from GET /api/todos/{plot_id}")
+    todo_id: int | None = Field(default=None, gt=0, le=MAX_DB_ID, description="Alias of task_id")
+    plot_id: int | None = Field(default=None, gt=0, le=MAX_DB_ID,
+                                description="Optional consistency check")
     action: str | None = None
     acres: float | None = None
-    plot_id: int | None = None
 
-    @field_validator("task_id")
-    @classmethod
-    def task_id_positive(cls, v: int) -> int:
-        if v <= 0:
-            raise ValueError("task_id must be a positive integer")
-        return v
+    @property
+    def identifier(self) -> int | None:
+        return self.task_id if self.task_id is not None else self.todo_id
 
 
 def _retired_fields_message(fields: list[str]) -> str:
@@ -393,7 +429,9 @@ def _task_response(row: sqlite3.Row, task: sqlite3.Row, already: bool) -> dict:
         "impact": compute_impact(row["acres"]),
         "impact_basis": "model_estimate",
         "already_completed": already,
-        "repeat_policy": tasks.REPEAT_POLICY_STATUS,
+        "todo_id": task["id"],
+        "task_date": task["task_date"],
+        "repeat_policy": tasks.REPEAT_POLICY,
     }
 
 
@@ -414,12 +452,20 @@ def todo_complete(
     increase any total -- the issued task moves from 'open' to 'completed' in a
     conditional UPDATE and a unique index guarantees one credited row per task.
     """
-    supplied = [f for f in ("action", "acres", "plot_id") if getattr(body, f) is not None]
+    supplied = [f for f in ("action", "acres") if getattr(body, f) is not None]
+    task_id = body.identifier
+    problem = None
+    if task_id is None:
+        problem = "task_id (or todo_id) from GET /api/todos/{plot_id} is required"
+    elif body.todo_id not in (None, task_id):
+        problem = "task_id and todo_id do not match"
     if supplied:
         return JSONResponse(
             status_code=422,
             content=error("VALIDATION_ERROR", _retired_fields_message(supplied)),
         )
+    if problem:
+        return JSONResponse(status_code=422, content=error("VALIDATION_ERROR", problem))
     if idempotency_key is not None and not _IDEMPOTENCY_RE.match(idempotency_key):
         return JSONResponse(
             status_code=422,
@@ -435,7 +481,7 @@ def todo_complete(
                 "SELECT issued_task_id FROM todo_log WHERE user_id = ? AND idempotency_key = ?",
                 (user["user_id"], idempotency_key),
             ).fetchone()
-            if bound is not None and bound["issued_task_id"] != body.task_id:
+            if bound is not None and bound["issued_task_id"] != task_id:
                 return JSONResponse(
                     status_code=409,
                     content=error(
@@ -444,14 +490,29 @@ def todo_complete(
                     ),
                 )
         try:
+            if body.plot_id is not None:
+                owned = tasks.load(conn, user_id=user["user_id"], task_id=task_id)
+                if owned["plot_id"] != body.plot_id:
+                    return JSONResponse(
+                        status_code=409,
+                        content=error("BAD_REQUEST", "plot_id does not match this task"),
+                    )
             row, newly = tasks.complete(
                 conn,
                 user_id=user["user_id"],
-                task_id=body.task_id,
+                task_id=task_id,
                 idempotency_key=idempotency_key,
             )
         except tasks.TaskNotFound:
             return JSONResponse(status_code=404, content=error("NOT_FOUND", "Task not found"))
+        except tasks.TaskExpired:
+            return JSONResponse(
+                status_code=409,
+                content=error(
+                    "BAD_REQUEST",
+                    "This task belongs to an earlier day. Load today's tasks and complete those.",
+                ),
+            )
         except tasks.TaskNotIssuable:
             return JSONResponse(
                 status_code=422,
@@ -460,7 +521,13 @@ def todo_complete(
                     "This task's action is no longer in the approved rule set",
                 ),
             )
-        task = tasks.load(conn, user_id=user["user_id"], task_id=body.task_id)
+        except sqlite3.IntegrityError:
+            # Lost a race on a unique index; the transaction was rolled back.
+            return JSONResponse(
+                status_code=409,
+                content=error("BAD_REQUEST", "This credit or Idempotency-Key already exists"),
+            )
+        task = tasks.load(conn, user_id=user["user_id"], task_id=task_id)
     finally:
         conn.close()
     return JSONResponse(status_code=200, content=ok(_task_response(row, task, not newly)))

@@ -22,8 +22,8 @@ def supply_demand(officer: dict = Depends(require_officer)) -> JSONResponse:
     Regional by nature -- salvage moves surplus between divisions -- so all 12 DS
     are returned. The data is aggregate demo data (no farmer records), and the
     officer's own DS is flagged with in_jurisdiction / involves_jurisdiction.
-    The 10 % classification and the matching rule are proposals and are labelled
-    proposed_pending_approval.
+    The surplus trigger (strictly above 20 %) is ratified; the deficit threshold and
+    the matching rule are proposals, labelled proposed_pending_approval.
     """
     try:
         report = crop_balance.build_report(officer["ds_id"])

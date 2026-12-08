@@ -1,40 +1,32 @@
-"""Automatic risk-alert evaluation (WP-05A). Evaluation only -- never dispatch.
+"""Automatic risk alerts: deterministic eligibility, then the ordinary dispatch.
 
-Approved: automatic SMS triggers on red risk (risk_pct >= RISK_SMS_THRESHOLD,
-default 80; README "Auto-triggers on Red alerts (>=80%)").
+Trigger: a fresh ``computed`` assessment with risk_pct >= 80 (RISK_SMS_THRESHOLD
+may raise the bar, never lower it) and no unresolved question that would change
+the alert. Simulated, stale and unavailable risk never dispatches.
 
-Not approved, so automatic DISPATCH is disabled by construction:
-* the risk formula (B-1) -- no assessment is ever ``computed``;
-* the source of automatic alert wording (explain_risk output, or rescue-plan
-  templates that are still needs_expert_review);
-* which identity an automatic dispatch is attributed to (sms_log.officer_id).
+Dispatch reuses sms.dispatch, which owns jurisdiction, demo/production
+isolation, the 30-minute DS cooldown, recipient eligibility and every real-send
+gate. An automatic alert is attributed to the officer who claimed the DS; a DS
+without an officer is skipped. The same weather snapshot is never sent twice.
 
-This module answers "would DS X be alerted now, and if not, why not?" for every
-division, which is what an operator or QA needs while those decisions are
-pending. It has no code path that sends, queues or schedules a message. When the
-decisions land, an authorised dispatch step reuses sms.dispatch -- which already
-owns jurisdiction, identity class, cooldown, duplicate prevention and recipient
-eligibility -- rather than re-implementing any of them here.
-
-No in-process scheduler is started. On Cloud Run instances scale to zero and
-run in parallel, so an in-process timer would neither fire reliably nor run
-exactly once; the intended trigger is an external scheduler calling one
-authenticated endpoint, guarded by the DS cooldown (see backend/docs/DEPLOYMENT.md).
+Nothing runs unless asked: ``manage auto-alert-cycle --send`` runs one cycle and
+AUTO_ALERTS_ENABLED=1 (default off) starts the loop in main.py.
 """
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
-from . import risk
+from . import risk, risk_alerts, sms
 from .config import settings
+from .db import get_connection
 
-# One switch, off, with the reason in its name. Flipping it is not enough on its
-# own: there is deliberately no dispatch code behind it yet.
-AUTO_DISPATCH_AUTHORIZED = False
+logger = logging.getLogger(__name__)
 
 _cycle_lock = threading.Lock()
 
@@ -51,11 +43,14 @@ class Decision:
         return {
             "ds_id": self.ds_id,
             "would_trigger": self.would_trigger,
-            "dispatch": False,
             "reason": self.reason,
             "risk_pct": self.risk_pct,
             "risk_status": self.risk_status,
         }
+
+
+def threshold_pct() -> int:
+    return max(settings.risk_sms_threshold, risk.RED_PCT)
 
 
 def evaluate(assessment: risk.RiskAssessment, now: datetime | None = None) -> Decision:
@@ -65,43 +60,109 @@ def evaluate(assessment: risk.RiskAssessment, now: datetime | None = None) -> De
 
     if assessment.status == risk.STATUS_SIMULATED:
         return decided(False, "simulated_risk_never_dispatches")
-    if assessment.status == risk.STATUS_PENDING:
-        return decided(False, "risk_formula_pending_approval")
+    if assessment.status == risk.STATUS_STALE:
+        return decided(False, "risk_assessment_stale")
     if assessment.status != risk.STATUS_COMPUTED or not assessment.known:
-        return decided(False, "risk_unknown")
+        return decided(False, "risk_unavailable")
     if not risk.is_fresh(assessment, now):
         return decided(False, "risk_assessment_stale")
-    if assessment.risk_pct < settings.risk_sms_threshold:
+    if assessment.risk_pct < threshold_pct():
         return decided(False, "below_auto_alert_threshold")
-    if not AUTO_DISPATCH_AUTHORIZED:
-        return decided(True, "auto_dispatch_not_authorized")
-    # Unreachable while AUTO_DISPATCH_AUTHORIZED is False; kept explicit so that
-    # authorising it without adding the dispatch step fails loudly in tests.
-    raise NotImplementedError("automatic dispatch step has not been implemented")
+    if assessment.auto_alert_blocked:
+        return decided(False, assessment.auto_alert_blocked)
+    if assessment.hazard not in risk.ENGINE_HAZARDS or (
+            assessment.hazard != "drought" and assessment.eta_hours is None):
+        return decided(False, "risk_incomplete")
+    return decided(True, "eligible")
+
+
+def _officers(conn: sqlite3.Connection, ds_id: str) -> list[dict]:
+    rows = conn.execute(
+        "SELECT u.id, u.is_demo FROM officer_claims c JOIN users u ON u.id = c.user_id "
+        "WHERE c.ds_id = ? AND u.role = 'officer' AND u.ds_id = ? ORDER BY u.is_demo",
+        (ds_id, ds_id),
+    ).fetchall()
+    return [
+        {"user_id": r["id"], "ds_id": ds_id, "is_demo": bool(r["is_demo"])}
+        for r in rows
+        # Demo identities exist only in demo mode.
+        if settings.demo_mode or not r["is_demo"]
+    ]
+
+
+def _dispatch(assessment: risk.RiskAssessment) -> list[dict]:
+    lang = settings.auto_alert_lang
+    try:
+        text, info = risk_alerts.message(assessment, lang)
+    except (risk.RiskUnavailable, sms.SmsValidationError) as exc:
+        return [{"ds_id": assessment.ds_id, "outcome": "message_unavailable", "detail": str(exc)}]
+    results = []
+    conn = get_connection()
+    try:
+        officers = _officers(conn, assessment.ds_id)
+        if not officers:
+            return [{"ds_id": assessment.ds_id, "outcome": "no_officer_for_division"}]
+        for officer in officers:
+            base = {"ds_id": assessment.ds_id, "is_demo": officer["is_demo"]}
+            key = (f"{assessment.ds_id}:{int(officer['is_demo'])}:"
+                   f"{assessment.hazard}:{assessment.assessed_at}")
+            if conn.execute("SELECT 1 FROM sms_log WHERE auto_event_key = ?", (key,)).fetchone():
+                results.append({**base, "outcome": "already_alerted_for_this_forecast"})
+                continue
+            try:
+                sent = sms.dispatch(conn, officer, text, info, lang, auto_event_key=key)
+            except sms.CooldownActive:
+                results.append({**base, "outcome": "cooldown_active"})
+            except sms.ProviderNotConfigured:
+                results.append({**base, "outcome": "provider_not_configured"})
+            except sqlite3.IntegrityError:
+                results.append({**base, "outcome": "already_alerted_for_this_forecast"})
+            else:
+                results.append({
+                    **base,
+                    "outcome": sent["status"],
+                    "dispatch_id": sent["dispatch_id"],
+                    "dry_run": sent["dry_run"],
+                    "recipient_count": sent["recipient_count"],
+                })
+    finally:
+        conn.close()
+    return results
 
 
 def run_cycle(
     assess_all: Callable[[], dict[str, risk.RiskAssessment]] = risk.assess_all,
     now: datetime | None = None,
+    *,
+    send: bool = False,
 ) -> dict:
-    """Evaluate every DS once. Overlapping cycles are skipped, never queued."""
+    """Evaluate every DS once; dispatch only when ``send``. Overlaps are skipped."""
     if not _cycle_lock.acquire(blocking=False):
-        return {"status": "skipped_overlap", "decisions": [], "dispatched": 0}
+        return {"status": "skipped_overlap", "decisions": [], "dispatches": []}
     try:
         now = now or datetime.now(tz=timezone.utc)
         try:
             assessments = assess_all()
         except Exception as exc:  # noqa: BLE001 - a failed input source fails the cycle closed
             return {"status": "assessment_failed", "error": type(exc).__name__,
-                    "decisions": [], "dispatched": 0}
-        decisions = [evaluate(a, now).as_dict() for _, a in sorted(assessments.items())]
+                    "decisions": [], "dispatches": []}
+        decisions, dispatches = [], []
+        for _, assessment in sorted(assessments.items()):
+            decision = evaluate(assessment, now)
+            decisions.append(decision.as_dict())
+            if send and decision.would_trigger:
+                try:
+                    dispatches.extend(_dispatch(assessment))
+                except Exception as exc:  # noqa: BLE001 - one DS must not stop the others
+                    logger.exception("Automatic alert failed for %s", assessment.ds_id)
+                    dispatches.append({"ds_id": assessment.ds_id, "outcome": "error",
+                                       "detail": type(exc).__name__})
         return {
             "status": "evaluated",
             "evaluated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "threshold_pct": settings.risk_sms_threshold,
-            "auto_dispatch_authorized": AUTO_DISPATCH_AUTHORIZED,
+            "threshold_pct": threshold_pct(),
             "decisions": decisions,
-            "dispatched": 0,
+            "dispatches": dispatches,
         }
     finally:
         _cycle_lock.release()

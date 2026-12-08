@@ -12,10 +12,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
 
 from .. import rain_guard, todo_rules
 from .. import tasks as tasks_service
+from ..constants import MAX_DB_ID
 from ..db import get_connection
 from ..deps import require_farmer
 from ..envelope import error, ok
@@ -41,19 +41,23 @@ def _owned_plot(user_id: int, plot_id: int) -> dict | None:
 
 
 @router.get("/api/todos/{plot_id}")
-async def plot_todos(
+def plot_todos(
     plot_id: int,
     lang: Literal["si", "ta", "en"] = Query("si"),
     user: dict = Depends(require_farmer),
 ) -> JSONResponse:
-    """Deterministic task list for one of the farmer's own plots."""
-    plot = _owned_plot(user["user_id"], plot_id)
+    """Deterministic task list for one of the farmer's own plots.
+
+    A plain ``def``: the weather evaluation and the task writes both block, and a
+    write waiting for the database lock must not stall the event loop.
+    """
+    plot = _owned_plot(user["user_id"], plot_id) if 0 < plot_id <= MAX_DB_ID else None
     if plot is None:
         return _not_found()
 
-    # The evaluation is blocking; keep the event loop free. The same shared
-    # comparison governs POST /api/plant-doctor, so the two cannot drift apart.
-    guard = await run_in_threadpool(rain_guard.evaluate, user["ds_id"])
+    # The same shared comparison governs POST /api/plant-doctor, so the two
+    # cannot drift apart.
+    guard = rain_guard.evaluate(user["ds_id"])
     weather_known = guard.weather_known
     # Evidence is required here: a missing forecast must not manufacture a task.
     guard_active = guard.active_with_evidence
@@ -82,6 +86,8 @@ async def plot_todos(
                 issued.append({
                     **task,
                     "task_id": row["id"],
+                    "todo_id": row["id"],
+                    "task_date": row["task_date"],
                     "status": row["status"],
                     "completed_at": row["completed_at"],
                     "completed": row["status"] == "completed",
@@ -107,13 +113,14 @@ async def plot_todos(
             "rain_guard": guard.as_dict(active=guard_active),
             "ruleset_version": todo_rules.RULESET_VERSION,
             "ruleset_basis": todo_rules.RULESET_BASIS,
-            # Only still-open tasks can earn further credit; a completed task
-            # cannot be re-credited while no repeat policy is approved.
+            # Only still-open tasks can earn credit today.
             "potential_impact_if_completed": (
                 compute_impact(plot["acres"]) if open_tasks else None
             ),
             "impact_basis": "model_estimate",
-            "repeat_policy": tasks_service.REPEAT_POLICY_STATUS,
+            "repeat_policy": tasks_service.REPEAT_POLICY,
+            "task_date": tasks_service.utc_date(),
+            "task_date_timezone": "UTC",
             "lang": lang,
         }),
     )

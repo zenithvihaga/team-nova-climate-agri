@@ -19,6 +19,8 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from .config import settings
 
 logger = logging.getLogger(__name__)
@@ -41,6 +43,10 @@ _semaphore = threading.BoundedSemaphore(_MAX_AI_TASKS)
 
 class AIUnavailableError(Exception):
     pass
+
+
+class AIInputError(Exception):
+    """nova_ai rejected the caller's input (a ValueError raised before any model call)."""
 
 
 def _load() -> Any:
@@ -118,6 +124,36 @@ def plan_from_soil(image_bytes: bytes, budget_rs: float, ds_id: str, acres: floa
     mod = _load()
     result = _run(mod.plan_from_soil, image_bytes, budget_rs, ds_id, acres, lang)
     return result.model_dump()
+
+
+def explore_crop(name: str, ds_id: str, lang: str) -> dict:
+    mod = _load()
+    try:
+        result = _run(mod.explore_crop, name, ds_id, lang)
+    except AIUnavailableError as exc:
+        cause = exc.__cause__
+        # nova_ai raises ValueError for bad caller input. pydantic's
+        # ValidationError is a ValueError too but means bad AI OUTPUT, and in
+        # live mode a ValueError can also come from the model call itself.
+        if (
+            isinstance(cause, ValueError)
+            and not isinstance(cause, ValidationError)
+            and settings.ai_mode != "live"
+        ):
+            raise AIInputError("input rejected by nova_ai") from cause
+        raise
+    return result.model_dump()
+
+
+def explain_risk(inputs: dict) -> dict:
+    """M1's farmer-facing wording for numbers computed by backend/risk.py."""
+    mod = _load()
+    return _run(mod.explain_risk, **inputs).model_dump()
+
+
+def triage(report: dict) -> dict:
+    mod = _load()
+    return _run(mod.triage, report).model_dump()
 
 
 def rain_guard_thresholds() -> dict:
