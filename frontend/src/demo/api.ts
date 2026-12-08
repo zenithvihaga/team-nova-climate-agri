@@ -269,6 +269,17 @@ const routes: Array<[string, RegExp, Handler]> = [
     if (!account || !(await verifyPassword(String(body.password ?? ''), account.password_hash, account.salt))) {
       return fail(401, 'Incorrect mobile number / ID or password.', 'INVALID_CREDENTIALS');
     }
+    // One mobile number holds one role: a wrong-tab sign-in is refused, never switched.
+    const expected = body.expected_role;
+    if ((expected === 'farmer' || expected === 'officer') && account.user.role !== expected) {
+      return fail(
+        403,
+        expected === 'farmer'
+          ? 'This mobile number is registered as an Agricultural Officer account. One mobile number cannot be used for both Farmer and Officer roles. Please sign in from the Officer tab.'
+          : 'This mobile number is registered as a Farmer account. One mobile number cannot be used for both Farmer and Officer roles. Please sign in from the Farmer tab.',
+        'ROLE_MISMATCH'
+      );
+    }
     return openSession(db, account);
   }],
   ['POST', /^\/api\/auth\/register-farmer$/, async (ctx) => {

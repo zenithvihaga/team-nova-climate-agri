@@ -113,10 +113,12 @@
 
 ### 7.1 Outcome
 
-**Server-side geo-filter: passed in dry run. Real SMS delivery: not tested.**
+**Server-side geo-filter: passed in dry run. Real SMS delivery: passed for one `KAL-BUL` handset through Notify.lk (see 7.6).**
+
+The first attempt (below) used Twilio and stayed a dry run:
 
 - Real Twilio delivery was blocked at Twilio 2FA / carrier verification (error `[0x07]`, as reported by the team operator). The local `TWILIO_*` settings were still the `.env.example` placeholders (checked 21:18 +05:30).
-- **Zero real SMS were sent. No real delivery is claimed.**
+- **Zero real SMS were sent through Twilio.**
 - This follows `backend/docs/qa/DEV010_TEST3_PROCEDURE.md` section 1: if real delivery is not possible, run a dry run (`SMS_DRY_RUN=1`) to prove recipient filtering.
 
 ### 7.2 Dry-run rehearsal (local, about 20:55 +05:30)
@@ -131,7 +133,7 @@ Scripted API run by Claude Code at commit `b536b8f`, with `DEMO_MODE=0`, `SMS_DR
 | Cross-zone leak (`ANU-THA`) | **PASS, 0 leak** | Both requests carried `ds_id=ANU-THA` in the body. The server ignored it and kept the officer's own division; the control was never selected |
 | Repeat send | **PASS** | `429 SMS_COOLDOWN` for both divisions |
 | Rollback | **PASS** | Consent withdrawn for 3 recipients; 0 eligible in all three divisions; temporary database deleted |
-| Handset delivery (T2) | **NOT RUN** | Blocked, see 7.1 |
+| Handset delivery (T2) | **NOT RUN** in this rehearsal | Twilio blocked, see 7.1. Later run through Notify.lk, see 7.6 |
 | Officer dashboard (T5), no-token `401` (T6) | **NOT RUN** | Not part of this rehearsal |
 
 Notes: one officer reaches one DS division, so a `KAL-BUL` alert does not reach `KAL-AGA`; each needs its own officer. The message was a one-segment English text labelled `TEST ONLY`.
@@ -148,11 +150,23 @@ The Sinhala/Tamil plot-name fix in `b536b8f` was added after the browser E2E run
 
 ### 7.4 Data protection
 
-No real phone numbers and no Twilio secrets were committed. `.env` is not tracked.
+No real phone numbers and no Twilio or Notify.lk secrets were committed, and none appear in this report. `.env` is not tracked.
 
 ### 7.5 Still open
 
-- **Real 3-phone delivery test (B-4):** needs a working Twilio account and a sender that Sri Lankan carriers accept (see the procedure, section 1).
+- **Full 3-phone delivery test (B-4):** only the `KAL-BUL` handset has been tested (7.6). Real delivery to a `KAL-AGA` handset, and proof on a real `ANU-THA` control handset that nothing arrives, are still to do.
 - **Cloud Run deployment (B-3):** skipped, no Google Cloud billing account. The `Dockerfile` has not been built or deployed.
 - **Production officer sign-up in the UI:** the web app upper-cases the claim code, so a case-sensitive `NOVA-INV-...` invitation cannot be claimed there. Claim it through the API instead.
 - **Officer UI send path in the production setup:** not exercised in this rehearsal. The default alert text there is not labelled `TEST ONLY`.
+
+### 7.6 Real SMS delivery through Notify.lk (after `0b21663`)
+
+Commit `0b21663` added Notify.lk as a selectable SMS provider. The team operator then set `SMS_PROVIDER=notify_lk` and sent one real officer alert for `KAL-BUL`. The results below are as reported by the team operator.
+
+| Check | Result | Evidence |
+| :--- | :---: | :--- |
+| `KAL-BUL` officer alert | **PASS** | `dry_run: false`, `status: sent`, `sent_count: 1`, `failed_count: 0` |
+| Repeat send (cooldown) | **PASS** | `429` cooldown returned |
+| Handset delivery (T2) | **PASS, 1 handset** | Message confirmed received on the `KAL-BUL` handset |
+
+Scope: one real recipient in one DS division. This run did not cover `KAL-AGA` delivery or a real-handset `ANU-THA` cross-zone check; the dry run in 7.2 remains the evidence that other divisions are excluded. No phone numbers, sender IDs or API keys are recorded here.

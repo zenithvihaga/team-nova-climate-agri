@@ -1,3 +1,4 @@
+/** @jsxImportSource ../../i18n/auto */
 import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';

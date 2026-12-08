@@ -69,6 +69,14 @@ describe('authentication', () => {
     await expect(login('0700000001', 'wrong-password')).rejects.toMatchObject({ status: 401 });
     await expect(login('0709999999')).rejects.toMatchObject({ status: 401 });
   });
+  it('refuses a sign-in from the wrong role tab instead of switching portals', async () => {
+    const asOfficer = call('POST', '/api/auth/login', { identifier: '0700000001', password: store.DEMO_PASSWORD, expected_role: 'officer' });
+    await expect(asOfficer).rejects.toMatchObject({ status: 403, code: 'ROLE_MISMATCH' });
+    const asFarmer = call('POST', '/api/auth/login', { identifier: 'NOVA-OFF-KAL01', password: store.DEMO_PASSWORD, expected_role: 'farmer' });
+    await expect(asFarmer).rejects.toMatchObject({ status: 403, code: 'ROLE_MISMATCH' });
+    const ok = await call('POST', '/api/auth/login', { identifier: '0700000001', password: store.DEMO_PASSWORD, expected_role: 'farmer' });
+    expect(ok.user.role).toBe('farmer');
+  });
   it('refuses contradictory geography', async () => {
     await expect(call('POST', '/api/auth/register-farmer', { ...farmer, ds_division_id: 'kekirawa' })).rejects.toMatchObject({ status: 400 });
   });

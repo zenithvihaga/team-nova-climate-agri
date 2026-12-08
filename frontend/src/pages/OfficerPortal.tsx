@@ -1,5 +1,6 @@
 /** @jsxImportSource ../i18n/auto */
 import React, { useCallback, useEffect, useState } from 'react';
+import { tr } from '../i18n/auto/translate';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
@@ -483,7 +484,7 @@ export const OfficerPortal: React.FC<{
                         {IS_LIVE_API ? '—' : `${data.kpis.registered_plots} · ${data.kpis.total_cultivated_acres} ac`}
                       </p>
                       <p className="mt-3 text-xs text-[#D8B45A]">
-                        {IS_LIVE_API ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} GN divisions)`}
+                        {IS_LIVE_API ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} ${tr('GN divisions')})`}
                       </p>
                     </LiquidGlassCard>
 
@@ -699,7 +700,7 @@ export const OfficerPortal: React.FC<{
                       {data.weather.deterministic_risk.display_label ??
                         (data.weather.deterministic_risk.flood_risk === 'unknown'
                           ? 'NOT ASSESSED'
-                          : `${data.weather.deterministic_risk.flood_risk.toUpperCase()} (SIMULATED)`)}
+                          : `${data.weather.deterministic_risk.flood_risk.toUpperCase()} ${tr('(SIMULATED)')}`)}
                     </span>
                   </div>
                   <OfficerMap

@@ -172,6 +172,23 @@ function phoneOrFail(input: unknown): string {
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
+// One mobile number holds exactly one role (the backend enforces UNIQUE(phone)).
+export const ROLE_MISMATCH_MESSAGE = {
+  farmer:
+    'This mobile number is registered as an Agricultural Officer account. One mobile number cannot be used for both Farmer and Officer roles. Please sign in from the Officer tab.',
+  officer:
+    'This mobile number is registered as a Farmer account. One mobile number cannot be used for both Farmer and Officer roles. Please sign in from the Farmer tab.',
+} as const;
+
+export const PHONE_EXISTS_MESSAGE =
+  'An account already exists for this mobile number. One mobile number can hold only one role (Farmer or Officer). Please sign in with it from the matching role tab, or use a different number.';
+
+function assertExpectedRole(actual: 'farmer' | 'officer', expected: unknown) {
+  if ((expected === 'farmer' || expected === 'officer') && actual !== expected) {
+    throw new DemoApiError(403, ROLE_MISMATCH_MESSAGE[expected], 'ROLE_MISMATCH');
+  }
+}
+
 // ---------------------------------------------------------------- weather
 
 interface BackendRisk {
@@ -593,6 +610,7 @@ const sourceMode = (isFallback: boolean, aiMode?: string) =>
 const cropLabel = (id: string) => getCropById(id)?.name ?? id.replace(/_/g, ' ');
 
 interface BackendDiagnosis {
+  disease_id?: string;
   name: string;
   confidence: number;
   diagnosis_status: string;
@@ -614,6 +632,8 @@ async function plantDoctor(http: LiveHttp, body: Record<string, unknown>) {
   return {
     source_mode: sourceMode(raw.is_fallback, raw.ai_mode),
     model: 'Team Nova Plant Doctor',
+    // Structured id so the view can show the matching disease profile (no extra AI call).
+    disease_id: raw.disease_id ?? null,
     possible_condition: raw.name,
     visible_symptoms: [],
     alternative_possibilities: [],
@@ -861,6 +881,8 @@ export async function liveRoute(
     case 'POST /api/auth/login': {
       const phone = phoneOrFail(body.identifier);
       const session = await http<BackendSession>('/api/auth/login', post({ phone, password: body.password }));
+      // Checked before the session is stored, so a wrong-tab sign-in never opens the other portal.
+      assertExpectedRole(session.role, body.expected_role);
       return signedIn(session, phone);
     }
     case 'POST /api/auth/demo-login': {
@@ -900,7 +922,7 @@ export async function liveRoute(
         return signedIn(session, phone, hints);
       } catch (err) {
         if (err instanceof DemoApiError && err.status === 409) {
-          throw new DemoApiError(409, err.message, 'PHONE_EXISTS');
+          throw new DemoApiError(409, PHONE_EXISTS_MESSAGE, 'PHONE_EXISTS');
         }
         throw err;
       }
@@ -920,7 +942,7 @@ export async function liveRoute(
         return signedIn(session, phone, hints);
       } catch (err) {
         if (err instanceof DemoApiError && err.status === 409) {
-          throw new DemoApiError(409, err.message, 'PHONE_EXISTS');
+          throw new DemoApiError(409, PHONE_EXISTS_MESSAGE, 'PHONE_EXISTS');
         }
         throw err;
       }

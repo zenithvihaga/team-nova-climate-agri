@@ -1,11 +1,12 @@
 /** @jsxImportSource ../../i18n/auto */
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Globe, Search } from 'lucide-react';
+import { BookOpen, CalendarDays, CloudSun, Droplets, ExternalLink, Globe, Mountain, Search } from 'lucide-react';
 import { EmptyStateCard } from '../EmptyStateCard';
 import { FocusDepthGroup, LiquidGlassCard } from '../LiquidGlassCard';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
+import { buildGuideSections, GUIDE_SECTION_TITLE, GuideSectionKey } from '../../lib/cropGuideSections';
 import { CropCatalogItem } from '../../types/app';
 
 interface SearchGroundedResult {
@@ -15,6 +16,131 @@ interface SearchGroundedResult {
   citations: Array<{ title: string; uri: string }>;
   /** Citations that are not web links (the team dataset reference). */
   source_notes?: string[];
+}
+
+type GuideItem = string | { label: string; value: string };
+
+const SECTION_ICON: Record<GuideSectionKey, React.ComponentType<{ className?: string }>> = {
+  overview: BookOpen,
+  soil_climate: Mountain,
+  seasons: CalendarDays,
+  water_care: Droplets,
+  climate_disease: CloudSun,
+  sources: ExternalLink,
+};
+
+const SECTION_COLOUR: Record<GuideSectionKey, string> = {
+  overview: 'text-[#83B85C]',
+  soil_climate: 'text-[#D8B45A]',
+  seasons: 'text-[#75B9D4]',
+  water_care: 'text-[#75B9D4]',
+  climate_disease: 'text-amber-200',
+  sources: 'text-[#F4F2E8]/75',
+};
+
+/** Numbered, scannable guide sections with headings and bullet points. */
+const GuideSections: React.FC<{
+  sections: Array<{ key: GuideSectionKey; items: GuideItem[] }>;
+  links?: Array<{ title: string; uri: string }>;
+}> = ({ sections, links = [] }) => {
+  const shown = sections.filter((s) => s.items.length > 0 || (s.key === 'sources' && links.length > 0));
+  if (!shown.some((s) => s.key === 'sources') && links.length > 0) shown.push({ key: 'sources', items: [] });
+  return (
+    <div className="space-y-3">
+      {shown.map((section) => {
+        const Icon = SECTION_ICON[section.key];
+        return (
+          <section key={section.key} className="rounded-xl border border-white/10 bg-black/20 p-4">
+            <h4 className={`flex items-center gap-2 text-sm font-semibold ${SECTION_COLOUR[section.key]}`}>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{GUIDE_SECTION_TITLE[section.key]}</span>
+            </h4>
+            {section.items.length > 0 && (
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#F4F2E8]/90">
+                {section.items.map((item, idx) =>
+                  typeof item === 'string' ? (
+                    <li key={idx}>{item}</li>
+                  ) : (
+                    <li key={idx}>
+                      <strong className="font-semibold">{item.label}</strong>
+                      <span>: </span>
+                      <span>{item.value}</span>
+                    </li>
+                  )
+                )}
+              </ul>
+            )}
+            {section.key === 'sources' && links.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
+                {links.map((c, idx) => (
+                  <li key={idx}>
+                    <a
+                      href={c.uri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1.5 text-xs text-[#83B85C] underline-offset-4 hover:underline"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>{c.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Verified catalog fields mapped onto the same six beginner sections. */
+function catalogSections(crop: CropCatalogItem): Array<{ key: GuideSectionKey; items: GuideItem[] }> {
+  const notes = crop.cultivation_notes
+    .split(/(?<=[.!?])\s+/)
+    .map((n) => n.trim())
+    .filter(Boolean);
+  return [
+    {
+      key: 'overview',
+      items: [
+        { label: 'Local names', value: `${crop.sinhala_name} · ${crop.tamil_name}` },
+        { label: 'Scientific name', value: crop.scientific_name },
+        { label: 'Expected yield', value: `${crop.expected_yield_kg_per_acre[0].toLocaleString()}–${crop.expected_yield_kg_per_acre[1].toLocaleString()} kg/acre` },
+      ],
+    },
+    {
+      key: 'soil_climate',
+      items: [
+        { label: 'Soil', value: crop.soil_preference },
+        { label: 'Optimal Temp', value: `${crop.optimal_temp_c[0]}–${crop.optimal_temp_c[1]}°C` },
+      ],
+    },
+    {
+      key: 'seasons',
+      items: [
+        { label: 'Seasons', value: crop.seasons.join(', ') },
+        { label: 'Duration', value: `${crop.duration_days_min}–${crop.duration_days_max} days` },
+        ...(crop.growth_stages.length > 0 ? [{ label: 'Growth stages', value: crop.growth_stages.join(' → ') }] : []),
+      ],
+    },
+    {
+      key: 'water_care',
+      items: [
+        { label: 'Water', value: crop.water_requirement.charAt(0).toUpperCase() + crop.water_requirement.slice(1) },
+        { label: 'Est. Cost/Acre', value: `LKR ${crop.estimated_cost_per_acre_lkr.toLocaleString()}` },
+        ...notes,
+      ],
+    },
+    {
+      key: 'climate_disease',
+      items: [
+        { label: 'Common Diseases', value: crop.common_diseases.join(', ') },
+        'Check the weather forecast before spraying: rain washes sprays off and spreads many leaf diseases.',
+      ],
+    },
+    { key: 'sources', items: ['Team Nova verified pilot crop catalog'] },
+  ];
 }
 
 export const CropExplorerView: React.FC<{
@@ -29,6 +155,11 @@ export const CropExplorerView: React.FC<{
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<SearchGroundedResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const guideLayout = useMemo(
+    () => (aiResult ? buildGuideSections(aiResult.summary, aiResult.source_notes ?? []) : null),
+    [aiResult]
+  );
 
   const filtered = useMemo(() => {
     return crops.filter((c) => {
@@ -185,38 +316,7 @@ export const CropExplorerView: React.FC<{
                 <p className="text-xs italic text-[#F4F2E8]/65">{selectedCrop.scientific_name}</p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 border-y border-white/12 py-3 text-xs">
-                <div>
-                  <span className="text-[#F4F2E8]/60">Seasons:</span>{' '}
-                  <strong>{selectedCrop.seasons.join(', ')}</strong>
-                </div>
-                <div>
-                  <span className="text-[#F4F2E8]/60">Water:</span>{' '}
-                  <strong className="capitalize">{selectedCrop.water_requirement}</strong>
-                </div>
-                <div>
-                  <span className="text-[#F4F2E8]/60">Optimal Temp:</span>{' '}
-                  <strong className="font-mono-tabular">
-                    {selectedCrop.optimal_temp_c[0]}–{selectedCrop.optimal_temp_c[1]}°C
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#F4F2E8]/60">Est. Cost/Acre:</span>{' '}
-                  <strong className="font-mono-tabular">
-                    LKR {selectedCrop.estimated_cost_per_acre_lkr.toLocaleString()}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="text-sm space-y-2">
-                <p>
-                  <strong>Soil:</strong> {selectedCrop.soil_preference}
-                </p>
-                <p>
-                  <strong>Common Diseases:</strong> {selectedCrop.common_diseases.join(', ')}
-                </p>
-                <p className="text-[#F4F2E8]/85">{selectedCrop.cultivation_notes}</p>
-              </div>
+              <GuideSections sections={catalogSections(selectedCrop)} />
             </div>
           ) : (
             <p className="text-sm text-[#F4F2E8]/65">Select a crop card to view specifications.</p>
@@ -262,32 +362,10 @@ export const CropExplorerView: React.FC<{
             <p className="text-xs text-[#D8B45A]">
               {aiResult.source_mode === 'SIMULATED_DEMO' ? 'SIMULATED guide' : `${aiResult.source_mode.replace(/_/g, ' ')} guide`} ({aiResult.model}) — confirm local suitability with your Agriculture Instructor.
             </p>
-            <div className="whitespace-pre-line text-sm leading-relaxed text-[#F4F2E8]/90">
-              {aiResult.summary}
-            </div>
-            {aiResult.source_notes?.map((note, idx) => (
-              <p key={idx} className="text-xs text-[#75B9D4]">Source: {note}</p>
-            ))}
-            {aiResult.citations.length > 0 && (
-              <div className="border-t border-white/10 pt-3">
-                <p className="text-xs font-semibold text-[#75B9D4]">Grounded Source Citations:</p>
-                <ul className="mt-2 space-y-1.5">
-                  {aiResult.citations.map((c, idx) => (
-                    <li key={idx}>
-                      <a
-                        href={c.uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs text-[#83B85C] underline-offset-4 hover:underline"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>{c.title}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {guideLayout?.title && (
+              <h4 className="font-display text-lg font-semibold">{guideLayout.title}</h4>
             )}
+            <GuideSections sections={guideLayout?.sections ?? []} links={aiResult.citations} />
           </div>
         )}
       </LiquidGlassCard>

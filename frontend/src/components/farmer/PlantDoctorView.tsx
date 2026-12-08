@@ -1,15 +1,18 @@
 /** @jsxImportSource ../../i18n/auto */
 import React, { useState } from 'react';
-import { AlertTriangle, Camera, Leaf, ScanLine, Upload, Volume2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, Camera, CloudRain, Leaf, Microscope, ScanLine, ShieldCheck, Thermometer, Upload, Volume2 } from 'lucide-react';
 import { LiquidGlassCard } from '../LiquidGlassCard';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
+import { CurrentWeather, environmentalFactors, FactorStatus, findDiseaseProfile } from '../../lib/diseaseProfiles';
 import { CropCatalogItem } from '../../types/app';
 
 interface PlantDoctorResult {
   source_mode: string;
+  /** Structured disease id (live backend and demo); absent on older responses. */
+  disease_id?: string | null;
   model: string;
   possible_condition: string;
   visible_symptoms: string[];
@@ -20,11 +23,25 @@ interface PlantDoctorResult {
   specialist_referral: string;
 }
 
+const STATUS_LABEL: Record<FactorStatus, string> = {
+  favourable: 'Favours disease',
+  less_favourable: 'Less favourable',
+  no_data: 'No live data',
+};
+
+const STATUS_STYLE: Record<FactorStatus, string> = {
+  favourable: 'border-amber-300/50 bg-amber-400/15 text-amber-100',
+  less_favourable: 'border-[#83B85C]/50 bg-[#83B85C]/15 text-[#DDEFD0]',
+  no_data: 'border-white/25 bg-white/10 text-[#F4F2E8]/75',
+};
+
 export const PlantDoctorView: React.FC<{
   crops: CropCatalogItem[];
   defaultCropId?: string;
   weatherSummary?: string;
-}> = ({ crops, defaultCropId = 'paddy', weatherSummary }) => {
+  /** Live weather reading, compared deterministically with the disease profile. */
+  currentWeather?: CurrentWeather | null;
+}> = ({ crops, defaultCropId = 'paddy', weatherSummary, currentWeather }) => {
   const { lang, speakText } = useLanguage();
   const [selectedCrop, setSelectedCrop] = useState(defaultCropId);
   const [symptoms, setSymptoms] = useState('');
@@ -35,6 +52,10 @@ export const PlantDoctorView: React.FC<{
   const [result, setResult] = useState<PlantDoctorResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audioNote, setAudioNote] = useState<string | null>(null);
+  const [resultCrop, setResultCrop] = useState(defaultCropId);
+
+  const profile = result ? findDiseaseProfile(result.disease_id, result.possible_condition, resultCrop) : null;
+  const factors = profile ? environmentalFactors(profile, currentWeather, lang) : [];
 
   const handleFileChange = (file?: File) => {
     if (!file) return;
@@ -103,6 +124,7 @@ export const PlantDoctorView: React.FC<{
         }),
       });
       setResult(data);
+      setResultCrop(selectedCrop);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -258,7 +280,8 @@ export const PlantDoctorView: React.FC<{
                 <button
                   type="button"
                   onClick={() => {
-                    const msg = `${result.possible_condition}. ${result.recommended_next_steps.join(' ')}`;
+                    const overview = profile ? ` ${profile.overview[lang] ?? profile.overview.en}` : '';
+                    const msg = `${result.possible_condition}.${overview} ${result.recommended_next_steps.join(' ')}`;
                     const res = speakText(msg);
                     setAudioNote(res.message);
                   }}
@@ -270,6 +293,19 @@ export const PlantDoctorView: React.FC<{
               </div>
 
               {audioNote && <p className="text-xs text-[#75B9D4]">{audioNote}</p>}
+
+              {profile && (
+                <section aria-labelledby="pd-overview" className="rounded-xl border border-white/12 bg-black/20 p-4">
+                  <h4 id="pd-overview" className="flex items-center gap-2 text-sm font-semibold text-[#83B85C]">
+                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    <span>Disease Overview</span>
+                  </h4>
+                  <p className="mt-1 text-xs text-[#F4F2E8]/65">{profile.name[lang] ?? profile.name.en}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#F4F2E8]/90">{profile.overview[lang] ?? profile.overview.en}</p>
+                  <p className="mt-3 text-xs font-semibold text-[#D8B45A]">Typical symptoms to compare with your plant</p>
+                  <p className="mt-1 text-sm leading-relaxed text-[#F4F2E8]/85">{profile.symptoms_en}</p>
+                </section>
+              )}
 
               {result.visible_symptoms.length > 0 && (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -292,19 +328,70 @@ export const PlantDoctorView: React.FC<{
               </div>
               )}
 
-              <div>
-                <h4 className="text-xs font-semibold text-[#83B85C]">Recommended Next Steps</h4>
-                <ul className="mt-2 list-disc space-y-1.5 pl-4 text-sm text-[#F4F2E8]/90">
+              {profile && (
+                <section aria-labelledby="pd-cause" className="rounded-xl border border-white/12 bg-black/20 p-4">
+                  <h4 id="pd-cause" className="flex items-center gap-2 text-sm font-semibold text-[#D8B45A]">
+                    <Microscope className="h-4 w-4" aria-hidden="true" />
+                    <span>Causes & Pathogen</span>
+                  </h4>
+                  <p className="mt-2 text-xs font-medium text-[#F4F2E8]/75">{profile.pathogen}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#F4F2E8]/90">{profile.cause[lang] ?? profile.cause.en}</p>
+                </section>
+              )}
+
+              {profile && (
+                <section aria-labelledby="pd-env" className="rounded-xl border border-white/12 bg-black/20 p-4">
+                  <h4 id="pd-env" className="flex items-center gap-2 text-sm font-semibold text-[#75B9D4]">
+                    <Thermometer className="h-4 w-4" aria-hidden="true" />
+                    <span>Local Environmental Factors</span>
+                  </h4>
+                  <p className="mt-1 text-xs text-[#F4F2E8]/65">
+                    {currentWeather ? 'Current weather compared with this disease profile' : 'Live weather is not available; showing the disease profile only'}
+                  </p>
+                  <ul className="mt-3 space-y-2">
+                    {factors.map((f) => (
+                      <li key={f.factor} className="flex flex-wrap items-start gap-2 text-sm text-[#F4F2E8]/90">
+                        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[f.status]}`}>
+                          {STATUS_LABEL[f.status]}
+                        </span>
+                        <span className="min-w-0 flex-1">{f.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {profile.rain_sensitive && (
+                    <p className="mt-3 text-xs text-[#75B9D4]">Rain-sensitive disease: wet weather can speed up its spread.</p>
+                  )}
+                </section>
+              )}
+
+              <section aria-labelledby="pd-steps" className="space-y-3">
+                <h4 id="pd-steps" className="flex items-center gap-2 text-sm font-semibold text-[#83B85C]">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>Safe Next Steps & Rain Guard</span>
+                </h4>
+                <ul className="list-disc space-y-1.5 pl-4 text-sm text-[#F4F2E8]/90">
                   {result.recommended_next_steps.map((n, idx) => (
                     <li key={idx}>{n}</li>
                   ))}
                 </ul>
-              </div>
-
-              <div className="rounded-xl border border-[#75B9D4]/30 bg-[#75B9D4]/10 p-4 text-sm">
-                <p className="font-semibold text-[#75B9D4]">Rain-Aware Treatment Consideration</p>
-                <p className="mt-1 text-[#F4F2E8]/85">{result.rain_treatment_note}</p>
-              </div>
+                {profile && profile.general_guidance_en.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold text-[#D8B45A]">General DOA prevention guidance (no chemicals)</p>
+                    <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm text-[#F4F2E8]/85">
+                      {profile.general_guidance_en.map((g, idx) => (
+                        <li key={idx}>{g}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="rounded-xl border border-[#75B9D4]/30 bg-[#75B9D4]/10 p-4 text-sm">
+                  <p className="flex items-center gap-2 font-semibold text-[#75B9D4]">
+                    <CloudRain className="h-4 w-4" aria-hidden="true" />
+                    <span>Rain-Aware Treatment Consideration</span>
+                  </p>
+                  <p className="mt-1 text-[#F4F2E8]/85">{result.rain_treatment_note}</p>
+                </div>
+              </section>
 
               <div className="rounded-xl border border-amber-400/30 bg-amber-950/35 p-4 text-xs text-amber-100">
                 <div className="flex items-center gap-2 font-semibold">
@@ -313,6 +400,16 @@ export const PlantDoctorView: React.FC<{
                 </div>
                 <p className="mt-1">{result.uncertainty_note}</p>
                 <p className="mt-1.5 font-medium">{result.specialist_referral}</p>
+              </div>
+
+              <div role="note" className="rounded-xl border border-rose-300/35 bg-rose-950/40 p-4 text-xs text-rose-50">
+                <p className="font-semibold">Advisory Disclaimer</p>
+                <p className="mt-1">
+                  This result is advice only, not a confirmed diagnosis. Chemical prescriptions and dosages are NOT recommended here.
+                </p>
+                <p className="mt-1 font-medium">
+                  Before using any pesticide, fungicide or bactericide, consult your local Agricultural Officer or call the 1920 Agriculture Advisory helpline.
+                </p>
               </div>
             </div>
           )}

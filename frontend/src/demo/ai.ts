@@ -58,11 +58,12 @@ const PLANT_UNAVAILABLE = {
 
 export async function plantDoctor(imageBase64: string, lang: Lang) {
   if ((await hashBase64(imageBase64)) === SAMPLE_LEAF_SHA256) {
-    return { ...SOURCE, ...PLANT[lang] };
+    return { ...SOURCE, disease_id: 'paddy_blast', ...PLANT[lang] };
   }
   const [title, note, next] = PLANT_UNAVAILABLE[lang];
   return {
     ...SOURCE,
+    disease_id: 'unknown',
     possible_condition: title,
     visible_symptoms: [],
     alternative_possibilities: [],

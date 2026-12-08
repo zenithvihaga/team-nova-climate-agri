@@ -1,3 +1,4 @@
+/** @jsxImportSource ../../i18n/auto */
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown, X } from 'lucide-react';

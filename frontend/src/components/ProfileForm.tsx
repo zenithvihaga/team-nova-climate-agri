@@ -1,3 +1,4 @@
+/** @jsxImportSource ../i18n/auto */
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/apiClient';

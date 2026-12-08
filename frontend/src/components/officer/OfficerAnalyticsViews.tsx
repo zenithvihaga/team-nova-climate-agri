@@ -2,6 +2,7 @@
 import { SmsRecipients } from './SmsRecipients';
 import type { SmsRecipient } from '../../demo/store';
 import React, { useMemo, useState } from 'react';
+import { tr } from '../../i18n/auto/translate';
 import {
   ArrowRight,
   CheckCircle2,
@@ -567,13 +568,13 @@ export const SmsOperationsView: React.FC<{
             {
               icon: <ShieldCheck className="h-4 w-4 text-[#D8B45A]" />,
               step: '2. Officer Review',
-              detail: `${ds.name} DS Zone-Locked Approval`,
+              detail: `${ds.name} ${tr('DS Zone-Locked Approval')}`,
             },
             {
               icon: <MapPin className="h-4 w-4 text-[#83B85C]" />,
               step: '3. Geo-Target Scope',
               detail: IS_LIVE_API
-                ? `Whole DS · ${recipientCount} registered farmers`
+                ? `${tr('Whole DS ·')} ${recipientCount} ${tr('registered farmers')}`
                 : `${gnId === 'all' ? `${ds.gn_divisions.length} GN Divisions` : gnId} · ${recipientCount} Demo`,
             },
             {
@@ -624,7 +625,7 @@ export const SmsOperationsView: React.FC<{
                   value={gnId}
                   onChange={setGnId}
                   options={[
-                    { value: 'all', label: `All GN Divisions (${ds.name})` },
+                    { value: 'all', label: `${tr('All GN Divisions')} (${ds.name})` },
                     ...ds.gn_divisions.map((g) => ({ value: g.id, label: g.name })),
                   ]}
                 />
@@ -819,7 +820,7 @@ export const ReliefTriageView: React.FC<{
                       <span>·</span>
                       <span className="font-mono-tabular text-[#D8B45A]">
                         {priorityScore !== null
-                          ? `Score: ${priorityScore}`
+                          ? `${tr('Score:')} ${priorityScore}`
                           : 'Score: — (unverified)'}
                       </span>
                       <span>·</span>
@@ -1229,7 +1230,7 @@ export const ReportsAndSupplyView: React.FC<{
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
             <p className="font-mono-tabular text-xl font-bold">{kpis.registered_farmers}</p>
-            <p className="text-xs text-[#F4F2E8]/65">{IS_LIVE_API ? 'Registered farmers' : `Farmers (${farmers.length} listed)`}</p>
+            <p className="text-xs text-[#F4F2E8]/65">{IS_LIVE_API ? 'Registered farmers' : `${tr('Farmers')} (${farmers.length} ${tr('listed')})`}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
             <p className="font-mono-tabular text-xl font-bold">{IS_LIVE_API ? '—' : `${kpis.total_cultivated_acres} ac`}</p>

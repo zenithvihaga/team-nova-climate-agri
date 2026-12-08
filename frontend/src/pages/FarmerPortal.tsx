@@ -18,6 +18,7 @@ import {
   LogOut,
   Menu,
   PhoneCall,
+  ScanLine,
   ShieldAlert,
   ShieldCheck,
   Sprout,
@@ -136,7 +137,8 @@ export const FarmerPortal: React.FC<{
   const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [home3DOpen, setHome3DOpen] = useState(false);
-  const [riskDetailsExpanded, setRiskDetailsExpanded] = useState(true);
+  // Collapsed on normal days; opened automatically only when the DISASTER state is active.
+  const [riskDetailsExpanded, setRiskDetailsExpanded] = useState(false);
 
   const prevRiskStateRef = useRef<GlobalRiskState>('NORMAL');
 
@@ -222,6 +224,11 @@ export const FarmerPortal: React.FC<{
   }, [setEmergencyMode]);
 
   const isDisaster = riskContext.state === 'DISASTER';
+
+  useEffect(() => {
+    setRiskDetailsExpanded(isDisaster);
+  }, [isDisaster]);
+
   const isPreparedness = riskContext.state === 'PREPAREDNESS';
   const isRecovery = riskContext.state === 'RECOVERY';
 
@@ -661,115 +668,9 @@ export const FarmerPortal: React.FC<{
 
                     {/* Hero 3-Column Farm Intelligence */}
                     <div className="grid gap-6 lg:grid-cols-12">
-                      {/* Active Plot or Neutral Prompt */}
-                      <LiquidGlassCard className="p-5 sm:p-6 lg:col-span-5" emphasis="elevated" elevationSize="standard">
-                        {activePlot ? (
-                          <>
-                            <div className="mb-3 flex items-center justify-between gap-2">
-                              <div>
-                                <h2 className="font-display text-lg font-semibold capitalize">
-                                  {activePlot.plot_name} ({activePlot.crop_id})
-                                </h2>
-                                <p className="text-xs text-[#83B85C]">
-                                  {activePlot.season} Season · {activePlot.area_value} {activePlot.area_unit}
-                                </p>
-                              </div>
-                              {!isDisaster && (
-                                <button
-                                  type="button"
-                                  onClick={() => setHome3DOpen((v) => !v)}
-                                  className="rounded-lg border border-white/15 bg-white/8 px-2.5 py-1.5 text-[11px] font-medium hover:bg-white/15"
-                                >
-                                  {home3DOpen ? '2D View' : '3D Preview'}
-                                </button>
-                              )}
-                            </div>
-
-                            {home3DOpen && !isDisaster ? (
-                              <Suspense
-                                fallback={
-                                  <div className="flex h-44 items-center justify-center rounded-xl bg-black/25 text-xs">
-                                    Loading 3D view...
-                                  </div>
-                                }
-                              >
-                                <LazyInteractiveCrop3D
-                                  cropId={activePlot.crop_id}
-                                  initialStage="mature"
-                                  compact
-                                  disasterPaused={isDisaster}
-                                />
-                              </Suspense>
-                            ) : (
-                              <div className="flex items-center gap-4 rounded-xl border border-white/12 bg-black/25 p-4">
-                                <CropBotanicalAsset
-                                  cropId={activePlot.crop_id}
-                                  size="md"
-                                  animated={!isDisaster && !minimalMotion}
-                                />
-                                <div className="text-xs space-y-1">
-                                  <p className="font-semibold text-[#D8B45A]">
-                                    2D Botanical Twin Active
-                                  </p>
-                                  <p className="text-[#F4F2E8]/80">
-                                    Irrigation: {activePlot.irrigation_method}
-                                  </p>
-                                  <p className="text-[#F4F2E8]/70">
-                                    Planted: {activePlot.planting_date}
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="mt-4 space-y-2 text-xs">
-                              <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5">
-                                <span className="text-[#F4F2E8]/65">Farmer-reported stage</span>
-                                <span className="font-medium text-right">
-                                  {activePlot.farmer_reported_stage}
-                                </span>
-                              </div>
-                              <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5">
-                                <span className="text-[#F4F2E8]/65">Expected development</span>
-                                <span className="font-medium text-right text-[#D8B45A]">
-                                  {activePlot.expected_stage}
-                                </span>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <span className="text-[#F4F2E8]/65">AI-assisted observation</span>
-                                <span className="text-right text-[#75B9D4]">
-                                  {activePlot.ai_observed_note}
-                                </span>
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="flex h-full flex-col justify-between space-y-4">
-                            <div>
-                              <span className="text-xs font-semibold uppercase tracking-wider text-[#83B85C]">
-                                Neutral Farm Workspace
-                              </span>
-                              <h2 className="mt-2 font-display text-xl font-bold">
-                                No Crop Registered Yet
-                              </h2>
-                              <p className="mt-2 text-sm text-[#F4F2E8]/75">
-                                Your dashboard stays neutral until you register your real cultivation plot and crop in <strong>My Farm</strong>. No assumptions or default paddy fields are pre-assigned.
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => onTabChange('farm')}
-                              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#168B61] px-4 text-sm font-semibold text-white hover:bg-[#199e6f]"
-                            >
-                              <Sprout className="h-4 w-4" />
-                              <span>Register My First Crop & Plot</span>
-                            </button>
-                          </div>
-                        )}
-                      </LiquidGlassCard>
-
                       {/* Current Weather, Crop Response & Safe Activity Window */}
                       <LiquidGlassCard
-                        className="p-5 sm:p-6 lg:col-span-4"
+                        className="p-5 sm:p-6 lg:col-span-7"
                         emphasis={isDisaster ? 'alert' : 'default'}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -787,7 +688,7 @@ export const FarmerPortal: React.FC<{
                                   {weather.current.temp_c}°C
                                 </p>
                                 <p className="text-xs text-[#F4F2E8]/70">
-                                  {weather.current.feels_like_c !== null && `Feels like ${weather.current.feels_like_c}°C · `}{weather.current.humidity_pct}% RH
+                                  {weather.current.feels_like_c !== null && <><span>Feels like</span> {weather.current.feels_like_c}°C · </>}{weather.current.humidity_pct}% RH
                                 </p>
                               </div>
                               <div className="text-right text-xs">
@@ -810,7 +711,7 @@ export const FarmerPortal: React.FC<{
                                   {weather.deterministic_risk.display_label ??
                                     (weather.deterministic_risk.flood_risk === 'unknown'
                                       ? 'Not assessed'
-                                      : `${weather.deterministic_risk.flood_risk} (SIMULATED)`)}
+                                      : <>{weather.deterministic_risk.flood_risk} <span>(simulated)</span></>)}
                                 </span>
                               </p>
                               <p className="text-[#F4F2E8]/85">
@@ -840,28 +741,89 @@ export const FarmerPortal: React.FC<{
                         )}
                       </LiquidGlassCard>
 
-                      {/* Daily Progress Ring & Goal-Gradient Feedback */}
-                      <LiquidGlassCard className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-3">
+                      {/* Today's Tasks */}
+                      <LiquidGlassCard className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-5">
                         <div>
-                          <h2 className="font-display text-lg font-semibold">Today’s Progress</h2>
-                          <div className="mt-4">
+                          <h2 className="font-display text-lg font-semibold">Today’s Tasks</h2>
+                          <div className="mt-4 flex items-center gap-4">
                             <CircularProgressRing
                               value={completedCount}
                               max={Math.max(1, tasks.length)}
                               label="Tasks Completed"
                               color="#83B85C"
                             />
+                            <p className="text-xs text-[#F4F2E8]/75">
+                              {tasks.length === 0
+                                ? 'Register a crop plot in My Farm to unlock plot-specific daily tasks.'
+                                : completedCount === tasks.length
+                                ? 'All daily protection tasks logged cleanly.'
+                                : <>{Math.max(0, tasks.length - completedCount)} <span>protective step(s) remaining today.</span></>}
+                            </p>
                           </div>
-                          <p className="mt-3 text-xs text-[#F4F2E8]/75">
-                            {tasks.length === 0
-                              ? 'Register a crop plot in My Farm to unlock plot-specific daily tasks.'
-                              : completedCount === tasks.length
-                              ? 'All daily protection tasks logged cleanly.'
-                              : `${Math.max(0, tasks.length - completedCount)} protective step(s) remaining today.`}
-                          </p>
+                          {pendingCount > 0 && (
+                            <ul className="mt-4 space-y-2 text-sm">
+                              {tasks
+                                .filter((tk) => !tk.completed)
+                                .slice(0, 3)
+                                .map((tk) => (
+                                  <li
+                                    key={tk.id}
+                                    className="flex items-start gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2"
+                                  >
+                                    <ListChecks className="mt-0.5 h-4 w-4 shrink-0 text-[#83B85C]" />
+                                    <span className="min-w-0 flex-1">{tk.title}</span>
+                                    <span className="shrink-0 text-[11px] text-[#F4F2E8]/60">{tk.suggested_time}</span>
+                                  </li>
+                                ))}
+                            </ul>
+                          )}
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => onTabChange(tasks.length === 0 ? 'farm' : 'tasks')}
+                          className="mt-4 min-h-11 w-full rounded-xl bg-[#168B61]/30 border border-[#168B61] text-xs font-semibold text-white transition hover:bg-[#168B61]/50"
+                        >
+                          {tasks.length === 0 ? 'Open My Farm' : 'Open Daily Tasks'}
+                        </button>
+                      </LiquidGlassCard>
+                    </div>
 
-                        <div className="mt-5 space-y-2 border-t border-white/12 pt-4 text-xs">
+                    <div className="grid gap-6 lg:grid-cols-12">
+                      {/* Quick Actions */}
+                      <LiquidGlassCard className="p-5 sm:p-6 lg:col-span-7">
+                        <h2 className="font-display text-lg font-semibold">Quick Actions</h2>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                          <button
+                            type="button"
+                            onClick={() => onTabChange('doctor')}
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-semibold transition hover:bg-white/20"
+                          >
+                            <Leaf className="h-4 w-4 text-[#83B85C]" />
+                            <span>Plant Doctor</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTabChange('farm')}
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-semibold transition hover:bg-white/20"
+                          >
+                            <ScanLine className="h-4 w-4 text-[#D8B45A]" />
+                            <span>Soil Vision</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTabChange('disaster')}
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-500"
+                          >
+                            <ShieldAlert className="h-4 w-4" />
+                            <span>SOS / Report Damage</span>
+                          </button>
+                        </div>
+                      </LiquidGlassCard>
+
+                      {/* My Impact Summary */}
+                      <LiquidGlassCard className="p-5 sm:p-6 lg:col-span-5">
+                        <h2 className="font-display text-lg font-semibold">My Impact Summary</h2>
+                        <div className="mt-4 space-y-2 text-xs">
                           <div className="flex justify-between">
                             <span className="text-[#F4F2E8]/70">Est. Water Saved</span>
                             <span className="font-mono-tabular font-bold text-[#75B9D4]">
@@ -874,17 +836,107 @@ export const FarmerPortal: React.FC<{
                               LKR {data?.impact.financial_savings_lkr.toLocaleString()}
                             </span>
                           </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#F4F2E8]/70">Est. Emissions Avoided</span>
+                            <span className="font-mono-tabular font-bold text-[#83B85C]">
+                              {data?.impact.co2e_avoided_kg.toLocaleString()} kg CO2e
+                            </span>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => onTabChange(tasks.length === 0 ? 'farm' : 'tasks')}
-                            className="mt-2 min-h-11 w-full rounded-xl bg-[#168B61]/30 border border-[#168B61] text-xs font-semibold text-white transition hover:bg-[#168B61]/50"
+                            onClick={() => onTabChange('impact')}
+                            className="mt-2 min-h-11 w-full rounded-xl border border-white/20 bg-white/10 text-xs font-semibold transition hover:bg-white/20"
                           >
-                            {tasks.length === 0 ? 'Open My Farm' : 'Open Daily Tasks'}
+                            View Full Impact
                           </button>
                         </div>
                       </LiquidGlassCard>
                     </div>
                   </div>
+                )}
+
+                {/* Active plot & 2D/3D botanical twin (moved from Home to keep Home focused) */}
+                {activeTab === 'farm' && activePlot && (
+                <LiquidGlassCard className="mb-6 p-5 sm:p-6" emphasis="elevated" elevationSize="standard">
+                    <>
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <div>
+                          <h2 className="font-display text-lg font-semibold capitalize">
+                            {activePlot.plot_name} ({activePlot.crop_id})
+                          </h2>
+                          <p className="text-xs text-[#83B85C]">
+                            {activePlot.season} Season · {activePlot.area_value} {activePlot.area_unit}
+                          </p>
+                        </div>
+                        {!isDisaster && (
+                          <button
+                            type="button"
+                            onClick={() => setHome3DOpen((v) => !v)}
+                            className="rounded-lg border border-white/15 bg-white/8 px-2.5 py-1.5 text-[11px] font-medium hover:bg-white/15"
+                          >
+                            {home3DOpen ? '2D View' : '3D Preview'}
+                          </button>
+                        )}
+                      </div>
+
+                      {home3DOpen && !isDisaster ? (
+                        <Suspense
+                          fallback={
+                            <div className="flex h-44 items-center justify-center rounded-xl bg-black/25 text-xs">
+                              Loading 3D view...
+                            </div>
+                          }
+                        >
+                          <LazyInteractiveCrop3D
+                            cropId={activePlot.crop_id}
+                            initialStage="mature"
+                            compact
+                            disasterPaused={isDisaster}
+                          />
+                        </Suspense>
+                      ) : (
+                        <div className="flex items-center gap-4 rounded-xl border border-white/12 bg-black/25 p-4">
+                          <CropBotanicalAsset
+                            cropId={activePlot.crop_id}
+                            size="md"
+                            animated={!isDisaster && !minimalMotion}
+                          />
+                          <div className="text-xs space-y-1">
+                            <p className="font-semibold text-[#D8B45A]">
+                              2D Botanical Twin Active
+                            </p>
+                            <p className="text-[#F4F2E8]/80">
+                              Irrigation: {activePlot.irrigation_method}
+                            </p>
+                            <p className="text-[#F4F2E8]/70">
+                              Planted: {activePlot.planting_date}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-4 space-y-2 text-xs">
+                        <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5">
+                          <span className="text-[#F4F2E8]/65">Farmer-reported stage</span>
+                          <span className="font-medium text-right">
+                            {activePlot.farmer_reported_stage}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2 border-b border-white/10 pb-1.5">
+                          <span className="text-[#F4F2E8]/65">Expected development</span>
+                          <span className="font-medium text-right text-[#D8B45A]">
+                            {activePlot.expected_stage}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#F4F2E8]/65">AI-assisted observation</span>
+                          <span className="text-right text-[#75B9D4]">
+                            {activePlot.ai_observed_note}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                </LiquidGlassCard>
                 )}
 
                 {activeTab === 'farm' && (
@@ -946,7 +998,7 @@ export const FarmerPortal: React.FC<{
                           {weather.current.temp_c}°C
                         </p>
                         <p className="mt-1 text-xs text-[#D8B45A]">
-                          {weather.current.feels_like_c !== null ? `Feels like ${weather.current.feels_like_c}°C` : 'Feels-like not provided'}
+                          {weather.current.feels_like_c !== null ? <><span>Feels like</span> {weather.current.feels_like_c}°C</> : 'Feels-like not provided'}
                         </p>
                       </LiquidGlassCard>
                       <LiquidGlassCard className="p-5" elevationSize="small">
@@ -964,7 +1016,7 @@ export const FarmerPortal: React.FC<{
                           {weather.current.wind_kmh} km/h
                         </p>
                         <p className="mt-1 text-xs text-[#F4F2E8]/70">
-                          {weather.current.wind_direction_deg !== null ? `Direction ${weather.current.wind_direction_deg}°` : 'Direction not provided'}
+                          {weather.current.wind_direction_deg !== null ? <><span>Direction</span> {weather.current.wind_direction_deg}°</> : 'Direction not provided'}
                         </p>
                       </LiquidGlassCard>
                       <LiquidGlassCard className="p-5" elevationSize="small">
@@ -1113,6 +1165,7 @@ export const FarmerPortal: React.FC<{
                         ? `${weather.current.temp_c}C, ${weather.current.humidity_pct}% humidity, ${weather.current.condition.replace(/_/g, ' ')}`
                         : undefined
                     }
+                    currentWeather={weather ? weather.current : null}
                   />
                 )}
 

@@ -1,7 +1,10 @@
+/** @jsxImportSource ../i18n/auto */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Home,
   Lock,
   Map as MapIcon,
@@ -17,7 +20,7 @@ import { GlassDropdown } from '../components/ui/GlassDropdown';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { ApiError, apiRequest, IS_LIVE_API, setAuthToken } from '../lib/apiClient';
-import { LIVE_DEMO_PASSWORD } from '../lib/liveAdapter';
+import { LIVE_DEMO_PASSWORD, PHONE_EXISTS_MESSAGE, ROLE_MISMATCH_MESSAGE } from '../lib/liveAdapter';
 import { normalizeSriLankanMobile } from '../demo/identity';
 import { DEMO_PASSWORD } from '../demo/store';
 import { AuthUser, District, DSDivision } from '../types/app';
@@ -30,6 +33,29 @@ interface AuthPageProps {
   onHome: () => void;
   onAuthenticated: (user: AuthUser, isNewRegistration?: boolean) => void;
 }
+
+/** Password input with an accessible show/hide toggle; keeps every input attribute it is given. */
+const PasswordField: React.FC<Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>> = ({
+  className = '',
+  ...props
+}) => {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative mt-1.5">
+      <input {...props} type={visible ? 'text' : 'password'} className={`${className} pr-14`} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-pressed={visible}
+        title={visible ? 'Hide password' : 'Show password'}
+        className="absolute inset-y-0 right-0 flex min-h-12 min-w-12 items-center justify-center rounded-r-xl opacity-70 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#83B85C]"
+      >
+        {visible ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+      </button>
+    </div>
+  );
+};
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   initialRole = 'farmer',
@@ -160,16 +186,25 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setErrorCode(null);
     try {
       const res = await apiRequest<{ user: AuthUser; token: string }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, expected_role: role }),
       });
+      if (res.user.role !== role) {
+        // Defence in depth: never silently open the other portal for a one-role number.
+        setAuthToken(null);
+        setError(ROLE_MISMATCH_MESSAGE[role]);
+        setErrorCode('ROLE_MISMATCH');
+        return;
+      }
       setAuthToken(res.token);
       setLang(res.user.preferred_language);
       onAuthenticated(res.user);
     } catch (err) {
       setError((err as Error).message);
+      setErrorCode((err as ApiError).code ?? null);
     } finally {
       setLoading(false);
     }
@@ -200,8 +235,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setLang(res.user.preferred_language);
       onAuthenticated(res.user, true);
     } catch (err) {
-      setError((err as Error).message);
-      setErrorCode((err as ApiError).code ?? null);
+      const code = (err as ApiError).code ?? null;
+      setError(code === 'PHONE_EXISTS' ? PHONE_EXISTS_MESSAGE : (err as Error).message);
+      setErrorCode(code);
     } finally {
       setLoading(false);
     }
@@ -233,8 +269,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setAuthToken(res.token);
       onAuthenticated(res.user, true);
     } catch (err) {
-      setError((err as Error).message);
-      setErrorCode((err as ApiError).code ?? null);
+      const code = (err as ApiError).code ?? null;
+      setError(code === 'PHONE_EXISTS' ? PHONE_EXISTS_MESSAGE : (err as Error).message);
+      setErrorCode(code);
     } finally {
       setLoading(false);
     }
@@ -380,6 +417,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               className="mt-5 rounded-xl border border-rose-400/40 bg-rose-950/60 px-4 py-3 text-sm text-rose-100"
             >
               <p>{error}</p>
+              {errorCode === 'ROLE_MISMATCH' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRole(role === 'farmer' ? 'officer' : 'farmer');
+                    setPassword('');
+                    setError(null);
+                    setErrorCode(null);
+                  }}
+                  className="mt-2 min-h-11 rounded-xl bg-[#168B61] px-4 text-xs font-semibold text-white"
+                >
+                  {role === 'farmer' ? 'Go to the Officer tab' : 'Go to the Farmer tab'}
+                </button>
+              )}
               {(errorCode === 'PHONE_EXISTS' || errorCode === 'ID_EXISTS') && (
                 <button
                   type="button"
@@ -416,13 +467,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs opacity-75">Password</label>
-                  <input
-                    type="password"
+                  <PasswordField
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter password"
-                    className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white focus:border-[#83B85C] focus:outline-none"
+                    className="nova-input min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white focus:border-[#83B85C] focus:outline-none"
                   />
                 </div>
                 <p data-testid="demo-credentials" className="rounded-xl border border-[#D8B45A]/40 bg-[#D8B45A]/10 p-3 text-xs">
@@ -579,24 +629,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs opacity-75">Password (min 8 chars) *</label>
-                    <input
-                      type="password"
+                    <PasswordField
                       autoComplete="new-password"
                       value={fPass}
                       onChange={(e) => setFPass(e.target.value)}
                       placeholder="Create a password"
-                      className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
+                      className="nova-input min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                     />
                   </div>
                   <div>
                     <label className="block text-xs opacity-75">Confirm password *</label>
-                    <input
-                      type="password"
+                    <PasswordField
                       autoComplete="new-password"
                       aria-label="Confirm password"
                       value={fPass2}
                       onChange={(e) => setFPass2(e.target.value)}
-                      className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
+                      className="nova-input min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                     />
                   </div>
                   <div className="sm:col-span-2 flex justify-end pt-2">
@@ -841,26 +889,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs opacity-75">Password (min 8 chars) *</label>
-                  <input
-                    type="password"
+                  <PasswordField
                     required
                     aria-label="Officer password"
                     autoComplete="new-password"
                     value={oPass}
                     onChange={(e) => setOPass(e.target.value)}
-                    className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
+                    className="nova-input min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-xs opacity-75">Confirm password *</label>
-                  <input
-                    type="password"
+                  <PasswordField
                     required
                     aria-label="Confirm officer password"
                     autoComplete="new-password"
                     value={oPass2}
                     onChange={(e) => setOPass2(e.target.value)}
-                    className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
+                    className="nova-input min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                   />
                 </div>
                 <div>
