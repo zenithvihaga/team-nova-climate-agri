@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -184,6 +185,19 @@ def _crop_per_acre_costs(
     return {key: float(entry.get(key, 0.0)) for key in _COST_KEYS}
 
 
+def soil_cache_payload(image_bytes: bytes, ds_id: str, lang: LanguageCode) -> dict[str, str]:
+    """Stable cache-key payload: sha256(image) + ds_id + lang only.
+
+    budget_rs and acres are not part of the key: costs are always recomputed from
+    crops.json with the CURRENT budget_rs/acres after a cache hit.
+    """
+    return {
+        "image_sha256": hashlib.sha256(bytes(image_bytes)).hexdigest(),
+        "ds_id": ds_id,
+        "lang": lang,
+    }
+
+
 def plan_from_soil(
     image_bytes: bytes,
     budget_rs: float,
@@ -198,12 +212,7 @@ def plan_from_soil(
     budget_rs = require_finite_positive("budget_rs", budget_rs)
 
     catalog = _load_crops_catalog()
-    payload = {
-        "image_bytes": image_bytes,
-        "budget_rs": float(budget_rs),
-        "ds_id": ds_id,
-        "lang": lang,
-    }
+    payload = soil_cache_payload(image_bytes, ds_id, lang)
 
     prompt_context = {
         "ds_id": ds_id,
@@ -273,4 +282,4 @@ def plan_from_soil(
     )
 
 
-__all__ = ["plan_from_soil"]
+__all__ = ["plan_from_soil", "soil_cache_payload"]

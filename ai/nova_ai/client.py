@@ -57,13 +57,26 @@ def _extract_lang(payload: Any) -> str:
 
 
 def get_client() -> genai.Client:
-    """Build a google.genai.Client using GEMINI_API_KEY from config."""
+    """Build a google.genai.Client: Vertex AI when enabled, else GEMINI_API_KEY."""
+    if config.GOOGLE_GENAI_USE_VERTEXAI:
+        project = (config.GOOGLE_CLOUD_PROJECT or "").strip()
+        if not project:
+            raise RuntimeError(
+                "GOOGLE_CLOUD_PROJECT is empty while GOOGLE_GENAI_USE_VERTEXAI=true. "
+                "Set it in .env or switch AI_MODE=cache."
+            )
+        return genai.Client(
+            vertexai=True,
+            project=project,
+            location=(config.GOOGLE_CLOUD_LOCATION or "global").strip(),
+            http_options=types.HttpOptions(timeout=int(config.AI_TIMEOUT_S * 1000)),
+        )
     api_key = (config.GEMINI_API_KEY or "").strip()
     if not api_key:
         raise RuntimeError(
             "GEMINI_API_KEY is empty. Configure GEMINI_API_KEY in .env or switch AI_MODE=cache."
         )
-    return genai.Client(api_key=api_key)
+    return genai.Client(vertexai=False, api_key=api_key)
 
 
 def _build_contents(

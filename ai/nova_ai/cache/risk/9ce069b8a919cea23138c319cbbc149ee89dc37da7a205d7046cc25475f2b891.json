@@ -1,0 +1,10 @@
+{
+  "headline": "High Risk Flood Alert for Paddy Farmers",
+  "action_steps": [
+    "Clear drainage channels immediately to prevent water logging in paddy fields.",
+    "Move harvested paddy and farming equipment to elevated, dry storage areas.",
+    "Avoid crossing flooded fields and prioritize your personal safety."
+  ],
+  "sms_text": "Flood alert: {risk_pct}% risk in {eta_hours} hours. Clear paddy drains, secure harvested crop, and move to high ground immediately.",
+  "is_fallback": false
+}

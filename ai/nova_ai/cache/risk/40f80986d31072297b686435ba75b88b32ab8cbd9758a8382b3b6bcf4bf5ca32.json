@@ -1,0 +1,10 @@
+{
+  "headline": "Drought Alert: {risk_pct}% risk of dry spell in {eta_hours} hours",
+  "action_steps": [
+    "Apply organic mulch around chilli plants to retain soil moisture.",
+    "Schedule irrigation during cooler evening or morning hours to minimize water loss.",
+    "Prepare farm ponds or storage tanks to secure emergency water supply."
+  ],
+  "sms_text": "Drought alert: {risk_pct}% risk of dry weather within {eta_hours} hours. Save water, mulch chilli crops, and manage irrigation now.",
+  "is_fallback": false
+}

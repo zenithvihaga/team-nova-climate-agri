@@ -1,0 +1,10 @@
+{
+  "headline": "Yellow Alert: Drought Risk Expected",
+  "action_steps": [
+    "Apply organic mulch around tomato and chilli plants to preserve soil moisture.",
+    "Manage paddy water levels carefully to minimize unnecessary loss.",
+    "Irrigate your crops during cooler morning or evening hours to conserve water."
+  ],
+  "sms_text": "Drought risk is {risk_pct}% in {eta_hours} hours. Conserve irrigation water, mulch soil, and water crops during cooler hours to protect yield.",
+  "is_fallback": false
+}

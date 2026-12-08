@@ -108,6 +108,24 @@ def _normalize_risk_level(risk_level: str | None) -> RiskBand | None:
     return _RISK_BAND_ALIASES[level]
 
 
+def risk_cache_payload(
+    ds_id: str, risk_pct: int, hazard: str, crops: list[str], lang: LanguageCode
+) -> dict[str, object]:
+    """Stable cache-key payload: no risk_pct/eta_hours (they change every refresh).
+
+    Keyed on ds_id, normalized hazard, the Document 00 band derived from risk_pct,
+    normalized sorted crops and lang. Cached text keeps {risk_pct}/{eta_hours}
+    placeholders; the real numbers are filled by code after loading.
+    """
+    return {
+        "ds_id": ds_id,
+        "hazard": str(hazard).strip().lower(),
+        "risk_level": band_from_pct(risk_pct),
+        "crops": sorted({str(c).strip().lower() for c in crops if str(c).strip()}),
+        "lang": lang,
+    }
+
+
 def _fill_placeholders(text: str, risk_pct: int, eta_hours: int) -> str:
     """Substitute deterministic placeholders in any brace style; drop stray braces."""
     filled = _RISK_PCT_RE.sub(str(risk_pct), text)
@@ -242,7 +260,14 @@ def explain_risk(
         )
         return _RiskRunOut(**llm_out.model_dump(), is_fallback=False)
 
-    result = run_with_fallback("risk", payload, _RiskRunOut, _live_call)
+    cache_payload = risk_cache_payload(
+        validated_in.ds_id,
+        validated_in.risk_pct,
+        validated_in.hazard,
+        validated_in.crops,
+        validated_in.lang,
+    )
+    result = run_with_fallback("risk", cache_payload, _RiskRunOut, _live_call)
 
     out_lang: LanguageCode = validated_in.lang
     pct, eta = validated_in.risk_pct, validated_in.eta_hours
@@ -270,4 +295,5 @@ __all__ = [
     "RISK_BAND_RED_MIN",
     "band_from_pct",
     "explain_risk",
+    "risk_cache_payload",
 ]

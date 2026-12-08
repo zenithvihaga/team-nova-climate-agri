@@ -1,0 +1,24 @@
+{
+  "_note": "Hand-written generic fallback (no AI). One block per language; numbers are filled or computed by code.",
+  "si": {
+    "crop": "unknown",
+    "verified": false,
+    "guide": "මෙම බෝගය පිළිබඳ තොරතුරු දැන් ලබාගත නොහැක. කරුණාකර ඔබේ ප්‍රාදේශීය කෘෂිකර්ම නිලධාරී හමුවන්න.",
+    "sources": [],
+    "is_fallback": true
+  },
+  "ta": {
+    "crop": "unknown",
+    "verified": false,
+    "guide": "இந்தப் பயிர் பற்றிய தகவல் தற்போது கிடைக்கவில்லை. உங்கள் உள்ளூர் விவசாய அலுவலரைத் தொடர்பு கொள்ளவும்.",
+    "sources": [],
+    "is_fallback": true
+  },
+  "en": {
+    "crop": "unknown",
+    "verified": false,
+    "guide": "Information about this crop is not available right now. Please contact your local agriculture officer.",
+    "sources": [],
+    "is_fallback": true
+  }
+}

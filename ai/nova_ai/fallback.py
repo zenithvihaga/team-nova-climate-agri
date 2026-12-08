@@ -6,18 +6,27 @@ import functools
 import hashlib
 import inspect
 import json
+import logging
+import os
 import re
+import tempfile
 import typing
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
 from pydantic import BaseModel
 
-from .schemas import CropOption, LanguageCode
+from .schemas import LanguageCode
 
 T = TypeVar("T", bound=BaseModel)
 
+logger = logging.getLogger("nova_ai.fallback")
+
+# Recorded live results: _CACHE_DIR/<feature>/<sha256 key>.json (tests repoint this).
 _CACHE_DIR = Path(__file__).resolve().parent / "cache"
+# Hand-written generic fallbacks: _GENERIC_DIR/generic_<feature>.json with si/ta/en blocks.
+_GENERIC_DIR = Path(__file__).resolve().parent / "cache"
+GENERIC_FILE_PREFIX = "generic_"
 _SAFE_SEGMENT_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 
 
@@ -76,45 +85,59 @@ def load_cached(feature: str, key: str, schema: type[T]) -> T | None:
 
 
 def save_cached(feature: str, key: str, model_obj: BaseModel) -> Path:
-    """Persist a validated Pydantic model to the local cache directory."""
+    """Persist a validated Pydantic model atomically (temp file + os.replace).
+
+    An interrupted write (Ctrl+C, crash) never leaves a half-written cache file.
+    """
     path = _cache_file(feature, key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(model_obj.model_dump_json(indent=2), encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.stem}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(model_obj.model_dump_json(indent=2))
+            handle.write("\n")
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return path
 
 
+# Last-resort generic fallbacks, identical to cache/generic_<feature>.json (the files win).
+# Only fields of each agent's private run schema: numbers shown to users (risk %, ETA,
+# costs, priority_score, spray decision) are always filled or computed by code.
 _RISK_GENERIC: dict[LanguageCode, dict[str, Any]] = {
     "si": {
-        "headline": "කාලගුණ අවදානම් දැනුම්දීම: අවදානම {risk_pct}% (පැය {eta_hours} කින්)",
+        "headline": "කාලගුණ අවදානම {risk_pct}% — පැය {eta_hours}ක් ඇතුළත බලපෑම් ඇති විය හැක.",
         "action_steps": [
             "වගා බිම්වල ජල බැසයාමේ කාණු වහාම පිරිසිදු කරන්න.",
             "අස්වැන්න සහ පොහොර ආරක්ෂිත උස් ස්ථානයක තබන්න.",
             "ප්‍රාදේශීය කෘෂිකර්ම නිලධාරි උපදෙස් අනුගමනය කරන්න.",
         ],
-        "sms_text": "NOVA අනතුරු ඇඟවීම: අවදානම {risk_pct}%, පැය {eta_hours} කින්. කාණු පිරිසිදු කර වගාව ආරක්ෂා කරන්න.",
-        "lang": "si",
+        "sms_text": "අවදානම {risk_pct}%, පැය {eta_hours}ක් ඇතුළත. වගාව ආරක්ෂා කර නිලධාරී උපදෙස් පිළිපදින්න.",
         "is_fallback": True,
     },
     "ta": {
-        "headline": "வானிலை அபாய அறிவிப்பு: ஆபத்து {risk_pct}% ({eta_hours} மணி நேரத்தில்)",
+        "headline": "வானிலை அபாயம் {risk_pct}% — {eta_hours} மணி நேரத்திற்குள் பாதிப்பு ஏற்படலாம்.",
         "action_steps": [
             "வயல் வடிகால் கால்வாய்களை உடனடியாக சுத்தம் செய்யவும்.",
             "அறுவடை மற்றும் உரங்களை பாதுகாப்பான உயரமான இடத்தில் வைக்கவும்.",
             "உள்ளூர் விவசாய அதிகாரியின் வழிகாட்டுதல்களைப் பின்பற்றவும்.",
         ],
-        "sms_text": "NOVA எச்சரிக்கை: ஆபத்து {risk_pct}%, {eta_hours} மணியில். வடிகால்களை சுத்தம் செய்யவும்.",
-        "lang": "ta",
+        "sms_text": "அபாயம் {risk_pct}%, {eta_hours} மணியில். பயிரைப் பாதுகாத்து அலுவலரை அணுகவும்.",
         "is_fallback": True,
     },
     "en": {
-        "headline": "Weather Risk Advisory: {risk_pct}% risk in {eta_hours} hours",
+        "headline": "Weather risk {risk_pct}% - impact possible within {eta_hours} hours.",
         "action_steps": [
-            "Clear field drainage channels and outlets immediately.",
-            "Move harvested produce and inputs to dry elevated storage.",
-            "Follow local agriculture officer updates for your division.",
+            "Clear field drainage channels and outlets now.",
+            "Move harvested produce and inputs to dry, raised storage.",
+            "Follow your local agriculture officer's advice.",
         ],
-        "sms_text": "NOVA Alert: {risk_pct}% risk in {eta_hours}h. Clear drains and protect stored crops.",
-        "lang": "en",
+        "sms_text": "Weather risk {risk_pct}% within {eta_hours}h. Protect your crop and follow your agriculture officer.",
         "is_fallback": True,
     },
 }
@@ -122,164 +145,87 @@ _RISK_GENERIC: dict[LanguageCode, dict[str, Any]] = {
 _PLANT_DOCTOR_GENERIC: dict[LanguageCode, dict[str, Any]] = {
     "si": {
         "disease_id": "unknown",
-        "name": "පත්‍ර ලප / ආතති රෝග ලක්ෂණ",
-        "confidence": 0.45,
-        "spray_now": False,
-        "rain_warning": "වැසි අවදානම සලකා දැනට ඉසීම නවත්වා වියළි කාලගුණයක් එනතුරු රැඳී සිටින්න.",
+        "confidence": 0.3,
+        "rain_warning": "",
         "treatment_steps": [
-            "ආසාදිත පත්‍ර ප්‍රවේශමෙන් ඉවත් කර බිමෙන් බැහැර කරන්න.",
-            "වගා බිමේ වැඩිපුර රැඳී ඇති ජලය බැස යාමට සලස්වන්න.",
-            "ස්ථිර හඳුනාගැනීම සඳහා ඔබගේ කෘෂිකර්ම නිලධාරිගෙන් උපදෙස් ලබාගන්න (consult your agriculture officer).",
+            "ආසාදිත කොළ ඉවත් කර බිමෙන් බැහැර කරන්න.",
+            "ජලාපවහනය සහ පැළ අතර ඉඩ වැඩි කරන්න.",
+            "නිවැරදි හඳුනාගැනීම සඳහා ඔබේ කෘෂිකර්ම උපදේශකවරයා හමුවන්න.",
         ],
         "is_fallback": True,
     },
     "ta": {
         "disease_id": "unknown",
-        "name": "இலைப் புள்ளி / பயிர் அழுத்த அறிகுறி",
-        "confidence": 0.45,
-        "spray_now": False,
-        "rain_warning": "மழை வாய்ப்பு உள்ளதால் தற்போது தெளிப்பதைத் தவிர்த்து வறண்ட நேரத்திற்காக காத்திருக்கவும்.",
+        "confidence": 0.3,
+        "rain_warning": "",
         "treatment_steps": [
-            "பாதிக்கப்பட்ட இலைகளை கவனமாக அகற்றி வயலுக்கு வெளியே அப்புறப்படுத்தவும்.",
-            "வயலில் தேங்கியுள்ள அதிகப்படியான நீரை வடிக்கவும்.",
-            "துல்லியமான ஆலோசனைக்கு உங்கள் விவசாய அதிகாரியை அணுகவும் (consult your agriculture officer).",
+            "பாதிக்கப்பட்ட இலைகளை அகற்றி வயலுக்கு வெளியே அப்புறப்படுத்தவும்.",
+            "வடிகால் மற்றும் செடிகளுக்கிடையிலான இடைவெளியை மேம்படுத்தவும்.",
+            "சரியான அடையாளத்திற்கு உங்கள் விவசாய ஆலோசகரைச் சந்திக்கவும்.",
         ],
         "is_fallback": True,
     },
     "en": {
         "disease_id": "unknown",
-        "name": "General Leaf Stress / Spot",
-        "confidence": 0.45,
-        "spray_now": False,
-        "rain_warning": "Hold field applications until dry weather persists.",
+        "confidence": 0.3,
+        "rain_warning": "",
         "treatment_steps": [
-            "Remove severely affected leaves and dispose of them away from the field.",
-            "Improve drainage and airflow around crop rows.",
-            "Please consult your agriculture officer for field confirmation.",
+            "Remove affected leaves and dispose of them away from the field.",
+            "Improve drainage and plant spacing.",
+            "Meet your agriculture advisor to confirm the problem.",
         ],
         "is_fallback": True,
     },
 }
 
+# No soil guess and no crops from AI: code fills catalog crops and costs from crops.json.
 _SOIL_VISION_GENERIC: dict[LanguageCode, dict[str, Any]] = {
-    "si": {
-        "soil_type": "loamy_alluvial",
-        "top_crops": [
-            CropOption(
-                crop_id="paddy",
-                suitability_pct=50,
-                est_cost_rs=110000.0,
-                reason="දේශීය කාලගුණ තත්ත්වයන්ට ඔරොත්තු දෙන කෙටි කාලීන ප්‍රභේදයකි.",
-            ).model_dump(),
-            CropOption(
-                crop_id="chilli",
-                suitability_pct=50,
-                est_cost_rs=225000.0,
-                reason="මධ්‍යම ජල අවශ්‍යතාවක් ඇත; ජලය හොඳින් බැස යන පසට ගැළපේ.",
-            ).model_dump(),
-        ],
-        "cost_plan": {
-            "seed_rs": 12000.0,
-            "fertilizer_rs": 28000.0,
-            "labor_rs": 48000.0,
-            "other_rs": 22000.0,
-            "total_rs": 110000.0,
-        },
-        "is_fallback": True,
-    },
-    "ta": {
-        "soil_type": "loamy_alluvial",
-        "top_crops": [
-            CropOption(
-                crop_id="paddy",
-                suitability_pct=50,
-                est_cost_rs=110000.0,
-                reason="உள்ளூர் வானிலைக்கு ஏற்ற குறுகிய கால பயிர் வகை.",
-            ).model_dump(),
-            CropOption(
-                crop_id="chilli",
-                suitability_pct=50,
-                est_cost_rs=225000.0,
-                reason="மிதமான நீர் தேவை; நல்ல வடிகால் உள்ள மண்ணுக்கு ஏற்றது.",
-            ).model_dump(),
-        ],
-        "cost_plan": {
-            "seed_rs": 12000.0,
-            "fertilizer_rs": 28000.0,
-            "labor_rs": 48000.0,
-            "other_rs": 22000.0,
-            "total_rs": 110000.0,
-        },
-        "is_fallback": True,
-    },
-    "en": {
-        "soil_type": "loamy_alluvial",
-        "top_crops": [
-            CropOption(
-                crop_id="paddy",
-                suitability_pct=50,
-                est_cost_rs=110000.0,
-                reason="Resilient short-duration crop suited for Sri Lankan loam soils.",
-            ).model_dump(),
-            CropOption(
-                crop_id="chilli",
-                suitability_pct=50,
-                est_cost_rs=225000.0,
-                reason="Medium water need; suits well-drained soils.",
-            ).model_dump(),
-        ],
-        "cost_plan": {
-            "seed_rs": 12000.0,
-            "fertilizer_rs": 28000.0,
-            "labor_rs": 48000.0,
-            "other_rs": 22000.0,
-            "total_rs": 110000.0,
-        },
-        "is_fallback": True,
-    },
+    lang: {"soil_type": "unknown", "top_crops": [], "is_fallback": True} for lang in ("si", "ta", "en")
 }
 
 _CROP_EXPLORER_GENERIC: dict[LanguageCode, dict[str, Any]] = {
     "si": {
-        "crop": "rice",
+        "crop": "unknown",
         "verified": False,
-        "guide": "ජල බැසයාම නිසි පරිදි පවත්වා ගනිමින් නිර්දේශිත බීජ සහ කාලසටහන් භාවිතා කරන්න. වැඩි විස්තර සඳහා ප්‍රාදේශීය කෘෂිකර්ම උපදේශක අමතන්න.",
-        "sources": ["Department of Agriculture Sri Lanka (Offline Reference)"],
+        "guide": "මෙම බෝගය පිළිබඳ තොරතුරු දැන් ලබාගත නොහැක. කරුණාකර ඔබේ ප්‍රාදේශීය කෘෂිකර්ම නිලධාරී හමුවන්න.",
+        "sources": [],
         "is_fallback": True,
     },
     "ta": {
-        "crop": "rice",
+        "crop": "unknown",
         "verified": False,
-        "guide": "முறையான வடிகால் வசதியை பராமரித்து பரிந்துரைக்கப்பட்ட விதைகள் மற்றும் அட்டவணையைப் பயன்படுத்தவும்.",
-        "sources": ["Department of Agriculture Sri Lanka (Offline Reference)"],
+        "guide": "இந்தப் பயிர் பற்றிய தகவல் தற்போது கிடைக்கவில்லை. உங்கள் உள்ளூர் விவசாய அலுவலரைத் தொடர்பு கொள்ளவும்.",
+        "sources": [],
         "is_fallback": True,
     },
     "en": {
-        "crop": "rice",
+        "crop": "unknown",
         "verified": False,
-        "guide": "Maintain proper field drainage and follow regional Department of Agriculture planting calendars.",
-        "sources": ["Department of Agriculture Sri Lanka (Offline Reference)"],
+        "guide": "Information about this crop is not available right now. Please contact your local agriculture officer.",
+        "sources": [],
         "is_fallback": True,
     },
 }
 
+# Never LOW for a report nobody has read: MEDIUM + manual review (rule floor still applies).
+# priority_score keeps the public TriageResult valid; triage() always recomputes it in code.
 _TRIAGE_GENERIC: dict[LanguageCode, dict[str, Any]] = {
     "si": {
         "urgency": "MEDIUM",
-        "reason": "ප්‍රාදේශීය කෘෂිකර්ම නිලධාරි විසින් ක්ෂේත්‍ර පරීක්ෂාව සඳහා යොමු කරන ලදී.",
-        "priority_score": 50,
+        "reason": "ස්වයංක්‍රීය වර්ගීකරණය නොලැබුණි; නිලධාරියෙකු විසින් අතින් පරීක්ෂා කළ යුතුයි.",
+        "priority_score": 40,
         "is_fallback": True,
     },
     "ta": {
         "urgency": "MEDIUM",
-        "reason": "கள ஆய்வுக்காக உள்ளூர் விவசாய அதிகாரிக்கு பரிந்துரைக்கப்பட்டது.",
-        "priority_score": 50,
+        "reason": "தானியங்கு வகைப்படுத்தல் கிடைக்கவில்லை; அலுவலர் கைமுறையாக மதிப்பாய்வு செய்ய வேண்டும்.",
+        "priority_score": 40,
         "is_fallback": True,
     },
     "en": {
         "urgency": "MEDIUM",
-        "reason": "Queued for local agriculture officer field verification.",
-        "priority_score": 50,
+        "reason": "Automatic triage unavailable; needs manual officer review.",
+        "priority_score": 40,
         "is_fallback": True,
     },
 }
@@ -291,18 +237,47 @@ _FEATURE_FALLBACKS: dict[str, dict[LanguageCode, dict[str, Any]]] = {
     "crop_explorer": _CROP_EXPLORER_GENERIC,
     "triage": _TRIAGE_GENERIC,
 }
+FEATURES: tuple[str, ...] = tuple(_FEATURE_FALLBACKS)
+
+
+def generic_file(feature: str) -> Path:
+    """Path of the hand-written generic fallback file for a feature."""
+    return _GENERIC_DIR / f"{GENERIC_FILE_PREFIX}{feature}.json"
+
+
+def _generic_from_file(feature: str, lang: LanguageCode) -> dict[str, Any] | None:
+    """The lang block of cache/generic_<feature>.json, or None if missing/invalid."""
+    path = generic_file(feature)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    block = raw.get(lang) if isinstance(raw, dict) else None
+    return dict(block) if isinstance(block, dict) else None
+
 
 def load_generic_fallback(
     feature: str,
     schema: type[T],
     lang: LanguageCode = "si",
 ) -> T:
-    """Return a schema-validated generic fallback object with is_fallback=True."""
+    """Return a schema-validated generic fallback with is_fallback=True.
+
+    Reads cache/generic_<feature>.json first (one file, si/ta/en blocks); if that
+    file is missing or does not fit ``schema``, uses the identical in-code copy.
+    """
     normalized_feature = feature.strip().lower()
     if normalized_feature not in _FEATURE_FALLBACKS:
         raise ValueError(f"Unsupported fallback feature: {feature}")
 
     lang_key: LanguageCode = lang if lang in ("si", "ta", "en") else "si"
+    from_file = _generic_from_file(normalized_feature, lang_key)
+    if from_file is not None:
+        from_file["is_fallback"] = True
+        try:
+            return schema.model_validate(from_file)
+        except Exception:
+            logger.warning("generic file for %s is invalid; using built-in copy", normalized_feature)
     payload = dict(_FEATURE_FALLBACKS[normalized_feature][lang_key])
     payload["is_fallback"] = True
     return schema.model_validate(payload)
@@ -349,6 +324,9 @@ def with_fallback(
 
 
 __all__ = [
+    "FEATURES",
+    "GENERIC_FILE_PREFIX",
+    "generic_file",
     "with_fallback",
     "cache_key",
     "load_cached",

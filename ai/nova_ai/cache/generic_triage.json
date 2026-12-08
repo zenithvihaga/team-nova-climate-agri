@@ -1,0 +1,21 @@
+{
+  "_note": "Hand-written generic fallback (no AI). One block per language; numbers are filled or computed by code.",
+  "si": {
+    "urgency": "MEDIUM",
+    "reason": "ස්වයංක්‍රීය වර්ගීකරණය නොලැබුණි; නිලධාරියෙකු විසින් අතින් පරීක්ෂා කළ යුතුයි.",
+    "priority_score": 40,
+    "is_fallback": true
+  },
+  "ta": {
+    "urgency": "MEDIUM",
+    "reason": "தானியங்கு வகைப்படுத்தல் கிடைக்கவில்லை; அலுவலர் கைமுறையாக மதிப்பாய்வு செய்ய வேண்டும்.",
+    "priority_score": 40,
+    "is_fallback": true
+  },
+  "en": {
+    "urgency": "MEDIUM",
+    "reason": "Automatic triage unavailable; needs manual officer review.",
+    "priority_score": 40,
+    "is_fallback": true
+  }
+}

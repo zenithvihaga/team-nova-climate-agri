@@ -1,0 +1,12 @@
+{
+  "disease_id": "potato_late_blight",
+  "confidence": 0.95,
+  "rain_warning": "Heavy rain is highly likely over the next two days. This wet weather will rapidly spread late blight spores. Secure field drainage immediately and avoid any foliar applications until dry weather returns.",
+  "treatment_steps": [
+    "Earth up soil ridges properly so the soil cover protects developing tubers from spores washed down by rain.",
+    "Remove and safely destroy infected haulms before harvest if canopy blight is severe to prevent tuber contamination.",
+    "Ensure deep furrow drainage on sloping beds to prevent water accumulation.",
+    "Do not apply protective foliar sprays immediately before heavy rain; wait for a dry window and consult your local Agriculture Instructor."
+  ],
+  "is_fallback": false
+}

@@ -1,0 +1,10 @@
+{
+  "headline": "Dry Weather Alert for Paddy and Chilli Cultivations",
+  "action_steps": [
+    "Apply organic mulch around chilli plants to conserve soil moisture.",
+    "Clear and repair irrigation channels to minimize water loss.",
+    "Prioritize watering during early morning or evening to reduce evaporation."
+  ],
+  "sms_text": "Drought alert: {risk_pct}% risk of dry weather in {eta_hours} hours. Conserve irrigation water and mulch paddy and chilli fields immediately.",
+  "is_fallback": false
+}

@@ -1,0 +1,31 @@
+{
+  "soil_type": "alluvial",
+  "top_crops": [
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 95,
+      "reason": "This highly fertile, water-retaining alluvial soil is perfect for paddy cultivation in your area."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 60,
+      "reason": "Can be successful if planted on raised beds with good drainage to protect the roots from rotting."
+    },
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 55,
+      "reason": "Requires high raised beds and careful water management due to the soil's high moisture retention."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 30,
+      "reason": "The heavy, muddy texture of this wet soil restricts root development and causes carrot deformities."
+    },
+    {
+      "crop_id": "potato",
+      "suitability_pct": 25,
+      "reason": "High moisture and lack of aeration in wet alluvial soil will quickly lead to seed and tuber rot."
+    }
+  ],
+  "is_fallback": false
+}
