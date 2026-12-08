@@ -293,19 +293,26 @@
       "fertilizer_kg": 360,
       "money_rs": 108000,
       "energy_kwh": 60.0,
-      "co2e_kg": 1104.0,
-      "label": "Estimated impact per acre protected (demo_data)"
+      "co2e_kg": 1108.8,
+      "basis": "model_estimate",
+      "label": "Estimates based on approved per-acre coefficients (not measured values; demo_data)"
     },
     "sms_stats": {
+      "total_dispatches": 3,
+      "dry_run_dispatches": 3,
+      "total_recipients": 42,
       "total_sent": 42,
-      "total_delivered": 40,
-      "total_replies": 19,
-      "reply_1_confirmed": 15,
-      "reply_2_damage_sos": 4,
+      "total_failed": 0,
+      "total_delivered": null,
+      "total_replies": null,
+      "reply_1_confirmed": null,
+      "reply_2_damage_sos": null,
+      "delivery_receipts_status": "not_integrated",
+      "two_way_status": "not_enabled",
       "active_cooldowns": [
         {
           "ds_id": "KAL-BUL",
-          "last_sent_at": "2026-12-06T14:45:00+05:30"
+          "last_sent_at": "2026-12-08T14:00:00+05:30"
         }
       ]
     }

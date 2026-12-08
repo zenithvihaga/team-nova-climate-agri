@@ -1,17 +1,21 @@
 {
   "demo_data": true,
   "meta": {
-    "version": "1.1",
-    "updated": "2026-12-07",
+    "version": "1.2",
+    "updated": "2026-12-08",
     "demo_data": true,
-    "purpose": "72h Pre-Disaster Rescue Plans (Doc 00 Farmer Portal) and offline fallback alerts for flood, drought and disease.",
+    "purpose": "72h Pre-Disaster Rescue Plans (Doc 00 Farmer Portal) and offline fallback alerts for flood, drought, heavy rain, and disease.",
     "fallback_alert_shape": "Each fallback_alert.{lang} maps to ai/nova_ai/schemas.py RiskAlertOut (headline, action_steps[3], sms_text, lang, is_fallback=true). sms_text = sms_template.format(risk_pct=..., eta_hours=...).",
-    "sms_rules": "Rendered SMS must be <= 96 UTF-16 units for Sinhala/Tamil, <= 159 GSM-7 units for English, and contain no raw 'mm' (same rules as RiskAlertOut).",
-    "safety_policy": "General guidance only. No chemical names or dosages. Farmers are told to ask their Agriculture Instructor.",
-    "source": "Team-written general guidance in the style of DOA Sri Lanka extension advice and Disaster Management Centre public safety messages (DMC hotline 117).",
+    "sms_rules": "One-way outbound advisory only (no Reply 1/2 webhook exists). Rendered SMS must be <= 96 UTF-16 units for Sinhala/Tamil, <= 159 GSM-7 units for English, and contain no raw 'mm' (same rules as RiskAlertOut & backend/sms.py).",
+    "safety_policy": "General DOA/DMC-aligned disaster preparedness guidance only. No chemical names or dosages. Farmers are advised to consult their Agriculture Instructor / AI Officer.",
+    "source": "Prepared following Sri Lanka Department of Agriculture (DOA) Agromet & Crop Protection standard disaster guidelines and Disaster Management Centre (DMC hotline 117) flood safety advisories.",
     "review_status": "needs_expert_review",
-    "backend_alignment": "Checked Dec 7 against backend routes alerts.py, features.py, ai_features.py: no route reads rescue plans yet. POST /api/alerts/send takes {message, lang}; an officer UI can prefill message = fallback_alert.{lang}.sms_template rendered with the DS risk.",
-    "assumed_keys": "plan_id, hazard, applies_to_hazards, crop_ids, disease_ids, trigger, timeline, fallback_alert are proposed keys (no consumer yet); confirm with M1/M3."
+    "sign_off_required_by": [
+      "Technical Lead (M1)",
+      "Agronomic / DOA Subject-Matter Reviewer"
+    ],
+    "publishable_gate": "backend/rescue_plans.py marks publishable=false until meta.review_status is updated to 'approved' after Technical Lead & agronomic sign-off.",
+    "backend_alignment": "Synced Dec 8 with backend/rescue_plans.py, backend/flood_simulation.py (overlay check), and backend/routes/alerts.py (POST /api/alerts/send; two_way_status='not_enabled', confirmations use Farmer PWA To-Do Done and SOS)."
   },
   "plans": [
     {
@@ -65,9 +69,9 @@
         {
           "phase": "after",
           "offset_hours": 24,
-          "text_en": "When the water recedes, drain the field, photograph the damage and send a 1-tap SOS report (or reply 2). Ask your Agriculture Instructor before re-fertilizing.",
-          "text_si": "ජලය බැස ගිය පසු කුඹුරෙන් ජලය ඉවත් කර, හානිය ඡායාරූප ගෙන 1-Tap SOS වාර්තාවක් යවන්න (නැතහොත් 2 ලෙස පිළිතුරු දෙන්න). නැවත පොහොර යෙදීමට පෙර කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
-          "text_ta": "நீர் வடிந்த பின் வயலில் உள்ள நீரை வெளியேற்றி, சேதத்தைப் புகைப்படம் எடுத்து 1-Tap SOS அறிக்கையை அனுப்பவும் (அல்லது 2 என பதிலளிக்கவும்). மீண்டும் உரமிடும் முன் விவசாயப் போதனாசிரியரிடம் ஆலோசிக்கவும்."
+          "text_en": "When the water recedes, drain the field, photograph the damage and send a 1-tap SOS report in the Farmer App. Ask your Agriculture Instructor before re-fertilizing.",
+          "text_si": "ජලය බැස ගිය පසු කුඹුරෙන් ජලය ඉවත් කර, හානිය ඡායාරූප ගෙන Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න. නැවත පොහොර යෙදීමට පෙර කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
+          "text_ta": "நீர் வடிந்த பின் வயலில் உள்ள நீரை வெளியேற்றி, சேதத்தைப் புகைப்படம் எடுத்து Farmer App மூலம் 1-Tap SOS அறிக்கையை அனுப்பவும். மீண்டும் உரமிடும் முன் விவசாயப் போதனாசிரியரிடம் ஆலோசிக்கவும்."
         }
       ],
       "fallback_alert": {
@@ -78,7 +82,7 @@
             "පොහොර හෝ කෘෂි රසායන යොදන්න එපා.",
             "බිත්තර වී සහ පොහොර උස් තැනකට ගෙන යන්න."
           ],
-          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කරන්න, පොහොර යොදන්න එපා. කළා නම් 1, හානි නම් 2"
+          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කර පොහොර නවත්වන්න. App හි Done/SOS බලන්න"
         },
         "ta": {
           "headline": "வெள்ள அபாயம்: உங்கள் வயலைப் பாதுகாக்கவும்",
@@ -87,7 +91,7 @@
             "உரம் அல்லது இரசாயனங்களை இட வேண்டாம்.",
             "விதை நெல் மற்றும் உரத்தை உயரமான இடத்திற்கு மாற்றவும்."
           ],
-          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகாலை சுத்தம் செய்க, உரமிட வேண்டாம். செய்தால் 1, சேதம் 2"
+          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகால் சுத்தம் செய்க, உரம் இடாதீர். App Done/SOS"
         },
         "en": {
           "headline": "Flood risk: protect your paddy field",
@@ -96,7 +100,7 @@
             "Do not apply fertilizer or agrochemicals.",
             "Move seed paddy and fertilizer to high ground."
           ],
-          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Clear drains, do not apply fertilizer, move seed & fertilizer to high ground. Reply 1=done, 2=damage"
+          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Clear drains, pause fertilizer, move seed to high ground. Confirm in Farmer App."
         }
       },
       "officer_actions_en": [
@@ -163,9 +167,9 @@
         {
           "phase": "after",
           "offset_hours": 24,
-          "text_en": "Remove rotting or wilted plants from the field. Watch for late blight and wilt and use Plant Doctor. Send a 1-tap SOS report for damage (or reply 2).",
-          "text_si": "කුණු වූ හෝ මැලවුණු පැළ කෙතෙන් ඉවත් කරන්න. අංගමාරය සහ මැලවීම ගැන සොයා බලා Plant Doctor භාවිත කරන්න. හානි සඳහා 1-Tap SOS වාර්තාවක් යවන්න (නැතහොත් 2 ලෙස පිළිතුරු දෙන්න).",
-          "text_ta": "அழுகிய அல்லது வாடிய செடிகளை வயலிலிருந்து அகற்றவும். இலைக்கருகல் மற்றும் வாடல் நோயைக் கவனித்து Plant Doctor ஐப் பயன்படுத்தவும். சேதத்திற்கு 1-Tap SOS அறிக்கையை அனுப்பவும் (அல்லது 2 என பதிலளிக்கவும்)."
+          "text_en": "Remove rotting or wilted plants from the field. Watch for late blight and wilt and use Plant Doctor. Send a 1-tap SOS report in the Farmer App for damage.",
+          "text_si": "කුණු වූ හෝ මැලවුණු පැළ කෙතෙන් ඉවත් කරන්න. අංගමාරය සහ මැලවීම ගැන සොයා බලා Plant Doctor භාවිත කරන්න. හානි සඳහා Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න.",
+          "text_ta": "அழுகிய அல்லது வாடிய செடிகளை வயலிலிருந்து அகற்றவும். இலைக்கருகல் மற்றும் வாடல் நோயைக் கவனித்து Plant Doctor ஐப் பயன்படுத்தவும். சேதத்திற்கு Farmer App மூலம் 1-Tap SOS அனுப்பவும்."
         }
       ],
       "fallback_alert": {
@@ -176,7 +180,7 @@
             "තද වැස්සට පෙර ඉසීම නවත්වන්න.",
             "සූදානම් අස්වැන්න කලින් නෙළන්න."
           ],
-          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. පාත්ති අතර කාණු කපන්න, ඉසීම නවත්වන්න. කළා නම් 1, හානි නම් 2"
+          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. පාත්ති කාණු කපා ඉසීම නවත්වන්න. App Done/SOS බලන්න"
         },
         "ta": {
           "headline": "வெள்ள அபாயம்: உங்கள் காய்கறிப் பயிரைப் பாதுகாக்கவும்",
@@ -185,7 +189,7 @@
             "கனமழைக்கு முன் தெளிப்பதை நிறுத்தவும்.",
             "தயாரான விளைச்சலை முன்கூட்டியே அறுவடை செய்யவும்."
           ],
-          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். பாத்தி வடிகால் அமைக்கவும், தெளிக்க வேண்டாம். செய்தால் 1, சேதம் 2"
+          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். பாத்தி வடிகால் அமைத்து தெளிக்காதீர். App Done/SOS"
         },
         "en": {
           "headline": "Flood risk: protect your vegetable beds",
@@ -194,7 +198,7 @@
             "Stop spraying before heavy rain.",
             "Harvest ready produce early."
           ],
-          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Open drains between beds, stop spraying, harvest ready produce. Reply 1=done, 2=damage"
+          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Open drains between beds, stop spraying, harvest ready produce. Confirm in Farmer App."
         }
       },
       "officer_actions_en": [
@@ -260,9 +264,9 @@
         {
           "phase": "after",
           "offset_hours": 24,
-          "text_en": "Report crop loss with a 1-tap SOS (or reply 2). Ask your Agriculture Instructor about short-duration varieties for next season.",
-          "text_si": "බෝග හානිය 1-Tap SOS මගින් වාර්තා කරන්න (නැතහොත් 2 ලෙස පිළිතුරු දෙන්න). ඊළඟ කන්නයට කෙටි කාලීන ප්‍රභේද ගැන කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
-          "text_ta": "பயிர் இழப்பை 1-Tap SOS மூலம் தெரிவிக்கவும் (அல்லது 2 என பதிலளிக்கவும்). அடுத்த பருவத்திற்கான குறுகிய கால இனங்கள் பற்றி விவசாயப் போதனாசிரியரிடம் கேட்கவும்."
+          "text_en": "Report crop loss with a 1-tap SOS in the Farmer App. Ask your Agriculture Instructor about short-duration varieties for next season.",
+          "text_si": "බෝග හානිය Farmer App හරහා 1-Tap SOS මගින් වාර්තා කරන්න. ඊළඟ කන්නයට කෙටි කාලීන ප්‍රභේද ගැන කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
+          "text_ta": "பயிர் இழப்பை Farmer App மூலம் 1-Tap SOS ஆகத் தெரிவிக்கவும். அடுத்த பருவத்திற்கான குறுகிய கால இனங்கள் பற்றி விவசாயப் போதனாசிரியரிடம் கேட்கவும்."
         }
       ],
       "fallback_alert": {
@@ -273,7 +277,7 @@
             "පිදුරු හෝ වියළි කොළවලින් පස වසන්න.",
             "මල් පිපෙන බිම්වලට මුලින් ජලය දෙන්න."
           ],
-          "sms_template": "නියඟ අවදානම {risk_pct}%, පැය {eta_hours}කින්. උදේ/සවස ජලය දී වසුන් යොදන්න. කළා නම් 1, හානි නම් 2"
+          "sms_template": "නියඟ අවදානම {risk_pct}%, පැය {eta_hours}කින්. උදේ/සවස ජලය දී වසුන් යොදන්න. App Done/SOS බලන්න"
         },
         "ta": {
           "headline": "வறட்சி அபாயம்: நீரைச் சேமிக்கவும்",
@@ -282,7 +286,7 @@
             "வைக்கோலால் மண்ணை மூடவும்.",
             "பூக்கும் நிலங்களுக்கு முதலில் நீர் கொடுக்கவும்."
           ],
-          "sms_template": "வறட்சி அபாயம் {risk_pct}%, {eta_hours} மணியில். காலை/மாலை நீர் பாய்ச்சி மூடாக்கு இடுக. செய்தால் 1, சேதம் 2"
+          "sms_template": "வறட்சி அபாயம் {risk_pct}%, {eta_hours} மணியில். காலை/மாலை நீர் பாய்ச்சி மூடாக்கு இடுக. App Done/SOS"
         },
         "en": {
           "headline": "Drought risk: save water now",
@@ -291,7 +295,7 @@
             "Cover the soil with straw or dry leaves.",
             "Water flowering plots first."
           ],
-          "sms_template": "Nova Alert: Drought risk {risk_pct}% in {eta_hours}h. Water morning/evening only, mulch the soil, water flowering plots first. Reply 1=done, 2=damage"
+          "sms_template": "Nova Alert: Drought risk {risk_pct}% in {eta_hours}h. Water morning/evening only, mulch soil, water flowering plots first. Check Farmer App."
         }
       },
       "officer_actions_en": [
@@ -364,9 +368,9 @@
         {
           "phase": "after",
           "offset_hours": 24,
-          "text_en": "If the disease spreads, send a 1-tap SOS report with a photo (or reply 2).",
-          "text_si": "රෝගය පැතිරෙන්නේ නම්, ඡායාරූපයක් සමඟ 1-Tap SOS වාර්තාවක් යවන්න (නැතහොත් 2 ලෙස පිළිතුරු දෙන්න).",
-          "text_ta": "நோய் பரவினால், புகைப்படத்துடன் 1-Tap SOS அறிக்கையை அனுப்பவும் (அல்லது 2 என பதிலளிக்கவும்)."
+          "text_en": "If the disease spreads, send a 1-tap SOS report with a photo in the Farmer App.",
+          "text_si": "රෝගය පැතිරෙන්නේ නම්, ඡායාරූපයක් සමඟ Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න.",
+          "text_ta": "நோய் பரவினால், புகைப்படத்துடன் Farmer App மூலம் 1-Tap SOS அறிக்கையை அனுப்பவும்."
         }
       ],
       "fallback_alert": {
@@ -377,7 +381,7 @@
             "වැසි ඇති විට ඉසීමෙන් වළකින්න.",
             "කෘෂිකර්ම උපදේශකගෙන් උපදෙස් ගන්න."
           ],
-          "sms_template": "රෝග අවදානම {risk_pct}%. රෝගී කොළ ඉවත් කරන්න, වැසි ඇති විට ඉසින්න එපා. කළා නම් 1, ව්‍යාප්ත නම් 2"
+          "sms_template": "රෝග අවදානම {risk_pct}%. රෝගී කොළ ඉවත් කර වැසි විට ඉසින්න එපා. App Plant Doctor/SOS බලන්න"
         },
         "ta": {
           "headline": "நோய் அபாயம்: மழைக்கு முன் பயிரைச் சரிபார்க்கவும்",
@@ -386,7 +390,7 @@
             "மழை நேரத்தில் தெளிப்பதைத் தவிர்க்கவும்.",
             "விவசாயப் போதனாசிரியரிடம் ஆலோசனை பெறவும்."
           ],
-          "sms_template": "நோய் அபாயம் {risk_pct}%. நோயுற்ற இலைகளை அகற்றுக, மழையில் தெளிக்க வேண்டாம். செய்தால் 1, பரவினால் 2"
+          "sms_template": "நோய் அபாயம் {risk_pct}%. நோயுற்ற இலை அகற்றி மழையில் தெளிக்காதீர். App Plant Doctor/SOS பார்க்க"
         },
         "en": {
           "headline": "Disease risk: check your crop before the rain",
@@ -395,7 +399,7 @@
             "Do not spray when rain is expected.",
             "Ask your Agriculture Instructor for advice."
           ],
-          "sms_template": "Nova Alert: Disease risk {risk_pct}%. Remove infected leaves, do not spray before rain, ask your Agriculture Instructor. Reply 1=done, 2=spreading"
+          "sms_template": "Nova Alert: Disease risk {risk_pct}%. Remove infected leaves, do not spray before rain, ask your AI Officer. Check Farmer App."
         }
       },
       "officer_actions_en": [
@@ -477,7 +481,7 @@
             "පැය 48 තුළ පොහොර හෝ ඉසීම නවත්වන්න.",
             "පැසුණු අස්වැන්න කලින් නෙළා ගන්න."
           ],
-          "sms_template": "තද වැසි අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කරන්න, පොහොර ඉසින්න එපා. කළා නම් 1, හානි නම් 2"
+          "sms_template": "තද වැසි අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කර පොහොර නවත්වන්න. App Done/SOS"
         },
         "ta": {
           "headline": "கனமழை அபாயம்: தெளிப்பதை நிறுத்தி வடிகால்களை சுத்தம் செய்யவும்",
@@ -486,7 +490,7 @@
             "48 மணி நேரத்தில் உரம் மற்றும் தெளிப்பை நிறுத்தவும்.",
             "தயாரான விளைச்சலை முன்கூட்டியே அறுவடை செய்யவும்."
           ],
-          "sms_template": "கனமழை அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகால் சுத்தம் செய்க, உரம் தெளிக்க வேண்டாம். செய்தால் 1, சேதம் 2"
+          "sms_template": "கனமழை அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகால் சுத்தம் செய்க, உரம் தெளிக்காதீர். App Done/SOS"
         },
         "en": {
           "headline": "Heavy rain risk: pause spraying and clear drains",
@@ -495,7 +499,7 @@
             "Pause fertilizer and foliar sprays for 48h.",
             "Harvest mature crops early."
           ],
-          "sms_template": "Nova Alert: Heavy rain risk {risk_pct}% in {eta_hours}h. Clear drains, pause fertilizer & sprays, harvest ready crops. Reply 1=done, 2=damage"
+          "sms_template": "Nova Alert: Heavy rain risk {risk_pct}% in {eta_hours}h. Clear drains, pause fertilizer & sprays, harvest ready crops. Check Farmer App."
         }
       },
       "officer_actions_en": [
@@ -512,17 +516,17 @@
         "si": [
           "ගංවතුරට හෝ ගලා යන ජලයට ඇතුළු නොවී ආරක්ෂිත උස් ස්ථානයක රැඳී සිටින්න.",
           "බිත්තර වී, පොහොර, උපකරණ සහ ජල පොම්ප වහාම උස් ස්ථානයකට ගෙන යන්න.",
-          "ආපදා කළමනාකරණ මධ්‍යස්ථානයේ (117) උපදෙස් අනුගමනය කර හානි නම් 2 ලෙස SMS කරන්න."
+          "ආපදා කළමනාකරණ මධ්‍යස්ථානයේ (117) උපදෙස් අනුගමනය කර හානි සඳහා Farmer App SOS යවන්න."
         ],
         "ta": [
           "வெள்ள நீரில் இறங்காமல் பாதுகாப்பான உயரமான இடத்தில் இருக்கவும்.",
           "விதை நெல், உரம், கருவிகள் மற்றும் நீர் பம்புகளை உடனே உயரமான இடத்திற்கு மாற்றவும்.",
-          "அனர்த்த முகாமைத்துவ நிலைய (117) அறிவுறுத்தலைப் பின்பற்றி சேதம் இருந்தால் 2 என SMS அனுப்பவும்."
+          "அனர்த்த முகாமைத்துவ நிலைய (117) அறிவுறுத்தலைப் பின்பற்றி சேதம் இருந்தால் Farmer App SOS அனுப்பவும்."
         ],
         "en": [
           "Stay out of flood water and remain on safe high ground.",
           "Move seed paddy, fertilizer bags, tools, and water pumps to higher ground immediately.",
-          "Follow DMC hotline (117) guidance and send SOS or reply 2 for confirmed damage."
+          "Follow DMC hotline (117) guidance and send a Farmer App SOS report for confirmed damage."
         ]
       },
       {

@@ -34,7 +34,7 @@
 **One connected ecosystem bridging smartphone farmers, button-phone farmers, and government officers:**
 
 - **Farmer Mobile-First PWA (`සිංහල / தமிழ் / EN`):** Plain-language hazard alerts (`% risk + ETA`, zero raw `mm`), 1-click audio playback, Rain-Safe Plant Doctor, Beginner Soil Mode, 72h Rescue Plans, and 1-Tap Impact To-Dos.
-- **Zero-Internet Normal SMS Engine (`Twilio`):** Geo-targeted 2-segment SMS alerts (`<= 96` UTF-16 units for Sinhala/Tamil, `<= 159` GSM-7 units for English) with two-way `Reply 1 = Done` (logs impact) and `Reply 2 = Damage SOS`.
+- **Zero-Internet Normal SMS Engine (`Twilio`):** Geo-targeted 2-segment one-way advisory SMS alerts (`<= 96` UTF-16 units for Sinhala/Tamil, `<= 159` GSM-7 units for English; dry-run by default unless verified ownership + opt-in consent + production gates are enabled). Farmers confirm tasks & SOS inside the **Farmer PWA (`Done` / `1-Tap SOS`)**; SMS replies do not credit impact in v1.
 - **Government Officer Portal (`Zone-Locked`):** Special DS claim codes (`AGRI-KAL-BUL-2026`) lock each officer to their own DS division for 1-click geo-filtered broadcasts, AI-assisted SOS triage, and Zero-Waste Crop Balance monitoring.
 
 ---
@@ -56,7 +56,7 @@
 ```
 Farmer PWA (SI/TA/EN) ──┐                      ┌──► Open-Meteo Forecast/10y Archive
 Officer Map (Zone-Lock) ┼─► FastAPI (backend/) ┼──► Fallback JSON (12 DS offline)
-Feature Phone (SMS 1/2) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — Gemini + ADK)
+Feature Phone (1-Way SMS) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — Gemini + ADK)
                              Rain Guard,            └─► AI_MODE=auto|live|cache
                              Impact Counter)
 ```
@@ -109,10 +109,10 @@ Feature Phone (SMS 1/2) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — G
 
 - **Adoption Path (Agrarian Service Centres & Agriculture Instructors):**
   - Officers claim their existing **DS jurisdiction** using official zone codes; Agriculture Instructors onboard farmers at local **Agrarian Service Centres (ASCs)**.
-  - **Inclusive by Design:** Smartphone users get full PWA Vision AI; feature-phone farmers receive normal SMS and participate in impact measurement via `Reply 1 / 2`.
+  - **Inclusive by Design:** Smartphone users get full PWA Vision AI + `Done`/`SOS` confirmations; feature-phone farmers receive zero-internet normal SMS alerts with Phase 2 gateway/reply expansion planned after verified opt-in rollout.
 - **Scaling Path (`Prototype -> National Rollout`):**
   - **Phase 1 (Current Prototype):** `12` DS Divisions across `3` agro-ecological zones (Wet Low-Country, Dry Zone, Up-Country Wet/Intermediate).
-  - **Phase 2 (Production Hardening):** Migrate SQLite → **Cloud Firestore**, Twilio trial → **Local Sri Lankan Short Code / Dialog-Mobitel SMS Gateway**, and formalize DOA/DMC risk formula & grid emission factors.
+  - **Phase 2 (Production Hardening):** Migrate SQLite → **Cloud Firestore**, Twilio trial → **Local Sri Lankan Short Code / Dialog-Mobitel SMS Gateway** (verified ownership + opt-in consent gates), and formalize DOA/DMC risk formula & PUCSL grid emission factors.
   - **Phase 3 (Island-Wide):** Scale seamlessly across all **25 Districts / 331 DS Divisions** using the same `ds_id` architecture.
 
 ---
@@ -129,7 +129,7 @@ Feature Phone (SMS 1/2) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — G
 
 ## Slide 10: Closing — Why AgriNova Wins Track 2
 - **Covers 4 Track-2 Pillars Together:** Climate Adaptation, Water Conservation, Sustainable Agriculture & Disaster Resilience (+ Zero-Waste Crop Salvage).
-- **Real Community Reach:** Works on both smartphones (PWA) and basic button phones (2-segment Sinhala/Tamil SMS).
+- **Real Community Reach:** Works on both smartphones (PWA + `Done`/`SOS`) and basic button phones (one-way 2-segment Sinhala/Tamil SMS).
 - **Engineering Discipline:** Deterministic safety rules wrap Google Gemini + ADK, with `100%` offline fallback readiness and transparent, sourced sustainability metrics.
 
 **Team Nova · AI Kasthiram Buildathon 2026 · Track 2: Sustainability**

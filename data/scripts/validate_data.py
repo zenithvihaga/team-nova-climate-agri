@@ -659,6 +659,9 @@ def check_sms(tag, text, lang=None):
         err(f"{tag}: SMS is {n} units, limit {limit} (RiskAlertOut 2-segment rule)")
     if RAW_MM_PATTERN.search(text):
         err(f"{tag}: SMS contains a raw rainfall unit ('{RAW_MM_PATTERN.search(text).group(0)}')")
+    for bad_reply in ("reply 1", "reply 2", "කළා නම් 1", "හානි නම් 2", "செய்தால் 1", "சேதம் 2"):
+        if bad_reply in text.lower():
+            err(f"{tag}: SMS contains unsupported two-way reply prompt ('{bad_reply}')")
     if lang == "si" and not SI_RE.search(text):
         err(f"{tag}: lang si but SMS has no Sinhala characters")
     if lang == "ta" and not TA_RE.search(text):
@@ -1000,7 +1003,7 @@ def check_flood_scenario(doc, ctx, farmers, plans, demo_doc, impact_doc):
     if set(affected) - seen_ds:
         err(f"{f}: no officer_dispatches for {sorted(set(affected) - seen_ds)}")
 
-    # Farmer actions: POST /api/todo-complete {action, acres} and POST /api/damage-report.
+    # Farmer actions: POST /api/todo-complete {task_id} and POST /api/damage-report.
     todo_acres = 0.0
     for r in doc.get("farmer_actions", []):
         fid = r.get("farmer_id")
@@ -1015,22 +1018,31 @@ def check_flood_scenario(doc, ctx, farmers, plans, demo_doc, impact_doc):
         kind = r.get("action_type")
         if kind == "todo_complete":
             pa = 0.0
+            seen_tids = set()
             for q in r.get("requests", []):
                 body = q.get("body") or {}
-                if set(body) != {"action", "acres"}:
-                    err(f"{tag}: todo body must be exactly {{action, acres}} (TodoCompleteRequest)")
+                if set(body) != {"task_id"}:
+                    err(f"{tag}: todo body must be exactly {{task_id}} (TodoCompleteRequest; action/acres retired)")
+                tid = body.get("task_id")
+                if not is_int(tid) or tid <= 0:
+                    err(f"{tag}: todo body task_id must be a positive integer")
+                elif tid in seen_tids:
+                    err(f"{tag}: duplicate task_id {tid} in todo_complete requests")
+                seen_tids.add(tid)
                 pl = plots.get(q.get("plot_id"))
                 if pl is None:
                     err(f"{tag}: plot_id '{q.get('plot_id')}' is not one of the farmer's plots")
-                elif body.get("acres") != pl.get("acres"):
-                    err(f"{tag}: acres {body.get('acres')} != plot {q.get('plot_id')} acres {pl.get('acres')}")
-                if is_num(body.get("acres")):
-                    pa += body["acres"]
+                    continue
+                acres = q.get("acres", pl.get("acres"))
+                if acres != pl.get("acres"):
+                    err(f"{tag}: acres {acres} != plot {q.get('plot_id')} acres {pl.get('acres')}")
+                if is_num(acres):
+                    pa += acres
                     exp = q.get("expected_impact") or {}
                     per_q = (doc.get("impact_summary") or {}).get("per_acre") or {}
                     for k, v in per_q.items():
-                        if exp.get(k) != round(body["acres"] * v, 2):
-                            err(f"{tag}: expected_impact.{k} {exp.get(k)} != round({body['acres']} x {v}, 2)")
+                        if exp.get(k) != round(acres * v, 2):
+                            err(f"{tag}: expected_impact.{k} {exp.get(k)} != round({acres} x {v}, 2)")
             if abs(pa - (r.get("acres_protected") or 0)) > 1e-6:
                 err(f"{tag}: acres_protected != sum of todo acres ({pa})")
             todo_acres += r.get("acres_protected") or 0

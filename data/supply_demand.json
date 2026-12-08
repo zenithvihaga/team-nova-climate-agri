@@ -1,22 +1,43 @@
 {
   "demo_data": true,
   "meta": {
-    "version": "1.1",
-    "updated": "2026-12-07",
+    "version": "1.2",
+    "updated": "2026-12-08",
     "demo_data": true,
+    "synthetic_dataset": true,
     "season": "maha_2026_27",
-    "scope": "Pilot farmer network only (demo). NOT official DS production statistics.",
-    "disclaimer": "cultivated_acres and demand_kg are illustrative demo values for the 12-DS pilot. yield_kg_per_acre values are rough team assumptions, not DOA/DCS published yields. Do not quote these numbers as real data in the pitch.",
+    "scope": "Synthetic pilot farmer network only (demo_data: true). NOT official DS or national production statistics.",
+    "disclaimer": "Synthetic demo values for the 12-DS pilot: cultivated_acres and demand_kg are illustrative scenarios, and yield_kg_per_acre values are provisional team assumptions (needs_check), not official DOA/DCS census statistics. Classification (+/-10%) and Zero-Waste Salvage matching are proposed_pending_approval.",
     "yield_basis": "assumption",
     "yield_status": "needs_check",
+    "units": {
+      "cultivated_acres": "acres",
+      "yield_kg_per_acre": "kg_per_acre",
+      "supply_kg": "kg",
+      "demand_kg": "kg",
+      "balance_kg": "kg",
+      "qty_kg": "kg",
+      "distance_km": "km_straight_line_haversine"
+    },
+    "classification_thresholds": {
+      "surplus_min_ratio": 0.10,
+      "deficit_max_ratio": -0.10,
+      "formula": "balance_kg / demand_kg; >= 0.10 => surplus, <= -0.10 => deficit, else balanced (if demand_kg == 0: surplus if balance_kg > 0 else balanced)",
+      "policy_status": "proposed_pending_approval"
+    },
     "formulas": {
       "supply_kg": "round(cultivated_acres * yield_kg_per_acre)",
       "balance_kg": "supply_kg - demand_kg",
       "status": "surplus if balance_kg/demand_kg >= 0.10, deficit if <= -0.10, else balanced"
     },
+    "salvage_allocation_rules": {
+      "method": "Zero-Waste Salvage greedy nearest-surplus matching",
+      "description": "For each crop, deficits are matched deterministically to the nearest surplus DS division ranked by straight-line haversine distance (km) computed from data/ds_divisions.json lat/lon.",
+      "not_included": ["market_prices", "transport_cost", "road_distance", "environmental_impact"],
+      "policy_status": "proposed_pending_approval"
+    },
     "transfer_rule": "Zero-Waste Salvage: per crop, each deficit DS is matched to the nearest surplus DS (straight-line km from ds_divisions.json lat/lon).",
-    "backend_alignment": "Checked Dec 7: no supply/demand route in the uploaded backend files, and GET /api/officer/dashboard has no crop_balance key yet (Doc 00 lists it).",
-    "assumed_keys": "All keys are proposed; confirm with M2 when the crop balance route is written."
+    "backend_alignment": "Synced Dec 8 with GET /api/officer/supply-demand (backend/routes/officer.py + backend/crop_balance.py); GET /api/officer/dashboard remains focused on own-DS risk/relief telemetry."
   },
   "entries": [
     {

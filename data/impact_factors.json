@@ -1,10 +1,11 @@
 {
   "meta": {
-    "version": "1.1",
-    "updated": "2026-12-07",
+    "version": "1.2",
+    "updated": "2026-12-08",
     "demo_data": true,
-    "unit_basis": "per_acre_protected_per_verified_action",
-    "disclaimer": "Illustrative prototype estimates per acre protected when a farmer confirms preventive action (To-Do Done or SMS reply 1). Values without a single primary Sri Lankan field measurement are transparently marked as assumptions."
+    "unit_basis": "per_acre_protected_per_server_issued_task",
+    "backend_alignment": "Aligned with backend/impact.py EMISSIONS_AVOIDED_KG_CO2E_PER_ACRE = round(15 * 3 + 2.5 * 0.5, 1) = 46.2.",
+    "disclaimer": "Model-based prototype estimates per acre protected when a farmer confirms preventive action in the Farmer PWA (POST /api/todo-complete with server-issued task_id). Not field-measured values; values without a single primary Sri Lankan field measurement are transparently marked as assumptions."
   },
   "factors": {
     "water_l": {
@@ -34,11 +35,11 @@
     "co2e_kg": {
       "value": 46.2,
       "unit": "kg_co2e",
-      "assumption": "Avoided embodied manufacturing and direct N2O field emissions from 15 kg nitrogen-rich fertilizer runoff (~3.0 kg CO2e/kg synthetic fertilizer) plus ~1 kg CO2e from 2.5 kWh pumping energy.",
-      "source": "IPCC 2006/2019 Refinement Guidelines for National Greenhouse Gas Inventories & FAO synthetic fertilizer emission factors — illustrative estimate",
-      "calculation": "15 kg fertilizer x 3.0 kg CO2e/kg = 45 kg, plus 2.5 kWh x grid factor. The text '~1 kg' implies a grid factor of 0.4 kg CO2e/kWh (total 46.0). backend/impact.py uses 0.5 (total 46.25, shown as 46.2).",
-      "status": "needs_check",
-      "open_issue": "Grid emission factor (0.4 vs 0.5 kg CO2e/kWh) has no cited source yet; team must pick one value and cite it, then align backend/impact.py."
+      "assumption": "Avoided embodied manufacturing and direct N2O field emissions from 15 kg nitrogen-rich fertilizer runoff (3.0 kg CO2e/kg synthetic fertilizer) plus pumping energy (2.5 kWh x 0.5 kg CO2e/kWh grid factor = 1.25 kg CO2e; 45.0 + 1.25 = 46.25, rounded to 46.2 kg CO2e/acre).",
+      "source": "IPCC 2006/2019 Refinement Guidelines & FAO synthetic fertilizer emission factors; grid factor assumption (0.5 kg CO2e/kWh) aligned with CLAUDE.md Rule 4 and backend/impact.py",
+      "calculation": "round(15 * 3.0 + 2.5 * 0.5, 1) = round(46.25, 1) = 46.2 (exact match to backend/impact.py)",
+      "status": "aligned_model_estimate",
+      "note": "Model estimate (not measured). Grid emission factor (0.5 kg CO2e/kWh conservative Sri Lanka thermal-mix assumption) should be pinned to an official PUCSL/SEA annual grid factor in Phase 2."
     }
   }
 }
