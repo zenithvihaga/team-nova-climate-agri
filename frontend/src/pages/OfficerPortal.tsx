@@ -462,7 +462,7 @@ export const OfficerPortal: React.FC<{
                     <LiquidGlassCard className="p-5" elevationSize="small">
                       <p className="text-xs text-[#F4F2E8]/65">Registered / Active Farmers</p>
                       <p className="mt-2 font-mono-tabular text-3xl font-bold">
-                        {data.kpis.registered_farmers} / {data.kpis.active_farmers_7d}
+                        {data.kpis.registered_farmers}
                       </p>
                       <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                         <div
@@ -479,13 +479,22 @@ export const OfficerPortal: React.FC<{
                           }}
                         />
                       </div>
-                      <p className="mt-1.5 text-xs text-[#83B85C]">Active within 7-day window</p>
+                      <p className="mt-1.5 text-xs text-[#83B85C]">
+                        <span>Active:</span> <span className="font-mono-tabular font-semibold">{data.kpis.active_farmers_7d}</span> (7d)
+                      </p>
                     </LiquidGlassCard>
 
                     <LiquidGlassCard className="p-5" elevationSize="small">
                       <p className="text-xs text-[#F4F2E8]/65">Cultivation Plots & Area</p>
                       <p className="mt-2 font-mono-tabular text-3xl font-bold">
-                        {!liveRecords ? '—' : `${data.kpis.registered_plots} · ${data.kpis.total_cultivated_acres} ac`}
+                        {!liveRecords ? (
+                          '—'
+                        ) : (
+                          <>
+                            {data.kpis.registered_plots} <span className="text-lg font-semibold">plots</span>,{' '}
+                            {data.kpis.total_cultivated_acres} <span className="text-lg font-semibold">ac</span>
+                          </>
+                        )}
                       </p>
                       <p className="mt-3 text-xs text-[#D8B45A]">
                         {!liveRecords ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} ${tr('GN divisions')})`}
