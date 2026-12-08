@@ -1,6 +1,6 @@
 /** @jsxImportSource ../../i18n/auto */
-import React, { useEffect, useState } from 'react';
-import { AlertOctagon, CheckCircle2, PhoneCall, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertOctagon, CheckCircle2, PhoneCall, RotateCcw, ShieldAlert } from 'lucide-react';
 import { LiquidGlassCard } from '../LiquidGlassCard';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
@@ -8,6 +8,7 @@ import { useEnvironment } from '../../context/EnvironmentContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import type { ClaimSlip } from '../../lib/liveAdapter';
+import { buildSosMessage, localCropLabel, plotAcres } from '../../lib/sosMessage';
 import { DamageReport, FarmPlot, WeatherData } from '../../types/app';
 
 export const DisasterRescueView: React.FC<{
@@ -17,7 +18,7 @@ export const DisasterRescueView: React.FC<{
   onReportSubmitted: () => void;
 }> = ({ plots, weather, reports, onReportSubmitted }) => {
   const { emergencyMode, setEmergencyMode } = useEnvironment();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
     drain: false,
     fertilizer: false,
@@ -32,6 +33,8 @@ export const DisasterRescueView: React.FC<{
   const [category, setCategory] = useState('flood_inundation');
   const [severity, setSeverity] = useState('high');
   const [description, setDescription] = useState('');
+  // Until the farmer types, the description follows the auto-generated SOS text.
+  const [descriptionEdited, setDescriptionEdited] = useState(false);
   const [isSos, setIsSos] = useState(false);
   const [hasPhoto, setHasPhoto] = useState(false);
   const [photo, setPhoto] = useState<{ base64: string; mime: string } | null>(null);
@@ -42,7 +45,29 @@ export const DisasterRescueView: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   // Starts at the whole plot, and the farmer can correct it before sending.
-  const acresAffected = acresInput || String(plots.find((p) => p.id === plotId)?.area_value ?? '');
+  const selectedPlot = plots.find((p) => p.id === plotId);
+  const acresAffected = acresInput || (selectedPlot ? String(plotAcres(selectedPlot)) : '');
+
+  const selectPlot = (id: string) => {
+    setPlotId(id);
+    setAcresInput('');
+  };
+
+  const autoDescription = useMemo(
+    () =>
+      selectedPlot
+        ? buildSosMessage({
+            plotName: selectedPlot.plot_name,
+            cropId: selectedPlot.crop_id,
+            acres: acresAffected,
+            category,
+            severity,
+            lang,
+          })
+        : '',
+    [selectedPlot, acresAffected, category, severity, lang]
+  );
+  const descriptionValue = descriptionEdited ? description : autoDescription;
 
   const choosePhoto = (file?: File) => {
     setPhoto(null);
@@ -68,7 +93,7 @@ export const DisasterRescueView: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!plotId || !description.trim()) {
+    if (!plotId || !descriptionValue.trim()) {
       setError('Select a plot and describe the crop damage.');
       return;
     }
@@ -81,7 +106,7 @@ export const DisasterRescueView: React.FC<{
           plot_id: plotId,
           category,
           reported_severity: severity,
-          description,
+          description: descriptionValue,
           is_sos: isSos,
           has_photo: IS_LIVE_API ? Boolean(photo) : hasPhoto,
           photo_base64: photo?.base64,
@@ -91,6 +116,7 @@ export const DisasterRescueView: React.FC<{
       });
       setConfirmedRef(res.report.reference_number);
       setDescription('');
+      setDescriptionEdited(false);
       setIsSos(false);
       setPhoto(null);
       setAcresInput('');
@@ -224,11 +250,45 @@ export const DisasterRescueView: React.FC<{
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 grid gap-4 sm:grid-cols-3">
+          {plots.length > 0 && (
+            <div className="sm:col-span-3">
+              <p className="mb-1.5 text-xs text-[#F4F2E8]/75">
+                <span>Quick pick your plot</span> · <span>Tap a plot to fill the crop and acres</span>
+              </p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Quick pick plot">
+                {plots.map((p) => {
+                  const active = p.id === plotId;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => selectPlot(p.id)}
+                      className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#83B85C] ${
+                        active
+                          ? 'border-[#83B85C]/70 bg-[#168B61]/30 text-white'
+                          : 'border-white/15 bg-black/25 text-[#F4F2E8]/85 hover:border-white/30'
+                      }`}
+                    >
+                      <CropBotanicalAsset cropId={p.crop_id} size="xs" animated={false} />
+                      <span className="min-w-0">
+                        <span className="block font-semibold">{p.plot_name}</span>
+                        <span className="block text-xs text-[#F4F2E8]/70">
+                          {localCropLabel(p.crop_id, lang)} · {plotAcres(p)} <span>acres</span>
+                        </span>
+                      </span>
+                      {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-[#83B85C]" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div>
             <label className="mb-1.5 block text-xs text-[#F4F2E8]/75">Affected Plot</label>
             <GlassDropdown
               value={plotId}
-              onChange={setPlotId}
+              onChange={selectPlot}
               ariaLabel="Affected Plot"
               placeholder="Select affected plot"
               options={plots.map((p) => ({
@@ -287,12 +347,32 @@ export const DisasterRescueView: React.FC<{
           )}
 
           <div className="sm:col-span-3">
-            <label className="block text-xs text-[#F4F2E8]/75">Damage Description</label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs text-[#F4F2E8]/75">Damage Description</label>
+              {descriptionEdited ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDescriptionEdited(false);
+                    setDescription('');
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#83B85C] hover:underline"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Use auto SOS message</span>
+                </button>
+              ) : autoDescription ? (
+                <span className="text-xs text-[#83B85C]">Auto-filled. Edit if needed.</span>
+              ) : null}
+            </div>
             <textarea
               rows={3}
               required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              value={descriptionValue}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setDescriptionEdited(true);
+              }}
               placeholder="Describe water depth, affected crop area, and immediate needs..."
               className="nova-input mt-1 w-full rounded-xl border border-white/15 bg-black/35 p-3 text-sm text-white"
             />
