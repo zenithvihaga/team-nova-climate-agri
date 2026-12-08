@@ -50,24 +50,22 @@
 
 ---
 
-## Slide 5: System Architecture & AI / Offline Resilience
+## Slide 5: Google AI & System Architecture (`ADK` + Deterministic Safety)
 **Deterministic Safety Where Lives & Money Matter · Google AI Where Reasoning Shines**
+
+![Google ADK & Deterministic AI Architecture](diagrams/adk_architecture_light.jpg)
 
 ```
 Farmer PWA (SI/TA/EN) ──┐                      ┌──► Open-Meteo Forecast/10y Archive
-Officer Map (Zone-Lock) ┼─► FastAPI (backend/) ┼──► Fallback JSON (12 DS offline)
-Feature Phone (1-Way SMS) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — Gemini + ADK)
-                             Rain Guard,            └─► AI_MODE=auto|live|cache
+Officer Map (Zone-Lock) ┼─► FastAPI (backend/) ┼──► Fallback JSON (12 DS offline, 78h)
+Feature Phone (1-Way SMS)┘  (JWT, SQLite,      └──► nova_ai (ai/ — Google ADK + Gemini)
+                             Rain Guard,            └─► AI_MODE=auto|live|cache (110 files)
                              Impact Counter)
 ```
 
-- **Strict AI vs Deterministic Separation:**
-  - **Deterministic Python (`backend/`):** Auth/JWT, DS geo-filtering, 48h Rain Guard (`>= 60%` / `>= 15 mm`), SMS segment/raw-`mm` validator, and Impact Counter (`backend/impact.py`). **Zero AI hallucination risk.**
-  - **Google Gemini + ADK (`ai/nova_ai/`):** Leaf disease vision, soil visual estimation, trilingual alert translation, Search Grounding (`CropExplorerOut`), and SOS triage.
-- **Offline & Quota Resilience:**
-  - **12 DS Weather Fallbacks:** `data/fallback/weather_{ds_id}.json` automatically served if Open-Meteo is unreachable.
-  - **Pre-Recorded AI Cache (`AI_MODE=auto|live|cache`):** `63` deterministic demo scenarios in `data/demo_inputs.json` ensure zero-failure live demos even if AI credits expire or connectivity drops.
-  - **Voice Fallback:** Web Speech API with pre-recorded Sinhala/Tamil `.mp3` clips for Android devices lacking `si-LK` TTS voices.
+- **Google ADK (`nova_root`) & Deterministic Routing:** Dedicated Search Grounding `AgentTool` (`crop_search_agent` with `google_search` only) pairs with deterministic routing & safety guardrails in Python (`run_feature()`, `run_with_fallback()`).
+- **Zero Invented Numbers (Gemini Never Fabricates Math):** **Risk %, ETA, LKR crop costs, Rain Guard (`spray_now`), and triage priority score** are all computed deterministically in code (`crops.json`, `backend/risk.py`, `backend/rain_guard.py`, `triage_agent.py`) — Gemini never generates numeric claims.
+- **Recorded Live Cache Replay (`AI_MODE=cache`):** Demo responses were recorded Dec 7 from live Gemini (`gemini-3.5-flash` via Vertex AI — `105` recorded scenario responses across `si/ta/en` + `5` `generic_<feature>.json` fallbacks) and replay deterministically offline via `AI_MODE=cache`, paired with `12` DS Open-Meteo fallback files (`data/fallback/`).
 
 ---
 

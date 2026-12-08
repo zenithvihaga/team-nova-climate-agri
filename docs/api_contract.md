@@ -482,20 +482,22 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 
 ---
 
-## 5. Frontend (`frontend/src/api/client.js`) vs Backend (`backend/`) Sync Gaps
+## 5. Frontend (`frontend/src/api/client.js` @ `28b9f01`) vs Backend (`backend/`) Sync Status
 
-| Feature | Frontend Mock (`client.js`) | Backend (`backend/routes/`) | Action Needed (M2 / M3) |
+| Feature | Frontend (`28b9f01`) | Backend (`backend/routes/`) | Status / Action Needed |
 | :--- | :--- | :--- | :--- |
-| Officer Claim | `{code, name, phone, password}` | `{phone, password, claim_code}` | Update frontend request payload |
-| Login | Checks `role`, `phone`, `pin \| password` | `{phone, password}` | Send `{phone, password}` |
-| Farmer Register | Not mocked | `POST /api/auth/farmer-register` | Wire frontend registration form |
-| Todo Complete | Sends `{action, acres, plot_id}` | Requires `{task_id}` (`422` otherwise) | Use integer `task_id` from `GET /api/todos/{plot_id}` |
-| Impact Summary | Bundled inside `GET /api/plots` | Separate `GET /api/impact/me` | Call `/api/impact/me` |
-| Spray Window | Not called separately | `GET /api/weather/{ds_id}/spray-window` | Optional projection supported |
-| Crop Explorer | Calls `/api/crop-explore` `{query, lang}` | Not yet wired in `ai_features.py` (AI agent ready) | Wire `POST /api/crop-explorer` `{crop_name, lang}` in M2 & M3 |
-| Supply-Demand | Calls `/api/supply-demand` | `GET /api/officer/supply-demand` | Update frontend path to `/api/officer/supply-demand` |
-| Demo Reset | Calls `/api/demo/reset-flood` | `POST /api/demo/reset` | Update frontend path to `/api/demo/reset` |
-| Damage Report Get | Not mocked | `GET /api/damage-report/{report_id}` | Wire officer/farmer claim slip view |
+| **Todo Complete** | **Fixed (`28b9f01`):** `FarmerHome.jsx` fetches `/api/todos/${firstPlotId}` and sends `{task_id}` | `POST /api/todo-complete` requires `{task_id}` (`422` otherwise) | **ALIGNED** |
+| **Crop Explorer** | **Fixed (`28b9f01`):** Calls `POST /api/crop-explorer` `{crop_name, lang}` (mock fallback on `NETWORK_ERROR` only) | Not yet wired in `ai_features.py` (currently returns `404`) | **M2 Pending:** Wire `POST /api/crop-explorer` using `ai/nova_ai/agents/crop_explorer_agent.py` |
+| **Damage Triage UI** | **Updated (`28b9f01`):** `TriageList.jsx` displays `UNTRIAGED (Unverified)` when null; reads `priority_score`, `triage_priority`, `triage_reason` | Returns `triage_priority: null`, `triage_reason: null` (`triage_agent.py` not wired) | **ALIGNED FOR SAFE FALLBACK** (M2 optional wiring of `triage_agent.py`) |
+| **Upload Hashing** | **Fixed (`28b9f01`):** `image.js` preserves JPEG/PNG/WEBP `<= 2 MB` untouched | Hashes / passes image bytes to `nova_ai` cache | **ALIGNED** (demo test images hit exact SHA cache keys) |
+| **Officer Claim** | `client.js` mock expects `{code, name, phone, password}` | `POST /api/auth/officer-claim` expects `{phone, password, claim_code}` | Update live frontend request payload to `{phone, password, claim_code}` |
+| **Login** | `client.js` mock checks `role`, `phone`, `pin \| password` | `POST /api/auth/login` expects `{phone, password}` | Send `{phone, password}` |
+| **Farmer Register** | `GET/POST` not mocked in `client.js` (`demo/api.ts` only) | `POST /api/auth/farmer-register` | Wire live registration form to `/api/auth/farmer-register` |
+| **Impact Summary** | `client.js` bundles inside `GET /api/plots` | Separate `GET /api/impact/me` | Call `/api/impact/me` on live backend |
+| **Spray Window** | Not called separately | `GET /api/weather/{ds_id}/spray-window` | Optional projection supported |
+| **Supply-Demand** | `client.js` calls `/api/supply-demand` | `GET /api/officer/supply-demand` | Update frontend path to `/api/officer/supply-demand` |
+| **Demo Reset** | `client.js` calls `/api/demo/reset-flood` | `POST /api/demo/reset` | Update frontend path to `/api/demo/reset` |
+| **Damage Report Get** | Not mocked in `client.js` | `GET /api/damage-report/{report_id}` | Wire claim slip view |
 
 ---
 
@@ -503,16 +505,17 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 
 1. **`a76b601` — `DS_ALREADY_CLAIMED`:** Resolved to **`403 DS_ALREADY_CLAIMED`**.
 2. **`7494d20` — Production Officer Invites:** `OFFICER_INVITES_ENABLED=1` (`NOVA-INV-...`) added; `AGRI-{DISTRICT}-{DS}-2026` restricted to `DEMO_MODE=1`.
-3. **`DEV-009` (`cab852f..3cb3a77`) — Server-Issued Integer `task_id`:** `POST /api/todo-complete` now requires `{task_id}` from `GET /api/todos/{plot_id}` and rejects retired `action`/`acres`/`plot_id` with `422 VALIDATION_ERROR` (updated in `data/flood_scenario.json` & `data/scripts/validate_data.py`).
+3. **`DEV-009` (`cab852f..3cb3a77`) — Server-Issued Integer `task_id`:** `POST /api/todo-complete` now requires `{task_id}` from `GET /api/todos/{plot_id}` and rejects retired `action`/`acres`/`plot_id` with `422 VALIDATION_ERROR` (updated in `data/flood_scenario.json`, `data/scripts/validate_data.py`, and `frontend` `28b9f01`).
 4. **`DEV-009` — Day-3 Endpoints Added:** `POST /api/auth/farmer-register`, `GET/POST /api/plots`, `GET /api/todos/{plot_id}`, `GET /api/impact/me`, `GET /api/weather/{ds_id}/spray-window`, `GET /api/damage-report/{report_id}`, `GET /api/officer/supply-demand`, `POST /api/demo/simulate-flood`, `POST /api/demo/reset`.
 5. **`DEV-009` — SMS Verification, Consent & No Two-Way Reply:** `backend/sms.py` requires `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE!=1`, non-demo officer, and per-recipient `phone_verified_at` + `sms_consent_at`. `POST /api/sms/inbound` is not enabled (`two_way_status: "not_enabled"`), so `"Reply 1"` / `"Reply 2"` removed from `data/rescue_plans.json`, `data/flood_scenario.json`, and `docs/`.
-6. **`487ce7c` — Deterministic Weather Risk Formula (`BLOCKED`):** `GET /api/weather/{ds_id}` & `/api/officer/dashboard` return `risk_pct: null`, `risk_status: "formula_pending_approval"` unless overlaid by an active simulation (`flood_simulation.py`) for a demo officer.
-7. **`data/fallback/` Normalized 78h Schema (`2026-12-08`):** Live Open-Meteo refresh (`data/scripts/fetch_fallback_weather.py`) upgraded all 12 fallback files to include 78 contiguous `+05:30` `hourly_72h` entries + 5 `daily` entries so `spray_window_48h` and `PlantDoctor` Rain Guard remain deterministic offline within the 6h `STALE_TTL_S`.
-8. **`manage.py` vs `data/sample_farmers.json`:** Keep `data/sample_farmers.json` (`farmer_id: 2` in `KAL-AGA`) aligned with seed script expectations when updating demo seeders.
+6. **`28b9f01` (`origin/dev` `bfd7ae0`) — Frontend Alignment Fixes:** Updated Crop Explorer path to `POST /api/crop-explorer`, replaced hardcoded `/api/todos/1` & `{action, acres, plot_id}` with dynamic `plot_id` + `{task_id}`, preserved `<= 2 MB` JPEG/PNG/WEBP image bytes for cache hits, and added honest `UNTRIAGED (Unverified)` display in `TriageList.jsx`.
+7. **`487ce7c` — Deterministic Weather Risk Formula (`BLOCKED`):** `GET /api/weather/{ds_id}` & `/api/officer/dashboard` return `risk_pct: null`, `risk_status: "formula_pending_approval"` unless overlaid by an active simulation (`flood_simulation.py`) for a demo officer.
+8. **`data/fallback/` Normalized 78h Schema (`2026-12-08`):** Live Open-Meteo refresh (`data/scripts/fetch_fallback_weather.py`) upgraded all 12 fallback files to include 78 contiguous `+05:30` `hourly_72h` entries + 5 `daily` entries so `spray_window_48h` and `PlantDoctor` Rain Guard remain deterministic offline within the 6h `STALE_TTL_S`.
+9. **`manage.py` vs `data/sample_farmers.json`:** `backend/manage.py` now reads `data/sample_farmers.json` as primary seed source and aligned `DEMO_FARMERS` fallback `+94700000002` to `KAL-AGA`.
 
 ---
 
 ## 7. Sign-Off
-- [x] **M4 (Data/QA):** Synchronized with `DEV-009` backend (`3cb3a77`), `ai/nova_ai/schemas.py`, `frontend/src/api/client.js`, and Day-3 Core-16 dataset updates (`2026-12-08`).
-- [ ] **M1 (AI / Team Lead):** Formal sign-off on `POST /api/crop-explorer` wiring, AI triage wiring, `rescue_plans.json` DOA review, and deterministic risk formula.
-- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on Section 5 route alignment (`todo-complete` `task_id`, `/api/officer/supply-demand`, `/api/demo/reset`, `/api/crop-explorer`).
+- [x] **M4 (Data/QA):** Synchronized with `DEV-009` backend (`b4b9ee6`), M1 AI (`c2f08d4`), M3 Frontend (`28b9f01` / `bfd7ae0`), and Day-3 Core-16 dataset updates (`2026-12-08`).
+- [ ] **M1 (AI / Team Lead):** Formal sign-off on `POST /api/crop-explorer` backend wiring, `triage_agent.py` wiring, `rescue_plans.json` DOA review, and deterministic risk formula.
+- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on remaining Section 5 routes (`officer-claim`, `login`, `/api/officer/supply-demand`, `/api/demo/reset`, `POST /api/crop-explorer`).
