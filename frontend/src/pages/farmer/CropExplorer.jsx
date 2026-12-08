@@ -21,9 +21,9 @@ export default function CropExplorer() {
     setLoading(true);
     setErrKey(null);
     try {
-      const data = await api('/api/crop-explore', {
+      const data = await api('/api/crop-explorer', {
         method: 'POST',
-        body: { query: q, lang },
+        body: { crop_name: q, lang },
       });
       setResult(data);
     } catch (err) {

@@ -41,6 +41,7 @@ export default function FarmerHome() {
   const t = useT();
 
   const [weather, setWeather] = useState(null);
+  const [plots, setPlots] = useState([]);
   const [todos, setTodos] = useState([]);
   const [impact, setImpact] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -52,15 +53,22 @@ export default function FarmerHome() {
       setLoading(true);
       setErrKey(null);
       try {
-        const [wData, pData, tData] = await Promise.all([
+        const [wData, pData] = await Promise.all([
           api(`/api/weather/${ds_id || 'KAL-BUL'}`),
           api('/api/plots'),
-          api('/api/todos/1'),
         ]);
         if (cancelled) return;
+        const plotList = pData?.plots ?? [];
+        const firstPlotId = plotList[0]?.id ?? plotList[0]?.plot_id ?? null;
+        let tData = null;
+        if (plotList.length > 0 && firstPlotId !== null && firstPlotId !== undefined) {
+          tData = await api(`/api/todos/${firstPlotId}`);
+          if (cancelled) return;
+        }
         setWeather(wData);
-        setImpact(pData.impact ?? tData.impact ?? null);
-        setTodos(tData.todos ?? []);
+        setPlots(plotList);
+        setImpact(pData?.impact ?? tData?.impact ?? null);
+        setTodos(tData?.todos ?? []);
       } catch (err) {
         if (!cancelled) setErrKey(errorKey(err));
       } finally {
@@ -74,11 +82,12 @@ export default function FarmerHome() {
   }, [ds_id]);
 
   async function handleTodoComplete(todo) {
+    const taskId = todo.task_id ?? todo.id;
     const res = await api('/api/todo-complete', {
       method: 'POST',
-      body: { action: todo.id, acres: todo.acres ?? 1, plot_id: 1 },
+      body: { task_id: taskId },
     });
-    setTodos((prev) => prev.map((item) => (item.id === todo.id ? { ...item, completed: true } : item)));
+    setTodos((prev) => prev.map((item) => ((item.task_id ?? item.id) === taskId ? { ...item, completed: true } : item)));
     if (res.impact) setImpact(res.impact);
   }
 
@@ -113,7 +122,21 @@ export default function FarmerHome() {
             {/* Balanced Desktop Grid: TodoList + Quick Action Grid */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
               <div className="xl:col-span-7">
-                <TodoList todos={todos} onComplete={handleTodoComplete} />
+                {plots.length === 0 ? (
+                  <section className="agri-card flex flex-col items-start justify-between gap-3 p-4 sm:p-5">
+                    <div>
+                      <h2 className="text-base font-bold sm:text-lg">{t('todos.title')}</h2>
+                      <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                        {t('plots.empty_hint')}
+                      </p>
+                    </div>
+                    <Link to="/farmer/plots" className="agri-btn-primary inline-flex min-h-12 items-center px-4">
+                      ◫ {t('nav.plots')}
+                    </Link>
+                  </section>
+                ) : (
+                  <TodoList todos={todos} onComplete={handleTodoComplete} />
+                )}
               </div>
               <section className="agri-card p-4 sm:p-5 xl:col-span-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
