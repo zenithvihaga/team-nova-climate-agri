@@ -73,6 +73,10 @@ def reload_backend(monkeypatch, tmp_path, **env) -> None:
         "TWILIO_ACCOUNT_SID": "",
         "TWILIO_AUTH_TOKEN": "",
         "TWILIO_FROM_NUMBER": "",
+        "SMS_PROVIDER": "twilio",
+        "NOTIFY_USER_ID": "",
+        "NOTIFY_API_KEY": "",
+        "NOTIFY_SENDER_ID": "",
     }
     base.update(env)
     (tmp_path / "data").mkdir(exist_ok=True)

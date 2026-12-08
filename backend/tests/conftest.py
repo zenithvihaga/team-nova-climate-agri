@@ -24,6 +24,7 @@ def _blocked(*_args, **_kwargs):
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.setattr(httpx, "get", _blocked)
+    monkeypatch.setattr(httpx, "post", _blocked)  # SMS provider calls
     monkeypatch.setenv("AI_MODE", "cache")
     monkeypatch.setenv("SMS_DRY_RUN", "1")
     monkeypatch.setenv("NOVA_SKIP_DOTENV", "1")

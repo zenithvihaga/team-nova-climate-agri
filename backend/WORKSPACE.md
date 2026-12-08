@@ -37,7 +37,7 @@ Process environment variables always win over `.env`.
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated exact origins; `*` is refused at startup. |
 | `DEMO_MODE` | **`0` (fail-closed)** | `1` allows demo identities (public-code officers, seeded farmers). |
 | `OFFICER_INVITES_ENABLED` | `0` | `1` enables invitation-based production officers (pending team approval). |
-| `SMS_DRY_RUN` | `1` | Real SMS only when exactly `0` **and** `SMS_REAL_SEND_APPROVED=1` **and** DEMO_MODE≠1 **and** production officer **and** Twilio configured. |
+| `SMS_DRY_RUN` | `1` | Real SMS only when exactly `0` **and** `SMS_REAL_SEND_APPROVED=1` **and** DEMO_MODE≠1 **and** production officer **and** the selected provider configured. |
 | `SMS_REAL_SEND_APPROVED` | **`0` (fail-closed)** | Second, independent gate for real delivery. Clearing `SMS_DRY_RUN` alone must not authorise real traffic: the team must also approve the verified-ownership and consent policy (QA007-C05). |
 | `SMS_COOLDOWN_MIN` | `30` | Minutes between dispatches per DS (0 disables). |
 | `SMS_MAX_SEGMENTS` | `2` | Maximum real SMS segments per alert. |
@@ -54,7 +54,10 @@ Process environment variables always win over `.env`.
 | `MAX_UPLOAD_BYTES` | `5242880` | Image upload limit. |
 | `NOVA_DATA_DIR` | `<repo>/data` (absolute) | M4 datasets, read-only: `ds_divisions.json`, `crops.json`, `fallback/`, `sample_farmers.json` (seeding), and since DEV-009 `supply_demand.json`, `rescue_plans.json`, `flood_scenario.json`. A missing or invalid file yields an explicit 503, never invented values. |
 | `NOVA_AI_PATH` | `<repo>/ai` | Folder containing the M1 `nova_ai` package. |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | — | Only used for real SMS. |
+| `SMS_PROVIDER` | `twilio` | `twilio` or `notify_lk`; any other value stops startup. Selects the provider for real SMS. |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | — | Only used for real SMS with `twilio`. |
+| `NOTIFY_USER_ID` / `NOTIFY_API_KEY` | — | Only used for real SMS with `notify_lk`. Never logged. |
+| `NOTIFY_SENDER_ID` | `NotifyDEMO` | Notify.lk sender, case sensitive. `NotifyDEMO` is for testing; never send OTP text with it. |
 | `NOVA_SKIP_DOTENV` | `0` | `1` = do not read `.env` (tests and isolated manual testing). |
 
 ---

@@ -88,6 +88,10 @@ class Settings:
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_from_number: str = ""
+    sms_provider: str = "twilio"
+    notify_user_id: str = ""
+    notify_api_key: str = ""
+    notify_sender_id: str = "NotifyDEMO"
     sms_inbound_url: str = ""
     trust_proxy_headers: bool = False
     auto_alerts_enabled: bool = False
@@ -130,6 +134,14 @@ class Settings:
         self.twilio_account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
         self.twilio_auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
         self.twilio_from_number = os.getenv("TWILIO_FROM_NUMBER", "")
+        # Which provider carries real SMS. A typo must not silently pick another one.
+        self.sms_provider = os.getenv("SMS_PROVIDER", "").strip().lower() or "twilio"
+        if self.sms_provider not in ("twilio", "notify_lk"):
+            raise RuntimeError("SMS_PROVIDER must be 'twilio' or 'notify_lk'")
+        self.notify_user_id = os.getenv("NOTIFY_USER_ID", "").strip()
+        self.notify_api_key = os.getenv("NOTIFY_API_KEY", "").strip()
+        # Case sensitive at the provider; "NotifyDEMO" is its testing sender.
+        self.notify_sender_id = os.getenv("NOTIFY_SENDER_ID", "").strip() or "NotifyDEMO"
         # Exact public URL of POST /api/sms/inbound, as configured at the SMS
         # provider. The signature is computed over it, so it cannot be derived from
         # a proxied request. Empty disables the webhook.

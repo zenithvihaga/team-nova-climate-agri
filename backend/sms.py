@@ -2,9 +2,9 @@
 
 Real SMS is sent ONLY when every condition holds:
   SMS_DRY_RUN=0, SMS_REAL_SEND_APPROVED=1, DEMO_MODE!=1, the officer is a
-  production identity, all Twilio credentials are configured, and the recipient
-  passes recipient_eligibility(). Otherwise the dispatch is a dry run that
-  records counts but contacts no provider.
+  production identity, the selected SMS_PROVIDER (Twilio or Notify.lk) has all its
+  credentials, and the recipient passes recipient_eligibility(). Otherwise the
+  dispatch is a dry run that records counts but contacts no provider.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ import math
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+import httpx
 
 from .config import settings
 from .phone import is_canonical, is_synthetic_placeholder
@@ -41,6 +43,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")
 ACTIVE_STATUSES = ("dispatching", "dry_run", "sent", "partial")
 TEST_RECIPIENT_PROVENANCE = "test_recipient"
 PROVIDER_TIMEOUT_S = 15
+NOTIFY_LK_URL = "https://app.notify.lk/api/v1/send"
 
 
 class SmsValidationError(ValueError):
@@ -164,6 +167,48 @@ def _twilio_client_factory():  # replaced in tests, never used in dry run
                   http_client=TwilioHttpClient(timeout=PROVIDER_TIMEOUT_S))
 
 
+class ProviderRejected(Exception):
+    """The provider did not confirm acceptance. Carries no request data."""
+
+
+def _send_notify_lk(phone: str, message: str, *, unicode: bool) -> None:
+    payload = {
+        "user_id": settings.notify_user_id,
+        "api_key": settings.notify_api_key,
+        "sender_id": settings.notify_sender_id,
+        "to": phone.removeprefix("+"),  # the API expects 947XXXXXXXX
+        "message": message,
+    }
+    if unicode:
+        payload["type"] = "unicode"
+    # A form body, never a query string: request URLs end up in logs. No automatic
+    # retry: it could send twice.
+    response = httpx.post(NOTIFY_LK_URL, data=payload, timeout=PROVIDER_TIMEOUT_S)
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    # The failure format is undocumented, so only an explicit success counts.
+    if response.status_code != 200 or not isinstance(body, dict) or body.get("status") != "success":
+        raise ProviderRejected(f"HTTP {response.status_code}")
+
+
+def provider_configured() -> bool:
+    """True when the selected provider has every credential it needs."""
+    if settings.sms_provider == "notify_lk":
+        return bool(settings.notify_user_id and settings.notify_api_key and settings.notify_sender_id)
+    return bool(settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number)
+
+
+def _provider_sender(encoding: str):
+    """Return ``send(phone, message)`` for the selected provider."""
+    if settings.sms_provider == "notify_lk":
+        return lambda phone, message: _send_notify_lk(phone, message, unicode=encoding != "GSM-7")
+    client = _twilio_client_factory()
+    return lambda phone, message: client.messages.create(
+        to=phone, from_=settings.twilio_from_number, body=message)
+
+
 class CooldownActive(Exception):
     def __init__(self, until: datetime) -> None:
         super().__init__("cooldown active")
@@ -203,7 +248,7 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
     ds_id = officer["ds_id"]
     is_demo = 1 if officer["is_demo"] else 0
     real = real_sms_allowed(officer["is_demo"])
-    if real and not (settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number):
+    if real and not provider_configured():
         raise ProviderNotConfigured()
 
     now = _now()
@@ -259,11 +304,11 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
     if phones:
         if real:
             try:
-                client = _twilio_client_factory()
+                send = _provider_sender(info["encoding"])
             except Exception as exc:  # noqa: BLE001 - the dispatch row must still be closed
                 logger.error("SMS provider client unavailable: %s", type(exc).__name__)
-                client, failed = None, len(phones)
-            for phone in phones if client is not None else ():
+                send, failed = None, len(phones)
+            for phone in phones if send is not None else ():
                 # Defence in depth: the provider is never handed a placeholder or
                 # non-canonical number even if the selection query changes.
                 if is_synthetic_placeholder(phone) or not is_canonical(phone):
@@ -273,11 +318,13 @@ def dispatch(conn: sqlite3.Connection, officer: dict, message: str, info: dict, 
                     )
                     continue
                 try:
-                    client.messages.create(to=phone, from_=settings.twilio_from_number, body=message)
+                    send(phone, message)
                     sent += 1
                 except Exception as exc:  # noqa: BLE001
                     failed += 1
-                    logger.warning("SMS send failed for dispatch %s: %s", dispatch_id, type(exc).__name__)
+                    # Only our own exception text is logged: others can quote the number.
+                    reason = f"{type(exc).__name__} {exc}" if isinstance(exc, ProviderRejected) else type(exc).__name__
+                    logger.warning("SMS send failed for dispatch %s: %s", dispatch_id, reason)
             status = "sent" if failed == 0 else ("partial" if sent else "failed")
         else:
             status = "dry_run"

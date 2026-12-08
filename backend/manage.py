@@ -23,7 +23,7 @@ from .db import get_connection, init_schema
 from .invites import issue_invite
 from .phone import is_synthetic_placeholder, try_normalize
 from .security import hash_password
-from .sms import recipient_eligibility
+from .sms import provider_configured, recipient_eligibility
 
 DEMO_PASSWORD = "NovaDemo#2026"
 
@@ -347,13 +347,11 @@ def cmd_preview_recipients(args: argparse.Namespace) -> int:
         eligible += allowed
         print(f"  {_masked(row['phone'])}  {'ELIGIBLE' if allowed else 'excluded: ' + str(reason)}")
     print(f"{ds_id}: {eligible} of {len(rows)} production farmer(s) eligible for a real message.")
-    configured = bool(
-        settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number
-    )
     print(
         f"Gates: SMS_DRY_RUN={int(settings.sms_dry_run)} "
         f"SMS_REAL_SEND_APPROVED={int(settings.sms_real_send_approved)} "
-        f"DEMO_MODE={int(settings.demo_mode)} twilio_configured={int(configured)}"
+        f"DEMO_MODE={int(settings.demo_mode)} sms_provider={settings.sms_provider} "
+        f"provider_configured={int(provider_configured())}"
     )
     return 0
 
