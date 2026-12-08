@@ -86,7 +86,7 @@ const TECHNOLOGY_PIPELINE: TechNode[] = [
     title: 'Weather data',
     summary: 'Planned 72-hour forecast with clear Live, Cached or Demo labels.',
     detail:
-      'In the full product, location-matched rainfall, wind, temperature and humidity come from the backend weather service. This demonstration uses offline sample data.',
+      'In the full product, location-matched rainfall, wind, temperature and humidity come from the backend weather service. This build shows demonstration data unless it is connected to the server.',
     icon: <CloudRain className="h-5 w-5 text-[#75B9D4]" />,
   },
   {
@@ -210,7 +210,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         if (w?.current) {
           syncFromLiveWeather({
             windSpeedKmh: w.current.wind_kmh,
-            windDirectionDeg: w.current.wind_direction_deg,
+            windDirectionDeg: w.current.wind_direction_deg ?? 225,
             rainMmHr: w.current.rain_mm_hr,
             cloudCoverPct: w.current.condition === 'sunny' ? 18 : 64,
             condition: w.current.condition,

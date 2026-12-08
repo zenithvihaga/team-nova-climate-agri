@@ -9,6 +9,7 @@ ds_id is written from the verified account record, never from the request body
 import math
 import re
 import sqlite3
+import unicodedata
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -21,24 +22,56 @@ from ..envelope import error, ok
 
 router = APIRouter(tags=["plots"])
 
-_NAME_RE = re.compile(r"^[\w \-.,()/]{1,60}$", re.UNICODE)
+MAX_NAME_LENGTH = 60
+_NAME_PUNCTUATION = frozenset(" _-.,()/")
+# Sinhala and Tamil vowel signs are combining marks, which are not alphanumeric.
+_INDIC_BLOCKS = (("\u0b80", "\u0bff"), ("\u0d80", "\u0dff"))  # Tamil, Sinhala
+# Zero-width (non-)joiners are valid only after a virama, e.g. in Sinhala conjuncts.
+_VIRAMAS = frozenset("\u0bcd\u0dca")
+_JOINERS = frozenset("\u200c\u200d")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 MAX_ACRES = 1000.0
 MAX_PLOTS_PER_FARMER = 50
 
 
+def _is_indic_mark(ch: str) -> bool:
+    return len(ch) == 1 and unicodedata.category(ch) in ("Mn", "Mc") and any(
+        low <= ch <= high for low, high in _INDIC_BLOCKS
+    )
+
+
+def _name_supported(name: str) -> bool:
+    """Letters, numbers and basic punctuation, plus Sinhala/Tamil marks in place."""
+    previous = ""
+    for ch in name:
+        if ch.isalnum() or ch in _NAME_PUNCTUATION:
+            pass
+        elif _is_indic_mark(ch):
+            # A mark needs a base: never first, never after punctuation.
+            if not (previous.isalnum() or _is_indic_mark(previous) or previous in _JOINERS):
+                return False
+        elif ch in _JOINERS:
+            if previous not in _VIRAMAS:
+                return False
+        else:
+            return False
+        previous = ch
+    return True
+
+
 class PlotCreateRequest(BaseModel):
-    name: str = Field(max_length=60, examples=["Lower paddy field"])
+    name: str = Field(max_length=MAX_NAME_LENGTH, examples=["Lower paddy field"])
     crop_id: str = Field(max_length=32, examples=["paddy"])
     acres: float = Field(examples=[1.5])
 
     @field_validator("name")
     @classmethod
     def name_valid(cls, v: str) -> str:
-        v = _CONTROL_RE.sub("", v).strip()
+        # NFC so that two spellings of one vowel sign cannot create duplicate plots.
+        v = unicodedata.normalize("NFC", _CONTROL_RE.sub("", v)).strip()
         if not v:
             raise ValueError("name must not be blank")
-        if not _NAME_RE.match(v):
+        if len(v) > MAX_NAME_LENGTH or not _name_supported(v):
             raise ValueError("name contains unsupported characters")
         return v
 

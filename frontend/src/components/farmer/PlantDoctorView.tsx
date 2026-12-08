@@ -5,11 +5,11 @@ import { LiquidGlassCard } from '../LiquidGlassCard';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { CropCatalogItem } from '../../types/app';
 
 interface PlantDoctorResult {
-  source_mode: 'SIMULATED_DEMO';
+  source_mode: string;
   model: string;
   possible_condition: string;
   visible_symptoms: string[];
@@ -61,7 +61,8 @@ export const PlantDoctorView: React.FC<{
   const loadSampleLeaf = async () => {
     setError(null);
     setResult(null);
-    const samplePath = '/src/assets/images/ai_plant_leaf_sample_1796669313225.jpg';
+    // The bundled test photo has a recorded backend answer, so it works without AI credits.
+    const samplePath = IS_LIVE_API ? '/samples/leaf_01.jpg' : '/src/assets/images/ai_plant_leaf_sample_1796669313225.jpg';
     try {
       const res = await fetch(samplePath);
       const blob = await res.blob();
@@ -114,7 +115,9 @@ export const PlantDoctorView: React.FC<{
       <div>
         <h2 className="font-display text-2xl font-bold">AI Plant Doctor</h2>
         <p className="mt-1 text-sm text-[#F4F2E8]/75">
-          SIMULATED demonstration of the Google AI plant assessment. Only the bundled sample leaf has a curated answer; no Gemini request is made and no photo leaves this device.
+          {IS_LIVE_API
+            ? 'Your photo is sent to the Team Nova server. In cache mode only recorded sample photos have an answer; the rain guard is always applied.'
+            : 'SIMULATED demonstration of the Google AI plant assessment. Only the bundled sample leaf has a curated answer; no Gemini request is made and no photo leaves this device.'}
         </p>
       </div>
 
@@ -148,7 +151,7 @@ export const PlantDoctorView: React.FC<{
                     <div className="absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-[#06141B]/65 backdrop-blur-xs">
                       <ScanLine className="h-8 w-8 animate-pulse text-[#83B85C]" />
                       <p className="mt-2 text-xs font-medium text-[#F4F2E8]">
-                        Preparing demonstration result…
+                        {IS_LIVE_API ? 'Analysing photo…' : 'Preparing demonstration result…'}
                       </p>
                     </div>
                   )}
@@ -196,6 +199,7 @@ export const PlantDoctorView: React.FC<{
               Load Sample Rice Leaf Blast Photo (Demo Sample)
             </button>
 
+            {!IS_LIVE_API && (
             <div>
               <label className="block text-xs text-[#F4F2E8]/75">
                 Optional Observed Symptoms
@@ -208,6 +212,7 @@ export const PlantDoctorView: React.FC<{
                 className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/35 p-3 text-sm text-white"
               />
             </div>
+            )}
 
             <button
               type="button"
@@ -215,7 +220,7 @@ export const PlantDoctorView: React.FC<{
               onClick={submitAnalysis}
               className="min-h-12 w-full rounded-xl bg-[#168B61] py-3 text-sm font-semibold text-white transition hover:bg-[#199e6f] disabled:opacity-50"
             >
-              {scanning ? 'Preparing…' : 'Run simulated assessment'}
+              {scanning ? 'Preparing…' : IS_LIVE_API ? 'Analyse photo' : 'Run simulated assessment'}
             </button>
           </div>
         </LiquidGlassCard>
@@ -232,7 +237,9 @@ export const PlantDoctorView: React.FC<{
             <div className="flex h-full min-h-[300px] flex-col items-center justify-center text-center text-[#F4F2E8]/65">
               <ScanLine className="h-10 w-10 text-[#168B61]" />
               <p className="mt-3 max-w-md text-sm">
-                Load the demonstration sample on the left. Other photographs honestly return “no diagnosis available”. No certainty scores or pesticide doses are given.
+                {IS_LIVE_API
+                  ? 'Upload a leaf photo or load the sample. This is advice only, not a confirmed diagnosis.'
+                  : 'Load the demonstration sample on the left. Other photographs honestly return “no diagnosis available”. No certainty scores or pesticide doses are given.'}
               </p>
             </div>
           )}
@@ -242,7 +249,7 @@ export const PlantDoctorView: React.FC<{
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 pb-4">
                 <div>
                   <p className="text-xs text-[#83B85C]">
-                    SIMULATED · {result.model} · Not a diagnosis
+                    {result.source_mode === 'SIMULATED_DEMO' ? 'SIMULATED' : result.source_mode.replace(/_/g, ' ')} · {result.model} · Not a diagnosis
                   </p>
                   <h3 className="mt-1 font-display text-2xl font-bold">
                     {result.possible_condition}
@@ -264,6 +271,7 @@ export const PlantDoctorView: React.FC<{
 
               {audioNote && <p className="text-xs text-[#75B9D4]">{audioNote}</p>}
 
+              {result.visible_symptoms.length > 0 && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <h4 className="text-xs font-semibold text-[#D8B45A]">Visible Symptoms</h4>
@@ -282,6 +290,7 @@ export const PlantDoctorView: React.FC<{
                   </ul>
                 </div>
               </div>
+              )}
 
               <div>
                 <h4 className="text-xs font-semibold text-[#83B85C]">Recommended Next Steps</h4>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { CropCatalogItem, FarmPlot } from '../../types/app';
 import { LiquidGlassCard } from '../LiquidGlassCard';
 import { GlassDropdown } from '../ui/GlassDropdown';
@@ -47,6 +47,9 @@ export const PlotManager: React.FC<{
       <h3 className="font-display text-lg font-semibold">{t.title}</h3>
       {error && <p role="alert" className="mt-2 text-xs text-rose-400">{error}</p>}
       {plots.length === 0 && <p className="mt-3 text-sm opacity-75">{t.empty}</p>}
+      {IS_LIVE_API && plots.length > 0 && (
+        <p className="mt-2 text-xs opacity-75">Editing and deleting plots is not available on the live server yet.</p>
+      )}
       <ul className="mt-3 space-y-3">
         {plots.map((plot) => (
           <li key={plot.id} className="rounded-xl border border-white/12 bg-black/25 p-3">
@@ -91,7 +94,7 @@ export const PlotManager: React.FC<{
                     {plot.additional_crops.length > 0 && ` + ${plot.additional_crops.map(cropName).join(', ')}`} · {plot.area_value} {plot.area_unit}
                   </p>
                 </div>
-                {deleting === plot.id ? (
+                {IS_LIVE_API ? null : deleting === plot.id ? (
                   <div className="flex gap-2">
                     <button type="button" onClick={() => remove(plot.id)} className="min-h-11 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white">{t.confirm}</button>
                     <button type="button" onClick={() => setDeleting(null)} className="min-h-11 rounded-xl border border-white/20 px-3 text-xs">{t.cancel}</button>

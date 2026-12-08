@@ -5,14 +5,16 @@ import { EmptyStateCard } from '../EmptyStateCard';
 import { FocusDepthGroup, LiquidGlassCard } from '../LiquidGlassCard';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { CropCatalogItem } from '../../types/app';
 
 interface SearchGroundedResult {
-  source_mode: 'SIMULATED_DEMO';
+  source_mode: string;
   model: string;
   summary: string;
   citations: Array<{ title: string; uri: string }>;
+  /** Citations that are not web links (the team dataset reference). */
+  source_notes?: string[];
 }
 
 export const CropExplorerView: React.FC<{
@@ -86,7 +88,9 @@ export const CropExplorerView: React.FC<{
       <div>
         <h2 className="font-display text-2xl font-bold">Universal AI Crop Explorer</h2>
         <p className="mt-1 text-sm text-[#F4F2E8]/75">
-          Browse the pilot crop specifications, or try a simulated guide for banana, cinnamon or maize. Google Search grounding is not connected in this demonstration.
+          {IS_LIVE_API
+            ? 'Browse the pilot crop specifications, or ask for a guide on any crop. Signed-in farmers get the server guide; visitors see a simulated one.'
+            : 'Browse the pilot crop specifications, or try a simulated guide for banana, cinnamon or maize. Google Search grounding is not connected in this demonstration.'}
         </p>
       </div>
 
@@ -243,7 +247,7 @@ export const CropExplorerView: React.FC<{
             disabled={aiLoading}
             className="min-h-12 rounded-xl bg-[#168B61] px-6 text-sm font-semibold text-white hover:bg-[#199e6f]"
           >
-            {aiLoading ? 'Searching...' : 'Explore (simulated)'}
+            {aiLoading ? 'Searching...' : IS_LIVE_API ? 'Explore crop' : 'Explore (simulated)'}
           </button>
         </form>
 
@@ -256,11 +260,14 @@ export const CropExplorerView: React.FC<{
         {aiResult && (
           <div className="mt-5 space-y-4 rounded-xl border border-white/12 bg-black/25 p-5">
             <p className="text-xs text-[#D8B45A]">
-              SIMULATED guide ({aiResult.model}) — confirm local suitability with your Agriculture Instructor.
+              {aiResult.source_mode === 'SIMULATED_DEMO' ? 'SIMULATED guide' : `${aiResult.source_mode.replace(/_/g, ' ')} guide`} ({aiResult.model}) — confirm local suitability with your Agriculture Instructor.
             </p>
             <div className="whitespace-pre-line text-sm leading-relaxed text-[#F4F2E8]/90">
               {aiResult.summary}
             </div>
+            {aiResult.source_notes?.map((note, idx) => (
+              <p key={idx} className="text-xs text-[#75B9D4]">Source: {note}</p>
+            ))}
             {aiResult.citations.length > 0 && (
               <div className="border-t border-white/10 pt-3">
                 <p className="text-xs font-semibold text-[#75B9D4]">Grounded Source Citations:</p>

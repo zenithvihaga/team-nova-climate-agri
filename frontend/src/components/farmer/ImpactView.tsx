@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Droplets, Info, Leaf, Zap } from 'lucide-react';
 import { LiquidGlassCard } from '../LiquidGlassCard';
 import { CircularProgressRing } from '../charts/WeatherCharts';
+import { IS_LIVE_API } from '../../lib/apiClient';
 import { ImpactRecord } from '../../types/app';
 
 export const ImpactView: React.FC<{ impact: ImpactRecord | null }> = ({ impact }) => {
@@ -37,7 +38,13 @@ export const ImpactView: React.FC<{ impact: ImpactRecord | null }> = ({ impact }
             Deterministic Impact Transparency (Never AI-Generated)
           </h3>
           <p className="mt-2 text-[#F4F2E8]/85">
+            {IS_LIVE_API ? (
+              'The server credits each completed task once, using fixed per-acre model estimates: 4,000 L water, 15 kg fertilizer, Rs. 4,500, 2.5 kWh and 46.2 kg CO2e.'
+            ) : (
+            <>
             Each completed daily farming task applies crop-specific conservation coefficients scaled by your plot acreage (e.g., skipping an unnecessary paddy pump cycle saves ~1,850 L/acre × 0.5 scaling factor; delaying pre-rain urea saves ~4.5 kg/acre × 0.4). Duplicate task completions are blocked server-side so totals cannot be artificially inflated.
+            </>
+            )}
           </p>
           <p className="mt-2 text-xs text-[#F4F2E8]/65">
             Label distinction: Figures below are <strong>Estimated Savings</strong> derived from <strong>Recorded Activities</strong> ({impact.completed_task_count} completed tasks), not metered sensor measurements.

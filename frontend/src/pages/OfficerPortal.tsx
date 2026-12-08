@@ -37,7 +37,7 @@ import { useEnvironment } from '../context/EnvironmentContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildAdaptiveWelcome } from '../lib/adaptiveWelcome';
 import { UserRound } from 'lucide-react';
-import { apiRequest } from '../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../lib/apiClient';
 import { ProfileForm } from '../components/ProfileForm';
 import type { SmsRecipient } from '../demo/store';
 import {
@@ -157,7 +157,7 @@ export const OfficerPortal: React.FC<{
       if (overview.weather?.current) {
         syncFromLiveWeather({
           windSpeedKmh: overview.weather.current.wind_kmh,
-          windDirectionDeg: overview.weather.current.wind_direction_deg,
+          windDirectionDeg: overview.weather.current.wind_direction_deg ?? 225,
           rainMmHr: overview.weather.current.rain_mm_hr,
           cloudCoverPct: overview.weather.current.condition === 'sunny' ? 15 : 68,
           condition: overview.weather.current.condition,
@@ -480,10 +480,10 @@ export const OfficerPortal: React.FC<{
                     <LiquidGlassCard className="p-5" elevationSize="small">
                       <p className="text-xs text-[#F4F2E8]/65">Cultivation Plots & Area</p>
                       <p className="mt-2 font-mono-tabular text-3xl font-bold">
-                        {data.kpis.registered_plots} · {data.kpis.total_cultivated_acres} ac
+                        {IS_LIVE_API ? '—' : `${data.kpis.registered_plots} · ${data.kpis.total_cultivated_acres} ac`}
                       </p>
                       <p className="mt-3 text-xs text-[#D8B45A]">
-                        {data.ds.name} ({data.ds.gn_divisions.length} GN divisions)
+                        {IS_LIVE_API ? 'Plot records are not shared with officers yet' : `${data.ds.name} (${data.ds.gn_divisions.length} GN divisions)`}
                       </p>
                     </LiquidGlassCard>
 
@@ -494,7 +494,7 @@ export const OfficerPortal: React.FC<{
                     >
                       <p className="text-xs text-[#F4F2E8]/65">Pending Damage / SOS</p>
                       <p className="mt-2 font-mono-tabular text-3xl font-bold text-rose-300">
-                        {data.kpis.pending_damage_reports} ({data.kpis.sos_requests} SOS)
+                        {data.kpis.pending_damage_reports}{IS_LIVE_API ? '' : ` (${data.kpis.sos_requests} SOS)`}
                       </p>
                       <button
                         type="button"
@@ -530,7 +530,12 @@ export const OfficerPortal: React.FC<{
                           Drill Down
                         </button>
                       </div>
-                      <div className="mt-4 flex flex-wrap items-center gap-5">
+                      {IS_LIVE_API && (
+                        <p className="mt-4 text-sm text-[#F4F2E8]/70">
+                          Division crop records are not shared by the live server. See Supply & Demand for the demonstration dataset.
+                        </p>
+                      )}
+                      <div className={IS_LIVE_API ? 'hidden' : 'mt-4 flex flex-wrap items-center gap-5'}>
                         <svg width="136" height="136" viewBox="0 0 120 120" className="shrink-0">
                           {donutSegments.map((seg) => {
                             const r = 42;
@@ -594,19 +599,22 @@ export const OfficerPortal: React.FC<{
                               : 'border-white/15 bg-white/5'
                           }`}
                         >
-                          <p className="text-[11px] uppercase tracking-wider opacity-70">Flood risk</p>
+                          <p className="text-[11px] uppercase tracking-wider opacity-70">{IS_LIVE_API ? 'Climate Risk' : 'Flood risk'}</p>
                           <p className="mt-1 font-display text-2xl font-bold">
-                            {data.weather.deterministic_risk.flood_risk === 'unknown' ? 'Not assessed' : 'SEVERE'}
+                            {data.weather.deterministic_risk.display_label ??
+                              (data.weather.deterministic_risk.flood_risk === 'unknown' ? 'Not assessed' : 'SEVERE')}
                           </p>
                           <p className="mt-1 text-[11px] opacity-75">
-                            {data.weather.deterministic_risk.flood_risk === 'unknown'
+                            {IS_LIVE_API
+                              ? data.weather.deterministic_risk.official_warning_notice
+                              : data.weather.deterministic_risk.flood_risk === 'unknown'
                               ? 'No approved scoring method yet. This is not a low-risk result.'
                               : 'SIMULATED scenario — not an official bulletin.'}
                           </p>
                         </div>
                       </div>
                       <div className="mt-5 space-y-2.5 border-t border-white/12 pt-4 text-xs">
-                        <p className="font-semibold text-[#D8B45A]">Active Plot Stage Snapshots</p>
+                        {!IS_LIVE_API && <p className="font-semibold text-[#D8B45A]">Active Plot Stage Snapshots</p>}
                         {data.plots.slice(0, 3).map((pl) => (
                           <div key={pl.id} className="flex items-center justify-between gap-2">
                             <span className="truncate">{pl.plot_name}</span>
@@ -688,9 +696,10 @@ export const OfficerPortal: React.FC<{
                     </div>
                     <span className="text-xs font-semibold text-[#D8B45A]">
                       Flood Risk:{' '}
-                      {data.weather.deterministic_risk.flood_risk === 'unknown'
-                        ? 'NOT ASSESSED'
-                        : `${data.weather.deterministic_risk.flood_risk.toUpperCase()} (SIMULATED)`}
+                      {data.weather.deterministic_risk.display_label ??
+                        (data.weather.deterministic_risk.flood_risk === 'unknown'
+                          ? 'NOT ASSESSED'
+                          : `${data.weather.deterministic_risk.flood_risk.toUpperCase()} (SIMULATED)`)}
                     </span>
                   </div>
                   <OfficerMap
@@ -703,7 +712,15 @@ export const OfficerPortal: React.FC<{
                 </LiquidGlassCard>
               )}
 
-              {activeTab === 'crops' && (
+              {IS_LIVE_API && (activeTab === 'crops' || activeTab === 'farmers') && (
+                <EmptyStateCard
+                  variant="no_records"
+                  title="Not available on the live server yet"
+                  description="Individual farmer and plot records are not shared with officers. Overview shows the division totals the server provides."
+                />
+              )}
+
+              {!IS_LIVE_API && activeTab === 'crops' && (
                 <CropIntelligenceView
                   ds={data.ds}
                   plots={data.plots}
@@ -712,7 +729,7 @@ export const OfficerPortal: React.FC<{
                 />
               )}
 
-              {activeTab === 'farmers' && (
+              {!IS_LIVE_API && activeTab === 'farmers' && (
                 <FarmerIntelligenceView
                   farmers={data.farmers}
                   plots={data.plots}
@@ -767,6 +784,7 @@ export const OfficerPortal: React.FC<{
                   ds={data.ds}
                   logs={data.sms_logs}
                   recipients={data.sms_recipients}
+                  registeredFarmers={data.kpis.registered_farmers}
                   onDispatched={loadData}
                 />
               )}

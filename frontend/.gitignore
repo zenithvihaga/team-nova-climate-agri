@@ -1,0 +1,4 @@
+# The root .gitignore has a Python "lib/" rule that also matched this source folder,
+# so the API client was never committed. Re-include it.
+!src/lib/
+!src/lib/**

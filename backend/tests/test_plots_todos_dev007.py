@@ -202,6 +202,45 @@ def test_plot_rejects_unsupported_crop(app, crop):
     assert _make_plot(app["c"], app["f1"], "Bad crop", crop=crop).status_code == 422
 
 
+@pytest.mark.parametrize("name", [
+    "පහළ කුඹුර",
+    "ගෙදර වත්ත (අංක 2)",
+    "ශ්\u200dරී ක්\u200dෂේත්\u200dරය",  # conjuncts that need a zero-width joiner
+    "வயல் ஒன்று",
+    "மேல் தோட்டம் - 2/A, வடக்கு.",
+    "ක" + "ා" * 59,  # exactly 60 characters
+])
+def test_plot_accepts_sinhala_and_tamil_names(app, name):
+    r = _make_plot(app["c"], app["f1"], name)
+    assert r.status_code == 201, r.text
+    assert r.json()["data"]["name"] == name
+
+
+@pytest.mark.parametrize("name", [
+    "Field <script>",
+    "Field; DROP",
+    "Field\nTwo",
+    "Field\tTwo",
+    "Field\u200bTwo",  # zero-width space
+    "Field\u202eTwo",  # right-to-left override
+    "Field\u200dTwo",  # joiner without a virama
+    "Field\ufe0f",  # invisible variation selector
+    "\u0dcfක",  # vowel sign with no base letter
+    "ක \u0dcf",  # vowel sign after a space
+    "ක" * 61,
+])
+def test_plot_rejects_unsafe_names(app, name):
+    assert _make_plot(app["c"], app["f1"], name).status_code == 422
+
+
+def test_plot_name_is_nfc_normalised_before_duplicate_check(app):
+    c, f1 = app["c"], app["f1"]
+    composed = "ක\u0dda"
+    decomposed = "ක\u0dd9\u0dca"
+    assert _make_plot(c, f1, composed).status_code == 201
+    assert _make_plot(c, f1, decomposed).status_code == 409
+
+
 def test_plot_requires_farmer_role(app):
     c = app["c"]
     assert _make_plot(c, app["officer"], "Officer plot").status_code == 403

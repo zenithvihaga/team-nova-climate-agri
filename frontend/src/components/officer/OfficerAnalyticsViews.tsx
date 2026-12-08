@@ -21,7 +21,7 @@ import { FocusDepthGroup, LiquidGlassCard } from '../LiquidGlassCard';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import {
   CropCatalogItem,
   DamageReport,
@@ -471,31 +471,43 @@ export const SmsOperationsView: React.FC<{
   ds: DSDivision;
   logs: SmsDispatchLog[];
   recipients: SmsRecipient[];
+  registeredFarmers: number;
   onDispatched: () => void;
-}> = ({ ds, logs, recipients, onDispatched }) => {
+}> = ({ ds, logs, recipients, registeredFarmers, onDispatched }) => {
   const [gnId, setGnId] = useState('all');
   const [category, setCategory] = useState('weather_advisory');
+  const { lang } = useLanguage();
+  const [sendLang, setSendLang] = useState<'en' | 'si' | 'ta'>(lang);
+  // Live alerts are limited to two SMS segments, so the defaults there are shorter.
   const [msgEn, setMsgEn] = useState(
-    `[DEMO] Team Nova: Heavy rain expected in ${ds.name}. Clear paddy drains and delay fertilizer.`
+    IS_LIVE_API
+      ? 'Team Nova: Heavy rain expected. Clear field drains and delay fertilizer.'
+      : `[DEMO] Team Nova: Heavy rain expected in ${ds.name}. Clear paddy drains and delay fertilizer.`
   );
   const [msgSi, setMsgSi] = useState(
-    `[DEMO] Team Nova: ${ds.name} ප්‍රදේශයට වැසි අවදානමක්. කුඹුරු වක්කඩ පිරිසිදු කර පොහොර යෙදීම කල් දමන්න.`
+    IS_LIVE_API
+      ? 'Team Nova: වැසි අවදානමක්. වක්කඩ පිරිසිදු කර පොහොර යෙදීම කල් දමන්න.'
+      : `[DEMO] Team Nova: ${ds.name} ප්‍රදේශයට වැසි අවදානමක්. කුඹුරු වක්කඩ පිරිසිදු කර පොහොර යෙදීම කල් දමන්න.`
   );
   const [msgTa, setMsgTa] = useState(
-    `[DEMO] Team Nova: ${ds.name} பகுதியில் மழை எச்சரிக்கை. வயல் வடிகால்களை சுத்தம் செய்யவும்.`
+    IS_LIVE_API
+      ? 'Team Nova: மழை எச்சரிக்கை. வயல் வடிகால்களை சுத்தம் செய்யவும்.'
+      : `[DEMO] Team Nova: ${ds.name} பகுதியில் மழை எச்சரிக்கை. வயல் வடிகால்களை சுத்தம் செய்யவும்.`
   );
   const [confirmed, setConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const recipientCount = recipients.filter((r) => gnId === 'all' || r.gn_division_id === gnId).length;
+  const recipientCount = IS_LIVE_API
+    ? registeredFarmers
+    : recipients.filter((r) => gnId === 'all' || r.gn_division_id === gnId).length;
 
   const handlePreviewDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
     setSending(true);
     setFeedback(null);
     try {
-      const res = await apiRequest<{ sms_log: SmsDispatchLog }>('/api/officer/sms-send', {
+      const res = await apiRequest<{ sms_log: SmsDispatchLog; sent_count?: number; failed_count?: number }>('/api/officer/sms-send', {
         method: 'POST',
         body: JSON.stringify({
           ds_division_id: ds.id,
@@ -505,9 +517,16 @@ export const SmsOperationsView: React.FC<{
           message_si: msgSi,
           message_ta: msgTa,
           dry_run_confirmed: confirmed,
+          send_lang: sendLang,
         }),
       });
-      setFeedback(`DRY RUN recorded for ${res.sms_log.recipient_count} fictional recipient(s). No SMS was sent.`);
+      setFeedback(
+        !IS_LIVE_API
+          ? `DRY RUN recorded for ${res.sms_log.recipient_count} fictional recipient(s). No SMS was sent.`
+          : res.sms_log.mode === 'DRY_RUN_SIMULATION'
+          ? `DRY RUN recorded for ${res.sms_log.recipient_count} registered farmer(s). No SMS was sent.`
+          : `Server sent ${res.sent_count} of ${res.sms_log.recipient_count} SMS (${res.failed_count} failed).`
+      );
       setConfirmed(false);
       onDispatched();
     } catch (err) {
@@ -525,11 +544,11 @@ export const SmsOperationsView: React.FC<{
             Geo-Targeted Feature-Phone SMS Operations
           </h2>
           <p className="mt-1 text-sm text-[#F4F2E8]/75">
-            Dry-run simulation only. Two-way replies are not integrated yet.
+            {IS_LIVE_API ? 'One language per alert, sent to the whole DS division. The server applies a 30-minute cooldown.' : 'Dry-run simulation only. Two-way replies are not integrated yet.'}
           </p>
         </div>
         <span className="rounded-xl border border-amber-400/40 bg-amber-950/60 px-3.5 py-2 text-xs font-semibold text-amber-200">
-          DRY-RUN MODE ACTIVE · NO REAL SMS SENT
+          {IS_LIVE_API ? 'SERVER DECIDES DRY RUN · DEMO OFFICERS NEVER SEND' : 'DRY-RUN MODE ACTIVE · NO REAL SMS SENT'}
         </span>
       </div>
 
@@ -543,7 +562,7 @@ export const SmsOperationsView: React.FC<{
             {
               icon: <CloudRain className="h-4 w-4 text-[#75B9D4]" />,
               step: '1. Weather Intelligence',
-              detail: 'Demo weather · officer judgement',
+              detail: IS_LIVE_API ? 'Server forecast · officer judgement' : 'Demo weather · officer judgement',
             },
             {
               icon: <ShieldCheck className="h-4 w-4 text-[#D8B45A]" />,
@@ -553,12 +572,14 @@ export const SmsOperationsView: React.FC<{
             {
               icon: <MapPin className="h-4 w-4 text-[#83B85C]" />,
               step: '3. Geo-Target Scope',
-              detail: `${gnId === 'all' ? `${ds.gn_divisions.length} GN Divisions` : gnId} · ${recipientCount} Demo`,
+              detail: IS_LIVE_API
+                ? `Whole DS · ${recipientCount} registered farmers`
+                : `${gnId === 'all' ? `${ds.gn_divisions.length} GN Divisions` : gnId} · ${recipientCount} Demo`,
             },
             {
               icon: <Radio className="h-4 w-4 text-[#168B61]" />,
               step: '4. Delivery',
-              detail: 'Not connected — dry run only',
+              detail: IS_LIVE_API ? 'Server SMS gateway' : 'Not connected — dry run only',
             },
           ].map((node, i) => (
             <div
@@ -581,6 +602,21 @@ export const SmsOperationsView: React.FC<{
         <LiquidGlassCard className="p-6 lg:col-span-7" interactive={false}>
           <form onSubmit={handlePreviewDispatch} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
+              {IS_LIVE_API ? (
+              <div>
+                <label className="mb-1 block text-xs text-[#F4F2E8]/75">Send language</label>
+                <GlassDropdown
+                  ariaLabel="SMS send language"
+                  value={sendLang}
+                  onChange={(v) => setSendLang(v as 'en' | 'si' | 'ta')}
+                  options={[
+                    { value: 'en', label: 'English' },
+                    { value: 'si', label: 'සිංහල' },
+                    { value: 'ta', label: 'தமிழ்' },
+                  ]}
+                />
+              </div>
+              ) : (
               <div>
                 <label className="mb-1 block text-xs text-[#F4F2E8]/75">Target GN Division</label>
                 <GlassDropdown
@@ -593,6 +629,7 @@ export const SmsOperationsView: React.FC<{
                   ]}
                 />
               </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs text-[#F4F2E8]/75">Category</label>
                 <GlassDropdown
@@ -611,7 +648,7 @@ export const SmsOperationsView: React.FC<{
                 <span className="block text-xs text-[#F4F2E8]/75">Recipients</span>
                 <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl border border-white/12 bg-black/25 px-3 font-mono-tabular text-sm font-bold text-[#D8B45A]">
                   <Users className="h-4 w-4 shrink-0" />
-                  <span data-testid="sms-recipient-count">{recipientCount} (fictional)</span>
+                  <span data-testid="sms-recipient-count">{recipientCount}{IS_LIVE_API ? '' : ' (fictional)'}</span>
                 </div>
               </div>
             </div>
@@ -652,7 +689,7 @@ export const SmsOperationsView: React.FC<{
                 className="h-5 w-5 accent-[#168B61]"
               />
               <span>
-                I have reviewed the trilingual messages and authorize logging a Dry-Run SMS preview for {ds.name} DS.
+                {IS_LIVE_API ? 'I have reviewed the selected message and authorize this alert for ' : 'I have reviewed the trilingual messages and authorize logging a Dry-Run SMS preview for '}{ds.name} DS.
               </span>
             </label>
 
@@ -662,7 +699,7 @@ export const SmsOperationsView: React.FC<{
               className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#168B61] px-6 text-sm font-semibold text-white disabled:opacity-45"
             >
               <Send className="h-4 w-4" />
-              <span>{sending ? 'Logging Preview...' : 'Log Dry-Run SMS Dispatch'}</span>
+              <span>{sending ? 'Logging Preview...' : IS_LIVE_API ? 'Send DS Alert' : 'Log Dry-Run SMS Dispatch'}</span>
             </button>
 
             {feedback && <p role="status" className="text-xs text-[#83B85C]">{feedback}</p>}
@@ -670,9 +707,9 @@ export const SmsOperationsView: React.FC<{
         </LiquidGlassCard>
 
         <LiquidGlassCard className="p-6 lg:col-span-5" interactive={false}>
-          <h3 className="font-display text-lg font-semibold">Dry-run history</h3>
+          <h3 className="font-display text-lg font-semibold">{IS_LIVE_API ? 'Alert history' : 'Dry-run history'}</h3>
           <p className="mt-1 text-xs text-[#F4F2E8]/65">
-            Stored on this device only.
+            {IS_LIVE_API ? 'Recorded by the Team Nova server.' : 'Stored on this device only.'}
           </p>
           <div className="nova-scroll mt-4 space-y-3 max-h-[420px] overflow-y-auto">
             {logs.length === 0 ? (
@@ -693,7 +730,7 @@ export const SmsOperationsView: React.FC<{
                   </div>
                   <p className="text-[#F4F2E8]/85">{log.message_en}</p>
                   <p className="text-[#75B9D4]">
-                    {log.recipient_count} fictional recipient(s) · {log.status}
+                    {log.recipient_count} {IS_LIVE_API ? 'recipient(s)' : 'fictional recipient(s)'} · {log.status}
                   </p>
                 </div>
               ))
@@ -702,7 +739,7 @@ export const SmsOperationsView: React.FC<{
         </LiquidGlassCard>
       </div>
 
-      <SmsRecipients recipients={recipients} selectedGn={gnId} onChanged={onDispatched} />
+      {!IS_LIVE_API && <SmsRecipients recipients={recipients} selectedGn={gnId} onChanged={onDispatched} />}
     </div>
   );
 };
@@ -746,7 +783,9 @@ export const ReliefTriageView: React.FC<{
       <div>
         <h2 className="font-display text-2xl font-bold">Relief Triage & Claim Preview</h2>
         <p className="mt-1 text-sm text-[#F4F2E8]/75">
-          Reports stay UNTRIAGED until an officer asks for a suggestion. The suggestion is a simulated rule, not AI, and never denies assistance.
+          {IS_LIVE_API
+            ? 'Reports are ordered and prioritised by the server. A priority is a suggestion for review and never denies assistance. Status updates are not available yet.'
+            : 'Reports stay UNTRIAGED until an officer asks for a suggestion. The suggestion is a simulated rule, not AI, and never denies assistance.'}
         </p>
       </div>
 
@@ -775,7 +814,7 @@ export const ReliefTriageView: React.FC<{
                       </span>
                       <span>·</span>
                       <span className="uppercase font-semibold text-rose-300">
-                        {isUntriaged ? 'Untriaged (Unverified)' : `Simulated priority: ${triagePriority}`}
+                        {isUntriaged ? 'Untriaged (Unverified)' : `${IS_LIVE_API ? 'Priority' : 'Simulated priority'}: ${triagePriority}`}
                       </span>
                       <span>·</span>
                       <span className="font-mono-tabular text-[#D8B45A]">
@@ -800,7 +839,7 @@ export const ReliefTriageView: React.FC<{
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {isUntriaged && (
+                    {!IS_LIVE_API && isUntriaged && (
                       <button
                         type="button"
                         disabled={savingId === r.id}
@@ -810,6 +849,8 @@ export const ReliefTriageView: React.FC<{
                         Suggest priority (simulated)
                       </button>
                     )}
+                  {!IS_LIVE_API && (
+                  <>
                   <button
                     type="button"
                     disabled={savingId === r.id}
@@ -831,6 +872,8 @@ export const ReliefTriageView: React.FC<{
                     <CheckCircle2 className="h-4 w-4" />
                     <span>Confirm Relief Queue</span>
                   </button>
+                  </>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSelectedSlip(r)}
@@ -947,7 +990,7 @@ export const ReportsAndSupplyView: React.FC<{
             Crop Supply, Demand & Zero-Waste Intelligence
           </h2>
           <p className="mt-1 text-sm text-[#F4F2E8]/75">
-            Pilot-division demonstration figures derived strictly from registered plots in {ds.name} DS — not national market statistics.
+            {IS_LIVE_API ? 'Server demonstration dataset (data/supply_demand.json) for ' : 'Pilot-division demonstration figures derived strictly from registered plots in '}{ds.name} DS — not national market statistics.
           </p>
         </div>
 
@@ -1053,8 +1096,8 @@ export const ReportsAndSupplyView: React.FC<{
       ['Authorized Jurisdiction', `${ds.name} DS, ${ds.district_name}`],
       ['Generated Timestamp', new Date().toISOString()],
       ['Registered Farmers', String(kpis.registered_farmers)],
-      ['Registered Plots', String(kpis.registered_plots)],
-      ['Total Cultivated Acres', String(kpis.total_cultivated_acres)],
+      ['Registered Plots', IS_LIVE_API ? 'not available' : String(kpis.registered_plots)],
+      ['Total Cultivated Acres', IS_LIVE_API ? 'not available' : String(kpis.total_cultivated_acres)],
       ['Pending Damage Reports', String(kpis.pending_damage_reports)],
       ['Estimated Water Saved (L)', String(kpis.estimated_water_saved_litres)],
       ['Estimated Savings (LKR)', String(kpis.estimated_lkr_saved)],
@@ -1186,10 +1229,10 @@ export const ReportsAndSupplyView: React.FC<{
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
             <p className="font-mono-tabular text-xl font-bold">{kpis.registered_farmers}</p>
-            <p className="text-xs text-[#F4F2E8]/65">Farmers ({farmers.length} listed)</p>
+            <p className="text-xs text-[#F4F2E8]/65">{IS_LIVE_API ? 'Registered farmers' : `Farmers (${farmers.length} listed)`}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
-            <p className="font-mono-tabular text-xl font-bold">{kpis.total_cultivated_acres} ac</p>
+            <p className="font-mono-tabular text-xl font-bold">{IS_LIVE_API ? '—' : `${kpis.total_cultivated_acres} ac`}</p>
             <p className="text-xs text-[#F4F2E8]/65">Cultivated Area</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
@@ -1198,7 +1241,7 @@ export const ReportsAndSupplyView: React.FC<{
           </div>
           <div className="rounded-xl border border-white/10 bg-black/25 p-3">
             <p className="font-mono-tabular text-xl font-bold">{smsLogs.length}</p>
-            <p className="text-xs text-[#F4F2E8]/65">SMS Dry-Run Logs</p>
+            <p className="text-xs text-[#F4F2E8]/65">{IS_LIVE_API ? 'SMS Alerts' : 'SMS Dry-Run Logs'}</p>
           </div>
         </div>
 

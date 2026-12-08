@@ -6,7 +6,7 @@ import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { useEnvironment } from '../../context/EnvironmentContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { AuthUser, CropCatalogItem, DSDivision, FarmPlot } from '../../types/app';
 
 const LazyInteractiveCrop3D = lazy(() =>
@@ -14,7 +14,7 @@ const LazyInteractiveCrop3D = lazy(() =>
 );
 
 interface SoilVisionResult {
-  source_mode: 'SIMULATED_DEMO';
+  source_mode: string;
   model: string;
   visible_characteristics: string[];
   suitable_crop_suggestions: string[];
@@ -69,6 +69,7 @@ export const SoilVisionAndFarmView: React.FC<{
   // Beginner Soil Vision state
   const [soilArea, setSoilArea] = useState('1.0');
   const [experience, setExperience] = useState('Beginner');
+  const [budget, setBudget] = useState('50000');
   const [preferredCrop, setPreferredCrop] = useState('chilli');
   const [soilPreview, setSoilPreview] = useState<string | null>(null);
   const [soilBase64, setSoilBase64] = useState<string | null>(null);
@@ -154,7 +155,12 @@ export const SoilVisionAndFarmView: React.FC<{
 
   const loadSampleSoil = async () => {
     setSoilError(null);
-    const res = await fetch('/src/assets/images/crop_highland_root_1796669306755.jpg');
+    // Live mode uses the test soil photo recorded for the farmer's district.
+    const liveSample =
+      user.district_id === 'anuradhapura' ? 'soil_01' : user.district_id === 'nuwara_eliya' ? 'soil_03' : 'soil_02';
+    const res = await fetch(
+      IS_LIVE_API ? `/samples/${liveSample}.jpg` : '/src/assets/images/crop_highland_root_1796669306755.jpg'
+    );
     const blob = await res.blob();
     const reader = new FileReader();
     reader.onload = () => {
@@ -182,6 +188,7 @@ export const SoilVisionAndFarmView: React.FC<{
           location_name: `${dsInfo?.name || user.ds_division_id}, ${user.district_id}`,
           land_area_acres: Number(soilArea) || 1,
           experience_level: experience,
+          budget_rs: Number(budget),
           preferred_crop: preferredCrop,
           language: lang,
         }),
@@ -542,7 +549,7 @@ export const SoilVisionAndFarmView: React.FC<{
           <div>
             <p className="text-xs text-[#83B85C]">Beginner Farmer Mode & Soil Vision</p>
             <h3 className="mt-1 font-display text-xl font-bold">
-              Evaluate new cultivation land (simulated soil vision)
+              {IS_LIVE_API ? 'Evaluate new cultivation land (soil vision)' : 'Evaluate new cultivation land (simulated soil vision)'}
             </h3>
           </div>
           <Layers className="h-5 w-5 text-[#D8B45A]" />
@@ -561,6 +568,20 @@ export const SoilVisionAndFarmView: React.FC<{
                   className="nova-input mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-black/35 px-3 text-sm text-white"
                 />
               </div>
+              {IS_LIVE_API ? (
+              <div>
+                <label className="block text-xs text-[#F4F2E8]/75">Budget (Rs.)</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1000"
+                  aria-label="Budget in rupees"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  className="nova-input mt-1 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-3 text-sm text-white"
+                />
+              </div>
+              ) : (
               <div>
                 <label className="mb-1 block text-xs text-[#F4F2E8]/75">Experience</label>
                 <GlassDropdown
@@ -574,6 +595,7 @@ export const SoilVisionAndFarmView: React.FC<{
                   ]}
                 />
               </div>
+              )}
             </div>
 
             <div>
@@ -666,7 +688,7 @@ export const SoilVisionAndFarmView: React.FC<{
             {soilResult ? (
               <div className="space-y-3 text-sm">
                 <p className="text-xs text-[#83B85C]">
-                  SIMULATED soil vision · Visual characteristics only (not laboratory chemistry)
+                  {soilResult.source_mode === 'SIMULATED_DEMO' ? 'SIMULATED soil vision' : soilResult.source_mode.replace(/_/g, ' ')} · Visual characteristics only (not laboratory chemistry)
                 </p>
                 <div>
                   <h4 className="font-semibold text-[#D8B45A]">Visible Soil Features</h4>
@@ -678,12 +700,14 @@ export const SoilVisionAndFarmView: React.FC<{
                 </div>
                 <div>
                   <h4 className="font-semibold text-[#83B85C]">Suitable Crop Options</h4>
-                  <p className="mt-1 text-[#F4F2E8]/85">
-                    {soilResult.suitable_crop_suggestions.join(' · ')}
-                  </p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-[#F4F2E8]/85">
+                    {soilResult.suitable_crop_suggestions.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ul>
                 </div>
                 <div>
-                  <h4 className="font-semibold text-[#75B9D4]">Land Preparation Guidance</h4>
+                  <h4 className="font-semibold text-[#75B9D4]">{IS_LIVE_API ? 'Season Cost Plan (estimate)' : 'Land Preparation Guidance'}</h4>
                   <ul className="mt-1 list-disc pl-4 text-[#F4F2E8]/85">
                     {soilResult.preparation_guidance.map((g, i) => (
                       <li key={i}>{g}</li>
@@ -699,7 +723,9 @@ export const SoilVisionAndFarmView: React.FC<{
               </div>
             ) : (
               <p className="text-sm text-[#F4F2E8]/65">
-                Load the demonstration soil photo to see the workflow with sample budget and duration estimates. No Gemini request is made. Photographs cannot determine pH or NPK; laboratory testing is advised.
+                {IS_LIVE_API
+                  ? 'Upload a soil photo or use the sample. Photographs cannot determine pH or NPK; laboratory testing is advised.'
+                  : 'Load the demonstration soil photo to see the workflow with sample budget and duration estimates. No Gemini request is made. Photographs cannot determine pH or NPK; laboratory testing is advised.'}
               </p>
             )}
           </div>

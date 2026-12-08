@@ -90,11 +90,11 @@ export interface WeatherData {
   simulated_flood: boolean;
   current: {
     temp_c: number;
-    feels_like_c: number;
+    feels_like_c: number | null;
     humidity_pct: number;
     rain_mm_hr: number;
     wind_kmh: number;
-    wind_direction_deg: number;
+    wind_direction_deg: number | null;
     condition: WeatherCondition;
     weather_code: number;
   };
@@ -107,9 +107,9 @@ export interface WeatherData {
     wind_kmh: number;
   }>;
   historical_3d_comparison: {
-    avg_temp_c: number;
-    total_rain_mm: number;
-    avg_humidity_pct: number;
+    avg_temp_c: number | null;
+    total_rain_mm: number | null;
+    avg_humidity_pct: number | null;
     comparison_note: string;
   };
   deterministic_risk: {
@@ -121,6 +121,8 @@ export interface WeatherData {
     wind_risk: RiskLevel;
     fungal_humidity_risk: RiskLevel;
     estimated_peak_rain_window: string;
+    /** Live backend only: level, score, hazard and ETA in one line. */
+    display_label?: string;
     official_warning_notice: string;
     agricultural_guidance: {
       irrigation: string;

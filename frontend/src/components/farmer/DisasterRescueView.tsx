@@ -1,12 +1,13 @@
 /** @jsxImportSource ../../i18n/auto */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertOctagon, CheckCircle2, PhoneCall, ShieldAlert } from 'lucide-react';
 import { LiquidGlassCard } from '../LiquidGlassCard';
 import { GlassDropdown } from '../ui/GlassDropdown';
 import { CropBotanicalAsset } from '../botanical/CropBotanicalAsset';
 import { useEnvironment } from '../../context/EnvironmentContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { apiRequest } from '../../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
+import type { ClaimSlip } from '../../lib/liveAdapter';
 import { DamageReport, FarmPlot, WeatherData } from '../../types/app';
 
 export const DisasterRescueView: React.FC<{
@@ -25,14 +26,45 @@ export const DisasterRescueView: React.FC<{
   });
 
   const [plotId, setPlotId] = useState(plots[0]?.id || '');
+  useEffect(() => {
+    if (!plotId && plots[0]) setPlotId(plots[0].id);
+  }, [plots, plotId]);
   const [category, setCategory] = useState('flood_inundation');
   const [severity, setSeverity] = useState('high');
   const [description, setDescription] = useState('');
   const [isSos, setIsSos] = useState(false);
   const [hasPhoto, setHasPhoto] = useState(false);
+  const [photo, setPhoto] = useState<{ base64: string; mime: string } | null>(null);
+  const [slip, setSlip] = useState<ClaimSlip | null>(null);
+  const [acresInput, setAcresInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Starts at the whole plot, and the farmer can correct it before sending.
+  const acresAffected = acresInput || String(plots.find((p) => p.id === plotId)?.area_value ?? '');
+
+  const choosePhoto = (file?: File) => {
+    setPhoto(null);
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG or WebP photo smaller than 5 MB.');
+      return;
+    }
+    setError(null);
+    const reader = new FileReader();
+    reader.onload = () => setPhoto({ base64: String(reader.result).split(',')[1] || '', mime: file.type });
+    reader.readAsDataURL(file);
+  };
+
+  const showClaimSlip = async (reportId: string) => {
+    setError(null);
+    try {
+      setSlip(await apiRequest<ClaimSlip>(`/api/farmer/damage-reports/${reportId}/claim-slip`));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,12 +83,17 @@ export const DisasterRescueView: React.FC<{
           reported_severity: severity,
           description,
           is_sos: isSos,
-          has_photo: hasPhoto,
+          has_photo: IS_LIVE_API ? Boolean(photo) : hasPhoto,
+          photo_base64: photo?.base64,
+          photo_mime: photo?.mime,
+          acres_affected: Number(acresAffected),
         }),
       });
       setConfirmedRef(res.report.reference_number);
       setDescription('');
       setIsSos(false);
+      setPhoto(null);
+      setAcresInput('');
       onReportSubmitted();
     } catch (err) {
       setError((err as Error).message);
@@ -96,8 +133,11 @@ export const DisasterRescueView: React.FC<{
               Deterministic Risk Status ({weather?.ds_division_name || 'Division'})
             </h3>
             <span className="font-mono-tabular text-sm font-bold text-amber-300 uppercase">
-              Flood Risk:{' '}
-              {!weather ? 'unavailable' : weather.deterministic_risk.flood_risk === 'unknown' ? 'not assessed' : `${weather.deterministic_risk.flood_risk} (simulated)`}
+              {IS_LIVE_API ? 'Climate Risk' : 'Flood Risk'}:{' '}
+              {!weather
+                ? 'unavailable'
+                : weather.deterministic_risk.display_label ??
+                  (weather.deterministic_risk.flood_risk === 'unknown' ? 'not assessed' : `${weather.deterministic_risk.flood_risk} (simulated)`)}
             </span>
           </div>
           <p className="mt-2 text-sm text-[#F4F2E8]/85">
@@ -230,6 +270,22 @@ export const DisasterRescueView: React.FC<{
             />
           </div>
 
+          {IS_LIVE_API && (
+          <div>
+            <label className="block text-xs text-[#F4F2E8]/75">Acres affected</label>
+            <input
+              type="number"
+              min="0.05"
+              step="0.05"
+              required
+              aria-label="Acres affected"
+              value={acresAffected}
+              onChange={(e) => setAcresInput(e.target.value)}
+              className="nova-input mt-1 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-3 text-sm text-white"
+            />
+          </div>
+          )}
+
           <div className="sm:col-span-3">
             <label className="block text-xs text-[#F4F2E8]/75">Damage Description</label>
             <textarea
@@ -254,6 +310,17 @@ export const DisasterRescueView: React.FC<{
                 <span className="font-medium text-rose-200">Flag as SOS Urgent Assistance</span>
               </label>
 
+              {IS_LIVE_API ? (
+              <label className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2">
+                <span>Field photo (optional)</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => choosePhoto(e.target.files?.[0])}
+                  className="max-w-full text-xs"
+                />
+              </label>
+              ) : (
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -263,6 +330,7 @@ export const DisasterRescueView: React.FC<{
                 />
                 <span>Attach field photo evidence</span>
               </label>
+              )}
             </div>
 
             <button
@@ -277,6 +345,33 @@ export const DisasterRescueView: React.FC<{
             </button>
           </div>
         </form>
+
+        {IS_LIVE_API && (
+          <p className="mt-3 text-xs text-[#F4F2E8]/70">
+            The server receives your description, plot crop, acres affected and photo. Category, severity and the SOS flag are kept on this device only.
+          </p>
+        )}
+
+        {slip && (
+          <div className="print-only-card mt-5 rounded-xl border border-[#D8B45A]/45 bg-black/35 p-4 text-sm">
+            <p className="text-xs font-bold uppercase text-amber-300">
+              Prototype claim slip — requires officer verification, not a government document
+            </p>
+            <p className="mt-2 font-mono-tabular">Report #{slip.report_id} · {slip.ds_name_en} ({slip.ds_id})</p>
+            <p>Farmer: {slip.farmer_name ?? 'Name not recorded'}{slip.gn_name ? ` · ${slip.gn_name}` : ''}</p>
+            <p>Crop: {slip.crop_id ?? 'not stated'} · Acres affected: {slip.acres_affected ?? 'not stated'}</p>
+            <p>Triage priority: {slip.triage_priority ?? 'awaiting assessment'}</p>
+            <p>Reported: {new Date(slip.reported_at).toLocaleString()}</p>
+            <div className="no-print mt-3 flex gap-2">
+              <button type="button" onClick={() => window.print()} className="min-h-12 rounded-xl bg-[#168B61] px-4 text-xs font-semibold text-white">
+                Print
+              </button>
+              <button type="button" onClick={() => setSlip(null)} className="min-h-12 rounded-xl border border-white/20 px-4 text-xs">
+                Close
+              </button>
+            </div>
+          </div>
+        )}
 
         {reports.length > 0 && (
           <div className="mt-6 border-t border-white/12 pt-5">
@@ -297,6 +392,15 @@ export const DisasterRescueView: React.FC<{
                   <span className="capitalize text-[#83B85C]">
                     Status: {r.officer_status.replace(/_/g, ' ')}
                   </span>
+                  {IS_LIVE_API && (
+                    <button
+                      type="button"
+                      onClick={() => showClaimSlip(r.id)}
+                      className="min-h-12 rounded-xl border border-[#D8B45A]/45 bg-[#D8B45A]/15 px-3 text-xs font-medium"
+                    >
+                      View claim slip
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

@@ -16,7 +16,8 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { GlassDropdown } from '../components/ui/GlassDropdown';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { ApiError, apiRequest, setAuthToken } from '../lib/apiClient';
+import { ApiError, apiRequest, IS_LIVE_API, setAuthToken } from '../lib/apiClient';
+import { LIVE_DEMO_PASSWORD } from '../lib/liveAdapter';
 import { normalizeSriLankanMobile } from '../demo/identity';
 import { DEMO_PASSWORD } from '../demo/store';
 import { AuthUser, District, DSDivision } from '../types/app';
@@ -401,14 +402,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <h2 className="font-display text-lg font-semibold">Registered Account Sign In</h2>
                 <div>
                   <label className="block text-xs opacity-75">
-                    Mobile number (farmers) or Officer ID
+                    {IS_LIVE_API ? 'Mobile number' : 'Mobile number (farmers) or Officer ID'}
                   </label>
                   <input
                     type="text"
                     required
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="070 000 0001 or NOVA-OFF-KAL01"
+                    placeholder={IS_LIVE_API ? '070 000 0001' : '070 000 0001 or NOVA-OFF-KAL01'}
                     autoComplete="username"
                     className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white focus:border-[#83B85C] focus:outline-none"
                   />
@@ -426,10 +427,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
                 <p data-testid="demo-credentials" className="rounded-xl border border-[#D8B45A]/40 bg-[#D8B45A]/10 p-3 text-xs">
                   <strong>Demo credentials</strong> ·{' '}
-                  <span className="font-mono-tabular">{role === 'farmer' ? '0700000001' : 'NOVA-OFF-KAL01'}</span> /{' '}
-                  <span className="font-mono-tabular">{DEMO_PASSWORD}</span>
+                  <span className="font-mono-tabular">{role === 'farmer' ? '0700000001' : IS_LIVE_API ? '0700000101' : 'NOVA-OFF-KAL01'}</span> /{' '}
+                  <span className="font-mono-tabular">{IS_LIVE_API ? LIVE_DEMO_PASSWORD : DEMO_PASSWORD}</span>
                   <br />
-                  Demonstration sign-in runs in this browser only; it is not production security.
+                  {IS_LIVE_API
+                    ? role === 'farmer'
+                      ? 'Seeded demo account on the Team Nova server.'
+                      : 'Created the first time you use the Bulathsinhala demo officer card.'
+                    : 'Demonstration sign-in runs in this browser only; it is not production security.'}
                 </p>
                 <button
                   type="submit"
@@ -461,7 +466,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       >
                         <p className="text-xs text-[#83B85C]">Kalutara · Bulathsinhala</p>
                         <p className="mt-1 font-semibold">Nimal Perera (Demo)</p>
-                        <p className="mt-1 text-xs opacity-70">Paddy & Tomato · 3.25 acres</p>
+                        <p className="mt-1 text-xs opacity-70">{IS_LIVE_API ? 'Paddy · 3.5 acres' : 'Paddy & Tomato · 3.25 acres'}</p>
                       </LiquidGlassCard>
 
                       <LiquidGlassCard
@@ -470,8 +475,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         className="p-4"
                       >
                         <p className="text-xs text-[#D8B45A]">Anuradhapura · Kekirawa</p>
-                        <p className="mt-1 font-semibold">Kavitha Selvaraj (Demo · தமிழ்)</p>
-                        <p className="mt-1 text-xs opacity-70">Chilli · 1.5 acres</p>
+                        <p className="mt-1 font-semibold">{IS_LIVE_API ? 'Anoma Herath (Demo)' : 'Kavitha Selvaraj (Demo · தமிழ்)'}</p>
+                        <p className="mt-1 text-xs opacity-70">{IS_LIVE_API ? 'Paddy & Tomato · 3 acres' : 'Chilli · 1.5 acres'}</p>
                       </LiquidGlassCard>
 
                       <LiquidGlassCard
@@ -479,9 +484,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         onClick={() => !loading && handleDemoLogin('demo_farmer_nuwara_eliya')}
                         className="p-4 sm:col-span-2"
                       >
-                        <p className="text-xs text-[#75B9D4]">Nuwara Eliya · Kandapola</p>
-                        <p className="mt-1 font-semibold">Ruwan Bandara (Demo · සිංහල)</p>
-                        <p className="mt-1 text-xs opacity-70">Carrot & Potato · 2.2 acres</p>
+                        <p className="text-xs text-[#75B9D4]">{IS_LIVE_API ? 'Nuwara Eliya · Nuwara Eliya' : 'Nuwara Eliya · Kandapola'}</p>
+                        <p className="mt-1 font-semibold">{IS_LIVE_API ? 'Samanthi Kumari (Demo)' : 'Ruwan Bandara (Demo · සිංහල)'}</p>
+                        <p className="mt-1 text-xs opacity-70">{IS_LIVE_API ? 'Potato & Carrot · 2 acres' : 'Carrot & Potato · 2.2 acres'}</p>
                       </LiquidGlassCard>
                     </>
                   ) : (
@@ -492,8 +497,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         className="p-4"
                       >
                         <p className="text-xs text-[#D8B45A]">Zone-Locked: Bulathsinhala DS</p>
-                        <p className="mt-1 font-semibold">Sanduni Jayawardena (Demo Officer)</p>
-                        <p className="mt-1 text-xs opacity-70">Kalutara District · NOVA-OFF-KAL01</p>
+                        <p className="mt-1 font-semibold">{IS_LIVE_API ? 'Demo Officer (Bulathsinhala)' : 'Sanduni Jayawardena (Demo Officer)'}</p>
+                        <p className="mt-1 text-xs opacity-70">{IS_LIVE_API ? 'Kalutara District · server account' : 'Kalutara District · NOVA-OFF-KAL01'}</p>
                       </LiquidGlassCard>
 
                       <LiquidGlassCard
@@ -502,8 +507,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         className="p-4"
                       >
                         <p className="text-xs text-[#75B9D4]">Zone-Locked: Kekirawa DS</p>
-                        <p className="mt-1 font-semibold">Tharindu Wijesinghe (Demo Officer)</p>
-                        <p className="mt-1 text-xs opacity-70">Anuradhapura · NOVA-OFF-ANU02</p>
+                        <p className="mt-1 font-semibold">{IS_LIVE_API ? 'Demo Officer (Kekirawa)' : 'Tharindu Wijesinghe (Demo Officer)'}</p>
+                        <p className="mt-1 text-xs opacity-70">{IS_LIVE_API ? 'Anuradhapura · server account' : 'Anuradhapura · NOVA-OFF-ANU02'}</p>
                       </LiquidGlassCard>
                     </>
                   )}
@@ -783,6 +788,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <Lock className="h-4 w-4" />
                   <span>Officer Zone-Lock Security Enforcement</span>
                 </div>
+                {IS_LIVE_API ? (
+                <p className="mt-1 opacity-85">
+                  The claim code fixes your division on the server, for example{' '}
+                  <span className="font-mono-tabular font-semibold">AGRI-KAL-BUL-2026</span>. Public codes create demo officers only, one per division. A mobile number is required for sign-in.
+                </p>
+                ) : (
                 <p className="mt-1 opacity-85">
                   Officer registration is restricted by demonstration jurisdiction codes (checked in this browser, not a production control). Evaluators may test prototype Zone-Lock using code{' '}
                   <span className="font-mono-tabular font-semibold">NOVA-KAL-BUL</span> (Bulathsinhala),{' '}
@@ -790,6 +801,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <span className="font-mono-tabular font-semibold">NOVA-NE-NEL</span> (Nuwara Eliya). A Grama Niladhari code is{' '}
                   <span className="font-mono-tabular font-semibold">NOVA-GN-BUL02</span>.
                 </p>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -803,6 +815,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                   />
                 </div>
+                {!IS_LIVE_API && (
                 <div>
                   <label className="block text-xs opacity-75">Official Officer Identifier *</label>
                   <input
@@ -814,6 +827,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                   />
                 </div>
+                )}
                 <div>
                   <label className="block text-xs opacity-75">Jurisdiction Authorization Code *</label>
                   <input
@@ -821,7 +835,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     required
                     value={oCode}
                     onChange={(e) => setOCode(e.target.value)}
-                    placeholder="e.g. NOVA-KAL-BUL"
+                    placeholder={IS_LIVE_API ? 'e.g. AGRI-KAL-BUL-2026' : 'e.g. NOVA-KAL-BUL'}
                     className="nova-input mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/35 px-4 text-sm text-white"
                   />
                 </div>
@@ -850,7 +864,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs opacity-75">Mobile number (optional)</label>
+                  <label className="block text-xs opacity-75">{IS_LIVE_API ? 'Mobile number *' : 'Mobile number (optional)'}</label>
                   <input
                     type="tel"
                     aria-label="Officer mobile number"

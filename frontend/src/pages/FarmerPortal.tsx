@@ -42,7 +42,7 @@ import { GlassDropdown } from '../components/ui/GlassDropdown';
 import { CropTheme, MotionMode, useEnvironment } from '../context/EnvironmentContext';
 import { useLanguage } from '../context/LanguageContext';
 import { buildAdaptiveWelcome } from '../lib/adaptiveWelcome';
-import { apiRequest } from '../lib/apiClient';
+import { apiRequest, IS_LIVE_API } from '../lib/apiClient';
 import { PlotManager } from '../components/farmer/PlotManager';
 import { ProfileForm } from '../components/ProfileForm';
 import { evaluateGlobalRiskState, GlobalRiskState } from '../lib/riskStateMachine';
@@ -170,7 +170,7 @@ export const FarmerPortal: React.FC<{
         if (dash.weather?.current && dash.weather.data_mode !== 'UNAVAILABLE') {
           syncFromLiveWeather({
             windSpeedKmh: dash.weather.current.wind_kmh,
-            windDirectionDeg: dash.weather.current.wind_direction_deg,
+            windDirectionDeg: dash.weather.current.wind_direction_deg ?? 225,
             rainMmHr: dash.weather.current.rain_mm_hr,
             cloudCoverPct: dash.weather.current.condition === 'sunny' ? 15 : 68,
             condition: dash.weather.current.condition,
@@ -775,7 +775,7 @@ export const FarmerPortal: React.FC<{
                         <div className="flex items-center justify-between gap-2">
                           <h2 className="font-display text-lg font-semibold">Local Weather & Risk</h2>
                           <span className="text-xs text-[#75B9D4]">
-                            {weather?.data_mode || 'UNAVAILABLE'} · sample data
+                            {weather?.data_mode || 'UNAVAILABLE'}{IS_LIVE_API ? '' : ' · sample data'}
                           </span>
                         </div>
 
@@ -787,7 +787,7 @@ export const FarmerPortal: React.FC<{
                                   {weather.current.temp_c}°C
                                 </p>
                                 <p className="text-xs text-[#F4F2E8]/70">
-                                  Feels like {weather.current.feels_like_c}°C · {weather.current.humidity_pct}% RH
+                                  {weather.current.feels_like_c !== null && `Feels like ${weather.current.feels_like_c}°C · `}{weather.current.humidity_pct}% RH
                                 </p>
                               </div>
                               <div className="text-right text-xs">
@@ -805,11 +805,12 @@ export const FarmerPortal: React.FC<{
 
                             <div className="rounded-xl border border-white/12 bg-black/25 p-3 text-xs space-y-1.5">
                               <p className="font-semibold text-[#D8B45A]">
-                                Flood Risk:{' '}
+                                {IS_LIVE_API ? 'Climate Risk' : 'Flood Risk'}:{' '}
                                 <span className="uppercase">
-                                  {weather.deterministic_risk.flood_risk === 'unknown'
-                                    ? 'Not assessed'
-                                    : `${weather.deterministic_risk.flood_risk} (SIMULATED)`}
+                                  {weather.deterministic_risk.display_label ??
+                                    (weather.deterministic_risk.flood_risk === 'unknown'
+                                      ? 'Not assessed'
+                                      : `${weather.deterministic_risk.flood_risk} (SIMULATED)`)}
                                 </span>
                               </p>
                               <p className="text-[#F4F2E8]/85">
@@ -945,7 +946,7 @@ export const FarmerPortal: React.FC<{
                           {weather.current.temp_c}°C
                         </p>
                         <p className="mt-1 text-xs text-[#D8B45A]">
-                          Feels like {weather.current.feels_like_c}°C
+                          {weather.current.feels_like_c !== null ? `Feels like ${weather.current.feels_like_c}°C` : 'Feels-like not provided'}
                         </p>
                       </LiquidGlassCard>
                       <LiquidGlassCard className="p-5" elevationSize="small">
@@ -963,7 +964,7 @@ export const FarmerPortal: React.FC<{
                           {weather.current.wind_kmh} km/h
                         </p>
                         <p className="mt-1 text-xs text-[#F4F2E8]/70">
-                          Direction {weather.current.wind_direction_deg}°
+                          {weather.current.wind_direction_deg !== null ? `Direction ${weather.current.wind_direction_deg}°` : 'Direction not provided'}
                         </p>
                       </LiquidGlassCard>
                       <LiquidGlassCard className="p-5" elevationSize="small">
@@ -972,7 +973,7 @@ export const FarmerPortal: React.FC<{
                           {safeActivityWindow}
                         </p>
                         <p className="mt-1 text-xs text-[#F4F2E8]/70">
-                          Past 3d: {weather.historical_3d_comparison.total_rain_mm} mm
+                          {IS_LIVE_API ? '10-year 72 h average' : 'Past 3d'}: {weather.historical_3d_comparison.total_rain_mm ?? '—'} mm
                         </p>
                       </LiquidGlassCard>
                     </FocusDepthGroup>
@@ -1055,7 +1056,7 @@ export const FarmerPortal: React.FC<{
                       <EmptyStateCard
                         variant="no_records"
                         title="No tasks scheduled for this plot yet"
-                        description="Register or select an active plot in My Farm to generate weather-reactive daily tasks."
+                        description={IS_LIVE_API ? 'Tasks appear only when heavy rain is forecast for a registered plot (Rain Guard).' : 'Register or select an active plot in My Farm to generate weather-reactive daily tasks.'}
                         actionLabel="Open My Farm"
                         onAction={() => onTabChange('farm')}
                       />
