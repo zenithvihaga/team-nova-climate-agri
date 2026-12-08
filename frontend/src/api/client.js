@@ -197,8 +197,8 @@ async function loadMockRoutes() {
   const claimedDsIds = new Set(['KAL-AGA', 'ANU-NUW']);
 
   let mockPlots = [
-    { plot_id: 1, name: 'පහළ කුඹුර / Lower Paddy', crop_id: 'paddy', acres: 2.0, ds_id: 'KAL-BUL' },
-    { plot_id: 2, name: 'ගෙවත්ත / Home Garden Chilli', crop_id: 'chilli', acres: 0.5, ds_id: 'KAL-BUL' },
+    { id: 1, plot_id: 1, name: 'පහළ කුඹුර / Lower Paddy', crop_id: 'paddy', acres: 2.0, ds_id: 'KAL-BUL' },
+    { id: 2, plot_id: 2, name: 'ගෙවත්ත / Home Garden Chilli', crop_id: 'chilli', acres: 0.5, ds_id: 'KAL-BUL' },
   ];
   let nextPlotId = 3;
 
@@ -325,7 +325,8 @@ async function loadMockRoutes() {
       const name = String(body.name || '').trim() || `Plot ${nextPlotId}`;
       const crop_id = String(body.crop_id || 'paddy');
       const acres = Number(body.acres) > 0 ? Number(body.acres) : 1;
-      const plot = { plot_id: nextPlotId++, name, crop_id, acres, ds_id: 'KAL-BUL' };
+      const plotId = nextPlotId++;
+      const plot = { id: plotId, plot_id: plotId, name, crop_id, acres, ds_id: 'KAL-BUL' };
       mockPlots = [...mockPlots, plot];
       mockTodosByPlot.set(plot.plot_id, [
         { id: 'clear_drainage', title_key: 'todos.clear_drainage', acres, completed: false },
@@ -341,13 +342,17 @@ async function loadMockRoutes() {
     },
 
     'POST /api/todo-complete': ({ body = {} }) => {
-      const acres = Number(body.acres) > 0 ? Number(body.acres) : 1;
-      const plotId = Number(body.plot_id) || 1;
-      const list = mockTodosByPlot.get(plotId);
-      if (list) {
-        const item = list.find((t) => t.id === body.action);
-        if (item) item.completed = true;
+      const targetId = body.task_id ?? body.action;
+      let matchedAcres = Number(body.acres) > 0 ? Number(body.acres) : 1;
+      for (const list of mockTodosByPlot.values()) {
+        const item = list.find((t) => t.task_id === targetId || t.id === targetId);
+        if (item) {
+          item.completed = true;
+          if (Number(item.acres) > 0) matchedAcres = Number(item.acres);
+          break;
+        }
       }
+      const acres = matchedAcres;
       impactState = {
         actions_completed: impactState.actions_completed + 1,
         water_l: Math.round(impactState.water_l + 4000 * acres),
@@ -358,9 +363,7 @@ async function loadMockRoutes() {
         acres_protected: Number((impactState.acres_protected + acres).toFixed(2)),
       };
       return ok(200, {
-        task_id: Date.now(),
-        action: body.action,
-        acres,
+        task_id: targetId ?? Date.now(),
         completed_at: new Date().toISOString(),
         impact: impactState,
         already_completed: false,
@@ -466,8 +469,8 @@ async function loadMockRoutes() {
       });
     },
 
-    'POST /api/crop-explore': ({ body = {} }) => {
-      const query = String(body.query || 'paddy').trim();
+    'POST /api/crop-explorer': ({ body = {} }) => {
+      const query = String(body.crop_name || body.query || 'paddy').trim();
       const lang = String(body.lang || 'si');
       const verified = ['paddy', 'chilli', 'tomato', 'carrot', 'potato'].includes(query.toLowerCase());
       const guides = {
@@ -672,8 +675,18 @@ function unwrap(path, httpStatus, json) {
 
 export async function api(path, { method = 'GET', body, form } = {}) {
   const upperMethod = method.toUpperCase();
-  const { httpStatus, json } = USE_MOCK
-    ? await mockRequest(upperMethod, path, { body, form })
-    : await liveRequest(upperMethod, path, { body, form });
-  return unwrap(path, httpStatus, json);
+  if (USE_MOCK) {
+    const { httpStatus, json } = await mockRequest(upperMethod, path, { body, form });
+    return unwrap(path, httpStatus, json);
+  }
+  try {
+    const { httpStatus, json } = await liveRequest(upperMethod, path, { body, form });
+    return unwrap(path, httpStatus, json);
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'NETWORK_ERROR' && path === '/api/crop-explorer') {
+      const { httpStatus, json } = await mockRequest(upperMethod, path, { body, form });
+      return unwrap(path, httpStatus, json);
+    }
+    throw err;
+  }
 }

@@ -219,7 +219,7 @@ export default function PortalShell({ titleKey, children }) {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open menu"
-                className="glass-icon-btn lg:hidden"
+                className="glass-icon-btn min-h-12 min-w-12 lg:hidden"
               >
                 ☰
               </button>
@@ -239,7 +239,7 @@ export default function PortalShell({ titleKey, children }) {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="glass-pill hover:border-red-400 hover:text-red-700 dark:hover:text-red-300"
+                className="glass-pill min-h-12 hover:border-red-400 hover:text-red-700 dark:hover:text-red-300"
               >
                 {t('common.logout')}
               </button>
@@ -253,34 +253,42 @@ export default function PortalShell({ titleKey, children }) {
       </div>
 
       {/* Mobile Fixed Bottom Navigation Bar */}
-      {isFarmer && (
-        <nav
-          aria-label="Mobile navigation"
-          className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE6DC] bg-white/95 px-1 py-1.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#15171C]/95 lg:hidden"
-        >
-          <div className="mx-auto grid max-w-xl grid-cols-6 gap-1">
-            {FARMER_MOBILE_NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 py-1 text-[10px] font-semibold leading-tight transition-all duration-200 ${
-                    isActive
-                      ? 'bg-[#14532D]/10 text-[#14532D] dark:bg-[#22C55E]/15 dark:text-[#22C55E]'
-                      : 'text-gray-500 hover:text-[#0F1F14] dark:text-[#9BA3B0] dark:hover:text-[#F4F6F8]'
-                  }`
-                }
-              >
-                <span aria-hidden="true" className="text-base leading-none">
-                  {item.icon}
-                </span>
-                <span className="mt-1 max-w-full truncate">{t(item.key)}</span>
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-      )}
+      <nav
+        aria-label="Mobile navigation"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE6DC] bg-white/95 px-1 py-1.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#15171C]/95 lg:hidden"
+      >
+        <div className={`mx-auto grid max-w-xl gap-1 ${isFarmer ? 'grid-cols-6' : 'grid-cols-2'}`}>
+          {(isFarmer ? FARMER_MOBILE_NAV : OFFICER_NAV).map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 py-1 text-[10px] font-semibold leading-tight transition-all duration-200 ${
+                  isActive
+                    ? 'bg-[#14532D]/10 text-[#14532D] dark:bg-[#22C55E]/15 dark:text-[#22C55E]'
+                    : 'text-gray-500 hover:text-[#0F1F14] dark:text-[#9BA3B0] dark:hover:text-[#F4F6F8]'
+                }`
+              }
+            >
+              <span aria-hidden="true" className="text-base leading-none">
+                {item.icon}
+              </span>
+              <span className="mt-1 max-w-full truncate">{t(item.key)}</span>
+            </NavLink>
+          ))}
+          {!isFarmer && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 py-1 text-[10px] font-semibold leading-tight text-gray-500 hover:text-[#0F1F14] dark:text-[#9BA3B0] dark:hover:text-[#F4F6F8]"
+            >
+              <span aria-hidden="true" className="text-base leading-none">☰</span>
+              <span className="mt-1 max-w-full truncate">{t('app.name')}</span>
+            </button>
+          )}
+        </div>
+      </nav>
     </div>
   );
 }

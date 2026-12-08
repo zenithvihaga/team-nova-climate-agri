@@ -48,15 +48,32 @@ export const CropExplorerView: React.FC<{
     setAiLoading(true);
     setAiError(null);
     try {
-      const res = await apiRequest<SearchGroundedResult>('/api/ai/crop-explorer', {
+      const res = await apiRequest<
+        SearchGroundedResult & {
+          crop_name?: string;
+          guide?: string;
+          climate_tip?: string;
+          sources?: Array<{ title: string; url: string }>;
+        }
+      >('/api/crop-explorer', {
         method: 'POST',
         body: JSON.stringify({
-          query: aiQuery.trim(),
-          district_name: districtName,
-          language: lang,
+          crop_name: aiQuery.trim(),
+          lang,
         }),
       });
-      setAiResult(res);
+      if (res.summary) {
+        setAiResult(res);
+      } else {
+        setAiResult({
+          source_mode: res.source_mode || 'SIMULATED_DEMO',
+          model: res.model || 'crop-explorer',
+          summary: [res.guide, res.climate_tip].filter(Boolean).join('\n\n'),
+          citations: Array.isArray(res.sources)
+            ? res.sources.map((s) => ({ title: s.title, uri: s.url }))
+            : [],
+        });
+      }
     } catch (err) {
       setAiError((err as Error).message);
     } finally {
@@ -75,7 +92,7 @@ export const CropExplorerView: React.FC<{
 
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="relative min-w-[240px] flex-1">
+        <div className="relative w-full min-w-0 sm:min-w-[240px] sm:flex-1">
           <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-white/50" />
           <input
             type="text"
@@ -99,7 +116,7 @@ export const CropExplorerView: React.FC<{
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+              className={`min-h-12 rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
                 category === cat.id ? 'bg-[#168B61] text-white' : 'text-[#F4F2E8]/75'
               }`}
             >

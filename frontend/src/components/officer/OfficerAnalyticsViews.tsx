@@ -758,52 +758,65 @@ export const ReliefTriageView: React.FC<{
         />
       ) : (
         <div className="space-y-4">
-          {reports.map((r) => (
-            <LiquidGlassCard key={r.id} className="p-5" interactive={false}>
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="max-w-2xl space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-mono-tabular font-bold text-[#D8B45A]">
-                      {r.reference_number}
-                    </span>
-                    <span>·</span>
-                    <span className="uppercase font-semibold text-rose-300">
-                      {r.ai_triage_priority === 'pending_review' ? 'Untriaged' : `Simulated priority: ${r.ai_triage_priority}`}
-                    </span>
-                    <span>·</span>
-                    <span className="capitalize">{r.officer_status.replace(/_/g, ' ')}</span>
-                    {r.is_sos && (
-                      <>
-                        <span>·</span>
-                        <span className="font-bold text-rose-400">SOS FLAGGED</span>
-                      </>
-                    )}
-                  </div>
-                  <h3 className="font-display text-lg font-semibold">
-                    {r.farmer_name} ({r.farmer_ref}) — {r.plot_name} ({r.crop_id})
-                  </h3>
-                  <p className="text-sm text-[#F4F2E8]/85">{r.description}</p>
-                  <p className="text-xs text-[#75B9D4]">{r.ai_triage_reason}</p>
-                </div>
+          {reports.map((r) => {
+            const triagePriority = r.triage_priority ?? r.ai_triage_priority ?? 'pending_review';
+            const triageReason =
+              r.triage_reason ?? r.ai_triage_reason ?? 'Triage reason unavailable (unverified).';
+            const priorityScore = typeof r.priority_score === 'number' ? r.priority_score : null;
+            const isUntriaged = !triagePriority || triagePriority === 'pending_review';
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {r.ai_triage_priority === 'pending_review' && (
-                    <button
-                      type="button"
-                      disabled={savingId === r.id}
-                      onClick={() => suggestTriage(r.id)}
-                      className="min-h-11 rounded-xl border border-[#75B9D4]/50 bg-[#75B9D4]/15 px-3.5 text-xs font-medium"
-                    >
-                      Suggest priority (simulated)
-                    </button>
-                  )}
+            return (
+              <LiquidGlassCard key={r.id} className="p-5" interactive={false}>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="max-w-2xl space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono-tabular font-bold text-[#D8B45A]">
+                        {r.reference_number}
+                      </span>
+                      <span>·</span>
+                      <span className="uppercase font-semibold text-rose-300">
+                        {isUntriaged ? 'Untriaged (Unverified)' : `Simulated priority: ${triagePriority}`}
+                      </span>
+                      <span>·</span>
+                      <span className="font-mono-tabular text-[#D8B45A]">
+                        {priorityScore !== null
+                          ? `Score: ${priorityScore}`
+                          : 'Score: — (unverified)'}
+                      </span>
+                      <span>·</span>
+                      <span className="capitalize">{r.officer_status.replace(/_/g, ' ')}</span>
+                      {r.is_sos && (
+                        <>
+                          <span>·</span>
+                          <span className="font-bold text-rose-400">SOS FLAGGED</span>
+                        </>
+                      )}
+                    </div>
+                    <h3 className="font-display text-lg font-semibold">
+                      {r.farmer_name} ({r.farmer_ref}) — {r.plot_name} ({r.crop_id})
+                    </h3>
+                    <p className="text-sm text-[#F4F2E8]/85">{r.description}</p>
+                    <p className="text-xs text-[#75B9D4]">{triageReason}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isUntriaged && (
+                      <button
+                        type="button"
+                        disabled={savingId === r.id}
+                        onClick={() => suggestTriage(r.id)}
+                        className="min-h-12 rounded-xl border border-[#75B9D4]/50 bg-[#75B9D4]/15 px-3.5 text-xs font-medium"
+                      >
+                        Suggest priority (simulated)
+                      </button>
+                    )}
                   <button
                     type="button"
                     disabled={savingId === r.id}
                     onClick={() =>
                       updateStatus(r.id, 'field_visit_scheduled', 'Field visit queued by officer')
                     }
-                    className="min-h-11 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-medium hover:bg-white/20"
+                    className="min-h-12 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-medium hover:bg-white/20"
                   >
                     Schedule Field Visit
                   </button>
@@ -813,7 +826,7 @@ export const ReliefTriageView: React.FC<{
                     onClick={() =>
                       updateStatus(r.id, 'verified_relief_queued', 'Verified for relief review')
                     }
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#168B61] px-3.5 text-xs font-semibold text-white hover:bg-[#199e6f]"
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-[#168B61] px-3.5 text-xs font-semibold text-white hover:bg-[#199e6f]"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span>Confirm Relief Queue</span>
@@ -821,7 +834,7 @@ export const ReliefTriageView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setSelectedSlip(r)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#D8B45A]/45 bg-[#D8B45A]/15 px-3.5 text-xs font-medium text-[#F4F2E8]"
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-[#D8B45A]/45 bg-[#D8B45A]/15 px-3.5 text-xs font-medium text-[#F4F2E8]"
                   >
                     <Printer className="h-4 w-4" />
                     <span>Prototype Claim Slip</span>
@@ -829,7 +842,8 @@ export const ReliefTriageView: React.FC<{
                 </div>
               </div>
             </LiquidGlassCard>
-          ))}
+            );
+          })}
         </div>
       )}
 

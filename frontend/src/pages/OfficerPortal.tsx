@@ -131,6 +131,7 @@ export const OfficerPortal: React.FC<{
   // Weather AI advisory
   const [aiAdvisory, setAiAdvisory] = useState<string | null>(null);
   const [aiAdvisoryLoading, setAiAdvisoryLoading] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -303,7 +304,7 @@ export const OfficerPortal: React.FC<{
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 pb-14">
+      <div className="flex-1 min-w-0 pb-24 lg:pb-10">
         <header className="nova-header-bar no-print sticky top-0 z-20 border-b border-white/10 bg-[#05141A]/82 px-4 py-3 backdrop-blur-xl md:px-8">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -312,7 +313,7 @@ export const OfficerPortal: React.FC<{
                   type="button"
                   onClick={onBack}
                   aria-label="Go back"
-                  className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                  className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Back</span>
@@ -322,7 +323,7 @@ export const OfficerPortal: React.FC<{
                 type="button"
                 onClick={onHome}
                 aria-label="Back to Home"
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Home</span>
@@ -360,7 +361,7 @@ export const OfficerPortal: React.FC<{
               <button
                 type="button"
                 onClick={testUnauthorizedZone}
-                className="min-h-10 rounded-xl border border-[#D8B45A]/40 bg-[#D8B45A]/15 px-3 text-xs font-medium text-[#F4F2E8] hover:bg-[#D8B45A]/25"
+                className="min-h-12 lg:min-h-10 rounded-xl border border-[#D8B45A]/40 bg-[#D8B45A]/15 px-3 text-xs font-medium text-[#F4F2E8] hover:bg-[#D8B45A]/25"
               >
                 Verify Zone-Lock RBAC
               </button>
@@ -369,7 +370,7 @@ export const OfficerPortal: React.FC<{
               <button
                 type="button"
                 onClick={onSignOut}
-                className="lg:hidden min-h-10 rounded-xl border border-white/15 px-3 text-xs"
+                className="lg:hidden min-h-12 rounded-xl border border-white/15 px-3 text-xs"
               >
                 {t('sign_out')}
               </button>
@@ -804,6 +805,70 @@ export const OfficerPortal: React.FC<{
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile officer navigation"
+        className="nova-header-bar no-print fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-white/15 bg-[#05141A]/95 px-1 py-1.5 backdrop-blur-xl lg:hidden"
+      >
+        {[
+          { id: 'overview' as OfficerTab, label: t('overview'), icon: <LayoutDashboard className="h-5 w-5" /> },
+          { id: 'map' as OfficerTab, label: 'Map', icon: <MapIcon className="h-5 w-5" /> },
+          { id: 'triage' as OfficerTab, label: 'Triage', icon: <ShieldAlert className="h-5 w-5" /> },
+          { id: 'sms' as OfficerTab, label: 'SMS', icon: <MessageSquare className="h-5 w-5" /> },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              onTabChange(item.id);
+              setMobileMoreOpen(false);
+            }}
+            className={`flex min-h-12 min-w-[56px] flex-col items-center justify-center rounded-xl px-2 text-[11px] font-medium transition ${
+              activeTab === item.id ? 'text-[#D8B45A] font-semibold' : 'text-[#F4F2E8]/75'
+            }`}
+          >
+            {item.icon}
+            <span className="mt-0.5 truncate max-w-[60px]">{item.label}</span>
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen((v) => !v)}
+          className="flex min-h-12 min-w-[56px] flex-col items-center justify-center rounded-xl px-2 text-[11px] font-medium text-[#F4F2E8]/80"
+        >
+          <Sparkles className="h-5 w-5" />
+          <span className="mt-0.5">{t('more')}</span>
+        </button>
+      </nav>
+
+      {mobileMoreOpen && (
+        <div className="nova-glass-surface-elevated nova-light-adapt no-print fixed inset-x-3 bottom-16 z-40 rounded-2xl border border-white/15 bg-[#05141A]/96 p-3 backdrop-blur-2xl shadow-2xl lg:hidden">
+          <div className="grid grid-cols-2 gap-2">
+            {navItems
+              .filter((i) => !['overview', 'map', 'triage', 'sms'].includes(i.id))
+              .map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onTabChange(item.id);
+                    setMobileMoreOpen(false);
+                  }}
+                  className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 text-left text-xs font-medium ${
+                    activeTab === item.id
+                      ? 'border-[#D8B45A] bg-[#D8B45A]/20 font-semibold'
+                      : 'border-white/10 bg-white/5 text-[#F4F2E8]'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

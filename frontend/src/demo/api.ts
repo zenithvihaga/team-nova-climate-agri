@@ -543,10 +543,15 @@ const routes: Array<[string, RegExp, Handler]> = [
 
   ['POST', /^\/api\/ai\/plant-doctor$/, (ctx) => { requireUser(ctx); return ai.plantDoctor(String(ctx.body.image_base64 ?? ''), toLang(ctx.body.language)); }],
   ['POST', /^\/api\/ai\/soil-vision$/, (ctx) => { requireUser(ctx); return ai.soilVision(String(ctx.body.image_base64 ?? ''), toLang(ctx.body.language)); }],
+  ['POST', /^\/api\/crop-explorer$/, ({ body }) => {
+    const cropName = text(body.crop_name ?? body.query, 80);
+    if (cropName.length < 2) fail(400, 'Type at least two characters.');
+    return ai.cropExplorer(cropName, toLang(body.lang ?? body.language));
+  }],
   ['POST', /^\/api\/ai\/crop-explorer$/, ({ body }) => {
-    const query = text(body.query, 80);
+    const query = text(body.query ?? body.crop_name, 80);
     if (query.length < 2) fail(400, 'Type at least two characters.');
-    return ai.cropExplorer(query, toLang(body.language));
+    return ai.cropExplorer(query, toLang(body.language ?? body.lang));
   }],
   ['POST', /^\/api\/ai\/assistant$/, ({ body }) => {
     const message = text(body.message, 500);

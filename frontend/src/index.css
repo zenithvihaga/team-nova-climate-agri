@@ -493,4 +493,10 @@ html.light .nova-credit { background: rgba(255, 255, 255, 0.86); color: #0E2921;
 }
 
 html[data-nova-drawer] .nova-assistant-launcher { visibility: hidden; }
-@media (max-width: 639px) { html[data-nova-sheet] .nova-assistant-launcher { visibility: hidden; } }
+@media (max-width: 639px) {
+  html[data-nova-sheet] .nova-assistant-launcher { visibility: hidden; }
+  #root { max-width: 100vw; overflow-x: clip; }
+  .glass-icon-btn,
+  .glass-pill { min-height: 48px; }
+  .glass-icon-btn { min-width: 48px; }
+}

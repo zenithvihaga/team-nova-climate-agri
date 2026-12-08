@@ -1,14 +1,28 @@
 const MAX_DIM = 1024;
 const JPEG_QUALITY = 0.82;
+const MAX_PASSTHROUGH_BYTES = 2 * 1024 * 1024;
+const PRESERVED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
  * Compresses an uploaded image file on the client so its longest edge is <= 1024px.
+ * Preserves JPEG, PNG, and WEBP files <= 2 MB untouched so demo photos hit the AI cache.
  * Returns { file, previewUrl, width, height, sizeBytes }.
  */
 export function compressImage(file, maxDim = MAX_DIM) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
       reject(new Error('Invalid image file'));
+      return;
+    }
+
+    if (PRESERVED_IMAGE_TYPES.has(file.type) && file.size <= MAX_PASSTHROUGH_BYTES) {
+      resolve({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        width: null,
+        height: null,
+        sizeBytes: file.size,
+      });
       return;
     }
 

@@ -195,6 +195,9 @@ export interface DamageReport {
   reported_severity: string;
   ai_triage_priority: 'high' | 'medium' | 'low' | 'pending_review';
   ai_triage_reason: string;
+  triage_priority?: 'high' | 'medium' | 'low' | 'HIGH' | 'MEDIUM' | 'LOW' | 'pending_review';
+  triage_reason?: string;
+  priority_score?: number | null;
   officer_status: 'pending_review' | 'verified_relief_queued' | 'field_visit_scheduled' | 'resolved';
   officer_note?: string;
   has_photo: boolean;
