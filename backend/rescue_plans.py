@@ -1,14 +1,11 @@
 """72-hour rescue-plan dataset validation, matching and language selection (WP-07).
 
-PUBLICATION IS BLOCKED (B-4, QA007-C07)
----------------------------------------
-data/rescue_plans.json is team-written guidance with meta.review_status
-"needs_expert_review", and meta.assumed_keys marks its field set as proposed.
-Emergency guidance that no expert has reviewed must not be served as an
-approved recommendation, so this module has no public route. It is used
-internally -- the flood simulation checks that the plan ids it references exist
-and fit the scenario -- and it reports ``publishable`` so that the day the
-review lands, the gate is one explicit value rather than a code hunt.
+PUBLICATION (DEV-012)
+---------------------
+The Technical Lead approved this dataset as illustrative prototype guidance. Its
+meta.review_status ("needs_expert_review") is unchanged and reported as it is:
+prototype approval is not expert certification. ``publishable`` still means
+expert sign-off; ``prototype_publishable`` is what GET /api/rescue-plan needs.
 
 Validation is strict and whole-file: one malformed plan rejects the dataset,
 because a partially valid emergency dataset is worse than an absent one.
@@ -29,6 +26,7 @@ LANGS = ("si", "ta", "en")
 # The token M4 will use to mark expert sign-off is not defined yet; "approved"
 # is the only value accepted until it is (coordination QA007-C07).
 PUBLISHABLE_REVIEW_STATUSES = frozenset({"approved"})
+PROTOTYPE_REVIEW_STATUSES = PUBLISHABLE_REVIEW_STATUSES | {"needs_expert_review"}
 _PLAN_ID_RE = re.compile(r"^rp_[a-z][a-z0-9_]{1,40}$")
 # Worst case for template rendering: the longest numbers the SMS can carry.
 _WORST_CASE = {"risk_pct": 100, "eta_hours": MAX_ETA_HOURS}
@@ -142,6 +140,7 @@ def load_plans() -> tuple[list[dict], dict]:
         "version": meta.get("version"),
         "review_status": review_status,
         "publishable": review_status in PUBLISHABLE_REVIEW_STATUSES,
+        "prototype_publishable": review_status in PROTOTYPE_REVIEW_STATUSES,
         "keys_status": "proposed" if meta.get("assumed_keys") else "unspecified",
     }
 

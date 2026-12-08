@@ -14,7 +14,7 @@ visible instead of implicit:
 * ``active_with_evidence`` -- requires real evidence. Used where the consequence
   is recommending work: a missing forecast must not manufacture a task.
 
-Nothing here estimates risk, hazard or ETA; no approved formula exists.
+Nothing here estimates risk, hazard or ETA; that is backend/risk.py.
 """
 
 from __future__ import annotations

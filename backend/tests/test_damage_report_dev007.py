@@ -49,7 +49,8 @@ def test_json_damage_report_still_works(app):
     assert d["has_photo"] is False
     assert d["lat"] is None and d["lon"] is None
     # An unavailable AI assessment is never reported as completed.
-    assert d["assessment_status"] == "not_requested"
+    assert d["assessment_status"] == "unavailable"
+    assert d["urgency"] is None and d["priority_score"] is None
 
 
 def test_json_blank_description_still_422(app):
@@ -184,4 +185,4 @@ def test_officer_dashboard_stays_ds_scoped_with_new_fields(app):
     assert kal_desc == ["KAL report"]
     assert nue_desc == ["NUE report"]
     assert kal["damage_reports"][0]["lat"] == 6.6525
-    assert kal["damage_reports"][0]["assessment_status"] == "not_requested"
+    assert kal["damage_reports"][0]["assessment_status"] == "unavailable"

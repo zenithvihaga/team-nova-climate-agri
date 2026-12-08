@@ -18,10 +18,10 @@ divisions; counts for another DS are null, not shown.
 
 UNKNOWN STAYS UNKNOWN
 ---------------------
-Risk is pending approval (B-1): every marker's risk is null with
-risk_status "formula_pending_approval". A demo officer may additionally see a
-``simulated_risk`` block during an active simulation -- a separate key, never
-written into the live risk fields.
+A marker's risk is null unless risk_status is "computed"; "stale" and
+"unavailable" are never shown as zero or green. A demo officer may additionally
+see a ``simulated_risk`` block during an active simulation -- a separate key,
+never written into the live risk fields.
 
 Not included: ``crop_balance`` (M4's two files define it differently --
 QA009-C13) and ``claim_slip_data`` (served per report by
@@ -34,10 +34,10 @@ import sqlite3
 
 from . import flood_simulation, risk
 from .impact import compute_impact
-from .sms import cooldown_until
+from .sms import cooldown_until, inbound_configured
 from .weather_service import ds_catalog
 
-QUEUE_ORDER = "reported_at_ascending_until_triage_is_available"
+QUEUE_ORDER = "high_then_unassessed_then_medium_then_low"
 
 
 def ds_markers(conn: sqlite3.Connection, officer: dict) -> dict:
@@ -88,18 +88,24 @@ def ds_markers(conn: sqlite3.Connection, officer: dict) -> dict:
 
 
 def relief_queue(conn: sqlite3.Connection, officer: dict) -> list[dict]:
-    """Own-DS damage reports awaiting relief, oldest first.
+    """Own-DS damage reports awaiting relief, in suggested review order.
 
-    No approved triage exists (B-3), so triage_priority and triage_reason are
-    null and assessment_status says why; a report is never ranked as if it had
-    been assessed. Photos are never stored (uploads.py), so photo_path is null.
+    HIGH first, then reports nobody has assessed (pending, unavailable or never
+    requested) so they cannot sink under assessed low-urgency ones, then MEDIUM
+    and LOW. Higher priority_score first within a level, then oldest first.
+    Triage is AI decision support. Photos are never stored (uploads.py), so
+    photo_path is null.
     """
     is_demo = 1 if officer["is_demo"] else 0
     rows = conn.execute(
         "SELECT d.id, d.description, d.crop_id, d.acres_affected, d.gn_name, d.lat, d.lon, "
-        "d.status, d.assessment_status, d.photo_sha256, d.reported_at, u.name AS farmer_name "
+        "d.status, d.assessment_status, d.photo_sha256, d.reported_at, u.name AS farmer_name, "
+        "d.triage_urgency, d.triage_reason, d.triage_priority_score "
         "FROM damage_reports d JOIN users u ON u.id = d.user_id "
-        "WHERE d.ds_id = ? AND u.is_demo = ? ORDER BY d.reported_at ASC, d.id ASC",
+        "WHERE d.ds_id = ? AND u.is_demo = ? "
+        "ORDER BY CASE d.triage_urgency WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 2 "
+        "WHEN 'LOW' THEN 3 ELSE 1 END, "
+        "COALESCE(d.triage_priority_score, 0) DESC, d.reported_at ASC, d.id ASC",
         (officer["ds_id"], is_demo),
     ).fetchall()
     return [
@@ -115,8 +121,9 @@ def relief_queue(conn: sqlite3.Connection, officer: dict) -> list[dict]:
             "description": r["description"],
             "status": r["status"],
             "assessment_status": r["assessment_status"],
-            "triage_priority": None,
-            "triage_reason": None,
+            "triage_priority": r["triage_urgency"],
+            "triage_reason": r["triage_reason"],
+            "priority_score": r["triage_priority_score"],
             "has_photo": r["photo_sha256"] is not None,
             "photo_path": None,
             "created_at": r["reported_at"],
@@ -148,11 +155,23 @@ def impact_totals(completed: list[dict]) -> dict:
     }
 
 
+def sms_replies(conn: sqlite3.Connection, officer: dict) -> list[dict]:
+    """Latest inbound replies from the officer's own DS and identity class."""
+    rows = conn.execute(
+        "SELECT r.reply_code, r.dispatch_id, r.damage_report_id, r.received_at, "
+        "r.user_id, u.name AS farmer_name "
+        "FROM sms_replies r JOIN users u ON u.id = r.user_id "
+        "WHERE r.ds_id = ? AND r.is_demo = ? ORDER BY r.id DESC LIMIT 20",
+        (officer["ds_id"], 1 if officer["is_demo"] else 0),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def sms_stats(conn: sqlite3.Connection, officer: dict) -> dict:
     """Own-DS dispatch statistics. Unavailable figures are null, not zero.
 
-    Delivery receipts and inbound replies are not integrated (QA007-C11), so the
-    fixture's delivered / reply counts are null with an explicit status.
+    Delivery receipts are not integrated, so the delivered count is null. Reply
+    counts are null unless the inbound webhook is configured.
     """
     is_demo = 1 if officer["is_demo"] else 0
     row = conn.execute(
@@ -163,6 +182,13 @@ def sms_stats(conn: sqlite3.Connection, officer: dict) -> dict:
         (officer["ds_id"], is_demo),
     ).fetchone()
     until = cooldown_until(conn, officer["ds_id"], is_demo)
+    inbound = inbound_configured()
+    replies = conn.execute(
+        "SELECT COUNT(*) AS total, "
+        "COALESCE(SUM(reply_code = '1'), 0) AS ones, COALESCE(SUM(reply_code = '2'), 0) AS twos "
+        "FROM sms_replies WHERE ds_id = ? AND is_demo = ?",
+        (officer["ds_id"], is_demo),
+    ).fetchone()
     return {
         "total_dispatches": row["dispatches"],
         "dry_run_dispatches": row["dry_runs"],
@@ -170,11 +196,14 @@ def sms_stats(conn: sqlite3.Connection, officer: dict) -> dict:
         "total_sent": row["sent"],
         "total_failed": row["failed"],
         "total_delivered": None,
-        "total_replies": None,
-        "reply_1_confirmed": None,
-        "reply_2_damage_sos": None,
+        "total_replies": replies["total"] if inbound else None,
+        "reply_1_confirmed": replies["ones"] if inbound else None,
+        "reply_2_damage_sos": replies["twos"] if inbound else None,
         "delivery_receipts_status": "not_integrated",
-        "two_way_status": "not_enabled",
+        "two_way_status": "webhook_configured" if inbound else "not_enabled",
+        # Ratified (DEV-012): replies are a labelled simulation; no handset can
+        # reply to a Sri Lankan Twilio sender.
+        "two_way_mode": "labelled_simulation",
         # Same timestamp format as POST /api/alerts/send's cooldown_until.
         "active_cooldowns": (
             [{"ds_id": officer["ds_id"],

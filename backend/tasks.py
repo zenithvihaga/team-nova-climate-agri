@@ -22,24 +22,37 @@ Impact credit exists only for a task the backend itself issued:
 * ``UNIQUE(issued_task_id)`` on ``todo_log`` is the database-level backstop: a
   second credit for one issued task cannot be written by any code path.
 
-Deliberate limitation: there is no approved repeat window, so each
-(farmer, plot, action) is issuable once and the credit a plot can ever earn is
-bounded by (approved actions x plot acreage). Recurring eligibility is
-coordination item QA007-C01.
+Recurrence (ratified, DEV-012): one occurrence, and so at most one credit, per
+(user_id, plot_id, action, UTC date). An occurrence can be completed only on its
+own UTC date, so an old task can never be replayed as a new one.
+``UNIQUE(user_id, plot_id, action, credit_date)`` on ``todo_log`` backs this up.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timezone
 
 from . import todo_rules
 
-#: Reported when a completion is refused because no repeat policy is approved.
-REPEAT_POLICY_STATUS = "repeat_policy_pending_approval"
+REPEAT_POLICY = "one_credit_per_plot_action_per_utc_day"
+
+
+def utc_now() -> datetime:
+    """The only clock for task dates. Tests replace it."""
+    return datetime.now(tz=timezone.utc)
+
+
+def utc_date() -> str:
+    return utc_now().strftime("%Y-%m-%d")
 
 
 class TaskNotFound(Exception):
     """No such task for this farmer. Reported as 404 so ids cannot be probed."""
+
+
+class TaskExpired(Exception):
+    """An open occurrence from an earlier UTC date: no longer creditable."""
 
 
 class TaskNotIssuable(Exception):
@@ -54,21 +67,25 @@ def issue(
     ds_id: str,
     action: str,
 ) -> sqlite3.Row:
-    """Return the issued task row for one approved action, creating it if needed.
+    """Return today's occurrence of one approved action, creating it if needed.
 
-    Idempotent: calling ``GET /api/todos/{plot_id}`` repeatedly re-reads the same
-    row instead of minting a new creditable task each time.
+    Idempotent: calling ``GET /api/todos/{plot_id}`` repeatedly during one UTC day
+    re-reads the same row instead of minting a new creditable task each time.
     """
     if action not in todo_rules.APPROVED_ACTIONS:
         raise TaskNotIssuable(action)
+    today = utc_date()
     conn.execute(
         "INSERT OR IGNORE INTO issued_tasks "
-        "(user_id, plot_id, ds_id, action, ruleset_version) VALUES (?, ?, ?, ?, ?)",
-        (user_id, plot_id, ds_id, action, todo_rules.RULESET_VERSION),
+        "(user_id, plot_id, ds_id, action, ruleset_version, task_date, issued_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, plot_id, ds_id, action, todo_rules.RULESET_VERSION, today,
+         utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")),
     )
     row = conn.execute(
-        "SELECT * FROM issued_tasks WHERE user_id = ? AND plot_id = ? AND action = ?",
-        (user_id, plot_id, action),
+        "SELECT * FROM issued_tasks "
+        "WHERE user_id = ? AND plot_id = ? AND action = ? AND task_date = ?",
+        (user_id, plot_id, action, today),
     ).fetchone()
     if row is None:  # pragma: no cover - the INSERT above guarantees a row
         raise TaskNotFound(plot_id)
@@ -110,28 +127,35 @@ def complete(
         # rather than silently keeping its old benefit.
         raise TaskNotIssuable(task["action"])
 
+    now = utc_now()
+    today = now.strftime("%Y-%m-%d")
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if task["status"] == "open" and task["task_date"] != today:
+        raise TaskExpired(task_id)
+
     newly_credited = False
     with conn:
         changed = conn.execute(
-            "UPDATE issued_tasks SET status = 'completed', "
-            "completed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-            "WHERE id = ? AND user_id = ? AND status = 'open'",
-            (task_id, user_id),
+            "UPDATE issued_tasks SET status = 'completed', completed_at = ? "
+            "WHERE id = ? AND user_id = ? AND status = 'open' AND task_date = ?",
+            (stamp, task_id, user_id, today),
         ).rowcount
         if changed == 1:
             conn.execute(
                 "INSERT INTO todo_log "
-                "(user_id, ds_id, action, acres, idempotency_key, plot_id, issued_task_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(user_id, ds_id, action, acres, completed_at, idempotency_key, plot_id, "
+                " issued_task_id, credit_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     user_id,
                     task["ds_id"],
                     task["action"],
                     # Authoritative acreage: the plot record, never the request.
                     float(task["plot_acres"]),
+                    stamp,
                     idempotency_key,
                     task["plot_id"],
                     task_id,
+                    today,
                 ),
             )
             newly_credited = True

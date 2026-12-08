@@ -25,8 +25,8 @@ class AlertSendRequest(BaseModel):
 def send_alert(body: AlertSendRequest, officer: dict = Depends(require_officer)) -> JSONResponse:
     """Officer only. Sends to farmers of the officer's verified ds_id (never a body ds_id).
 
-    Dry-run unless SMS_DRY_RUN=0, DEMO_MODE!=1 and the officer is a production identity.
-    Risk-driven automatic alerts are blocked until the risk formula is approved.
+    Dry-run unless every real-send gate in backend/sms.py is open. Automatic
+    risk alerts use the same dispatch (backend/auto_alerts.py).
     """
     try:
         message, info = validate_message(body.message)

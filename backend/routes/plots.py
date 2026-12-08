@@ -104,10 +104,23 @@ def create_plot(
     """Create one plot owned by the authenticated farmer."""
     conn = get_connection()
     try:
-        existing = conn.execute(
-            "SELECT COUNT(*) FROM plots WHERE user_id = ?", (user["user_id"],)
-        ).fetchone()[0]
-        if existing >= MAX_PLOTS_PER_FARMER:
+        try:
+            with conn:
+                # The limit is checked by the insert itself, so parallel requests
+                # cannot pass a separate count and exceed it together.
+                inserted = conn.execute(
+                    "INSERT INTO plots (user_id, name, crop_id, acres, ds_id) "
+                    "SELECT ?, ?, ?, ?, ? "
+                    "WHERE (SELECT COUNT(*) FROM plots WHERE user_id = ?) < ?",
+                    (user["user_id"], body.name, body.crop_id, body.acres, user["ds_id"],
+                     user["user_id"], MAX_PLOTS_PER_FARMER),
+                )
+        except sqlite3.IntegrityError:
+            return JSONResponse(
+                status_code=409,
+                content=error("BAD_REQUEST", "a plot with this name already exists"),
+            )
+        if inserted.rowcount != 1:
             return JSONResponse(
                 status_code=422,
                 content=error(
@@ -115,19 +128,7 @@ def create_plot(
                     f"a farmer may hold at most {MAX_PLOTS_PER_FARMER} plots",
                 ),
             )
-        try:
-            with conn:
-                row_id: int = conn.execute(
-                    "INSERT INTO plots (user_id, name, crop_id, acres, ds_id) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (user["user_id"], body.name, body.crop_id, body.acres, user["ds_id"]),
-                ).lastrowid  # type: ignore[assignment]
-        except sqlite3.IntegrityError:
-            return JSONResponse(
-                status_code=409,
-                content=error("BAD_REQUEST", "a plot with this name already exists"),
-            )
-        row = conn.execute("SELECT * FROM plots WHERE id = ?", (row_id,)).fetchone()
+        row = conn.execute("SELECT * FROM plots WHERE id = ?", (inserted.lastrowid,)).fetchone()
     finally:
         conn.close()
     return JSONResponse(status_code=201, content=ok(_plot_to_dict(row)))

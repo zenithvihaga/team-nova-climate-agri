@@ -9,14 +9,16 @@ Sources (always labelled explicitly in responses):
 Coordinates come from data/ds_divisions.json (coordinate_source "dataset"), or
 from the verbatim M4 snapshot in constants.py ("dataset_snapshot").
 
-Risk %, hazard and ETA are NOT computed: no deterministic formula is approved.
+Risk %, hazard and ETA come only from backend/risk.py, fed by this module.
 """
 
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 import math
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -27,6 +29,7 @@ import httpx
 
 from . import risk
 from .config import settings
+from .db import get_connection
 from .constants import (
     DS_COORDS_SNAPSHOT,
     DS_COORDS_SNAPSHOT_VERSION,
@@ -41,10 +44,19 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 MAX_ATTEMPTS = 2
 RETRY_BACKOFF_S = 0.5
+# A provider that fails slowly (timeouts) is not asked again for a while, so each
+# request does not repeat the full wait before serving cached or fallback data.
+SLOW_FAILURE_S = 5.0
+PROVIDER_PAUSE_S = 30.0
 FRESH_TTL_S = 10 * 60
 STALE_TTL_S = 6 * 60 * 60
 HISTORY_TTL_S = 24 * 60 * 60
 HISTORY_YEARS = 10
+# Recent past hours (for a running dry spell) and spare future hours, so a cached
+# payload still holds a full 72 hours after re-anchoring.
+PAST_DAYS = 3
+FORECAST_DAYS = 5
+HORIZON_HOURS = 96
 COLOMBO_TZ = timezone(timedelta(hours=5, minutes=30))
 
 # Spray window rule from data/mock/weather_KAL-BUL.json (M4):
@@ -162,7 +174,13 @@ def _http_get(url: str, params: dict) -> dict:
     return data
 
 
+_paused_until: dict[str, float] = {}
+
+
 def _get_with_retries(url: str, params: dict) -> dict:
+    if time.monotonic() < _paused_until.get(url, 0.0):
+        raise WeatherProviderError("provider timed out recently; not retried yet")
+    started = time.monotonic()
     last: Exception | None = None
     for attempt in range(MAX_ATTEMPTS):
         try:
@@ -172,6 +190,8 @@ def _get_with_retries(url: str, params: dict) -> dict:
             logger.warning("Weather GET attempt %d failed: %s", attempt + 1, type(exc).__name__)
             if attempt + 1 < MAX_ATTEMPTS:
                 time.sleep(RETRY_BACKOFF_S)
+    if time.monotonic() - started >= SLOW_FAILURE_S:
+        _paused_until[url] = time.monotonic() + PROVIDER_PAUSE_S
     raise WeatherProviderError(f"provider failed after {MAX_ATTEMPTS} attempts") from last
 
 
@@ -258,7 +278,12 @@ def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
             "rain_prob_pct": _num(series["precipitation_probability"][i], 0, 100),
             "wind_kmh": _num(series["wind_speed_10m"][i], 0, 400),
         })
-    hourly_out = [h for h in all_hours if datetime.fromisoformat(h["time"]) >= current_hour][:72]
+    horizon = [h for h in all_hours if datetime.fromisoformat(h["time"]) >= current_hour][:HORIZON_HOURS]
+    hourly_out = horizon[:72]
+    past_hours = [
+        {"time": h["time"], "rain_mm": h["rain_mm"]}
+        for h in all_hours if datetime.fromisoformat(h["time"]) < current_hour
+    ]
     if len(hourly_out) < 48:
         raise WeatherProviderError("forecast covers fewer than 48 future hours")
     _validate_hourly_series(hourly_out, current_hour)
@@ -292,7 +317,8 @@ def parse_forecast(raw: dict, now: datetime | None = None) -> dict:
             "temp_min_c": _num(daily["temperature_2m_min"][i], -30, 60),
         })
 
-    return {"current": current_out, "hourly_72h": hourly_out, "daily": daily_out}
+    return {"current": current_out, "hourly_72h": hourly_out, "daily": daily_out,
+            "hourly_horizon": horizon, "past_hours": past_hours}
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +392,7 @@ def reanchor_forecast(forecast: dict, now: datetime | None = None) -> dict:
     """
     anchor = current_local_hour(now)
     hours: list[dict] = []
-    for entry in forecast.get("hourly_72h") or []:
+    for entry in forecast.get("hourly_horizon") or forecast.get("hourly_72h") or []:
         if not isinstance(entry, dict):
             continue
         try:
@@ -397,9 +423,9 @@ def reanchor_forecast(forecast: dict, now: datetime | None = None) -> dict:
             continue
 
     out = dict(forecast)
-    out["hourly_72h"] = hours
+    out["hourly_72h"] = hours[:72]
     out["daily"] = daily
-    out["coverage_hours"] = len(hours)
+    out["coverage_hours"] = len(hours[:72])
     out["anchored_at"] = anchor.isoformat()
     return out
 
@@ -511,6 +537,17 @@ def compute_history(raw: dict, today: date, forecast_72h_rain_mm: float | None) 
         local_max = max(values)  # type: ignore[type-var]
         daily_max = local_max if daily_max is None else max(daily_max, local_max)
 
+    # Risk baseline: mean total rainfall of the current calendar month over the
+    # ten previous years. Every day of all ten months must be present.
+    month_totals: list[float] = []
+    for year in range(today.year - HISTORY_YEARS, today.year):
+        days = calendar.monthrange(year, today.month)[1]
+        values = [by_day.get(date(year, today.month, d).isoformat()) for d in range(1, days + 1)]
+        if all(v is not None for v in values):
+            month_totals.append(sum(values))  # type: ignore[arg-type]
+    monthly = (round(sum(month_totals) / len(month_totals), 1)
+               if len(month_totals) == HISTORY_YEARS else None)
+
     if not window_totals:
         raise WeatherProviderError("no complete historical windows")
     avg = round(sum(window_totals) / len(window_totals), 1)
@@ -524,6 +561,9 @@ def compute_history(raw: dict, today: date, forecast_72h_rain_mm: float | None) 
         "forecast_72h_rain_mm": forecast_72h_rain_mm,
         "anomaly_pct": anomaly,
         "max_historical_24h_rain_mm": daily_max,
+        "monthly_avg_rain_mm": monthly,
+        "monthly_baseline_month": today.month,
+        "monthly_baseline_years": len(month_totals),
         "history_is_illustrative": False,
     }
 
@@ -533,6 +573,9 @@ def compute_history(raw: dict, today: date, forecast_72h_rain_mm: float | None) 
 # ---------------------------------------------------------------------------
 
 _cache_lock = threading.Lock()
+# Open-Meteo answers 429 "Too many concurrent requests" when all twelve
+# divisions ask for ten years at once.
+_archive_slots = threading.BoundedSemaphore(2)
 _forecast_cache: dict[str, tuple[float, dict]] = {}
 _history_cache: dict[str, tuple[float, dict]] = {}
 
@@ -542,6 +585,8 @@ def clear_caches() -> None:
     with _cache_lock:
         _forecast_cache.clear()
         _history_cache.clear()
+    risk.clear_memo()
+    _paused_until.clear()
     with _catalog_lock:
         _catalog_cache = None
 
@@ -553,7 +598,8 @@ def _fetch_forecast(lat: float, lon: float) -> dict:
         "current": "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
         "hourly": "temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,wind_speed_10m",
         "daily": "precipitation_sum,precipitation_probability_max,temperature_2m_max,temperature_2m_min",
-        "forecast_days": 4,
+        "forecast_days": FORECAST_DAYS,
+        "past_days": PAST_DAYS,
         "timezone": "Asia/Colombo",
         "wind_speed_unit": "kmh",
         "precipitation_unit": "mm",
@@ -572,7 +618,45 @@ def _fetch_history(lat: float, lon: float, today: date, forecast_72h: float | No
         "timezone": "Asia/Colombo",
         "precipitation_unit": "mm",
     }
-    return compute_history(_get_with_retries(ARCHIVE_URL, params), today, forecast_72h)
+    key = f"{lat:.4f},{lon:.4f},{params['start_date']},{params['end_date']}"
+    stored = _stored_archive(key)
+    if stored is not None:
+        return compute_history(stored, today, forecast_72h)
+    with _archive_slots:
+        raw = _get_with_retries(ARCHIVE_URL, params)
+    result = compute_history(raw, today, forecast_72h)
+    if result["monthly_baseline_years"] == HISTORY_YEARS:
+        _store_archive(key, raw)
+    return result
+
+
+def _stored_archive(key: str) -> dict | None:
+    try:
+        conn = get_connection()
+        try:
+            row = conn.execute(
+                "SELECT payload FROM weather_archive WHERE cache_key = ?", (key,)
+            ).fetchone()
+        finally:
+            conn.close()
+        return json.loads(row["payload"]) if row else None
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+
+
+def _store_archive(key: str, raw: dict) -> None:
+    try:
+        conn = get_connection()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO weather_archive (cache_key, payload) VALUES (?, ?)",
+                    (key, json.dumps({"daily": raw["daily"]})),
+                )
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("Could not store the rainfall archive: %s", type(exc).__name__)
 
 
 def _load_fallback_file(ds_id: str) -> dict | None:
@@ -709,6 +793,8 @@ def get_forecast(ds_id: str) -> tuple[dict, str, float]:
         return reanchor_forecast(cached[1]), "cached", now - cached[0]
     try:
         forecast = _fetch_forecast(entry["lat"], entry["lon"])
+        # Stable identity of this snapshot, however late it is served.
+        forecast["fetched_at_epoch"] = now
         with _cache_lock:
             _forecast_cache[ds_id] = (now, forecast)
         return reanchor_forecast(forecast), "live", 0.0
@@ -723,13 +809,33 @@ def get_forecast(ds_id: str) -> tuple[dict, str, float]:
     raise WeatherUnavailableError(ds_id)
 
 
+def has_expired_data(ds_id: str) -> bool:
+    """True when the only weather held for a DS is older than the six-hour limit."""
+    with _cache_lock:
+        cached = _forecast_cache.get(ds_id)
+    if cached and time.time() - cached[0] >= STALE_TTL_S:
+        return True
+    path = Path(settings.nova_data_dir) / "fallback" / f"weather_{ds_id}.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        data = raw.get("data", raw)
+        if data.get("ds_id", ds_id) != ds_id:
+            return False
+        observed = datetime.fromisoformat(data.get("generated_at") or data.get("fetched_at"))
+        return (datetime.now(timezone.utc) - observed).total_seconds() > STALE_TTL_S
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
 def get_history(ds_id: str, forecast_72h: float | None) -> tuple[dict | None, str]:
     catalog, _ = ds_catalog()
     entry = catalog[ds_id]
     now = time.time()
     with _cache_lock:
         cached = _history_cache.get(ds_id)
-    if cached and now - cached[0] < HISTORY_TTL_S:
+    month = datetime.now(tz=COLOMBO_TZ).month
+    if (cached and now - cached[0] < HISTORY_TTL_S
+            and cached[1].get("monthly_baseline_month", month) == month):
         hist = dict(cached[1])
         hist["forecast_72h_rain_mm"] = forecast_72h
         avg = hist.get("historical_72h_avg_rain_mm")
@@ -757,6 +863,7 @@ def build_weather_payload(ds_id: str, include_history: bool = True) -> dict:
     totals_72 = rain_totals(hourly, 72)
     totals_48 = rain_totals(hourly, 48)
     history, history_source = (get_history(ds_id, totals_72["rain_mm"]) if include_history else (None, "skipped"))
+    assessment = risk.assess_forecast(ds_id, forecast, source, age_s, history)
     return {
         "ds_id": ds_id,
         "district": entry.get("district"),
@@ -781,9 +888,9 @@ def build_weather_payload(ds_id: str, include_history: bool = True) -> dict:
         "spray_window_48h": spray_window_48h(hourly, current_local_hour()),
         "history_summary": history,
         "history_source": history_source,
-        # risk_pct / risk_level / hazard / eta_hours / risk_status come from the
-        # single risk boundary. No formula is approved (B-1), so they are null
-        # with risk_status "formula_pending_approval"; a demo simulation is never
-        # applied to this public, observation-based payload.
-        **risk.assess(ds_id).as_fields(),
+        # The five risk fields come from the single risk boundary, computed from
+        # the forecast served above. A demo simulation is never applied to this
+        # public, observation-based payload.
+        **assessment.as_fields(),
+        "risk_detail": assessment.detail(),
     }

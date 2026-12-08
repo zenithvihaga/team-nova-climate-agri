@@ -87,8 +87,9 @@ def test_live_then_cached_with_required_fields(app):
     assert d["hourly_72h"][0]["time"].endswith("+05:30")
     assert set(d["current"]) >= {"observed_at", "temp_c", "humidity_pct", "rain_mm", "wind_kmh", "weather_code"}
     assert d["daily"] and set(d["daily"][0]) == {"date", "rain_mm", "rain_prob_max_pct", "temp_max_c", "temp_min_c"}
-    assert d["risk_pct"] is None and d["eta_hours"] is None and d["hazard"] is None
-    assert d["risk_status"] == "formula_pending_approval"
+    # Fixture: no rain, low probability -> the drought rule at its 85 ceiling.
+    assert (d["risk_status"], d["hazard"], d["risk_pct"], d["eta_hours"]) == ("computed", "drought", 85, 24)
+    assert d["risk_detail"]["inputs"]["rain_72h_sum"] == 0.0
     assert d["history_source"] == "live"
     assert d["history_summary"]["years_analyzed"] == 10
     assert d["history_summary"]["historical_72h_avg_rain_mm"] == 30.0

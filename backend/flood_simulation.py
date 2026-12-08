@@ -1,8 +1,7 @@
 """Offline flood-simulation demo (WP-06).
 
-The scenario is M4's data/flood_scenario.json. Its own trigger block says
-automatic SMS is ``blocked_until_risk_formula_approved`` and the mode is
-``officer_manual_send_per_ds``: in the demo each affected DS officer presses
+The scenario is M4's data/flood_scenario.json. A simulation never triggers
+automatic SMS; its mode is ``officer_manual_send_per_ds``: in the demo each affected DS officer presses
 Send, which goes through the ordinary POST /api/alerts/send path with its
 jurisdiction filter, cooldown and dry run. This module therefore never sends,
 schedules or queues a message.

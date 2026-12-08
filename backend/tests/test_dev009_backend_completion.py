@@ -111,14 +111,14 @@ def test_risk_level_follows_the_approved_bands_exactly(env, pct, level):
     assert risk.simulated("KAL-BUL", pct, 6, "flood", scenario_id="s1").risk_level == level
 
 
-def test_every_division_is_pending_and_unknown_is_not_green(env):
+def test_every_division_without_weather_is_unavailable_never_green(env):
     from backend import risk
 
     assessments = risk.assess_all()
     assert sorted(assessments) == sorted(__import__("backend.constants").constants.VALID_DS_IDS)
     for a in assessments.values():
         assert a.as_fields() == {"risk_pct": None, "risk_level": None, "hazard": None,
-                                 "eta_hours": None, "risk_status": "formula_pending_approval"}
+                                 "eta_hours": None, "risk_status": "unavailable"}
     summary = risk.summarize(assessments)
     assert summary["by_level"] == {"red": 0, "yellow": 0, "green": 0, "unknown": 12}
     assert summary["all_known"] is False and summary["max_risk_pct"] is None
@@ -130,7 +130,7 @@ def test_summary_of_a_mixed_picture_keeps_unknown_separate(env):
     items = [risk.simulated("KAL-BUL", 92, 6, "flood", scenario_id="s"),
              risk.simulated("KAL-AGA", 92, 8, "flood", scenario_id="s"),
              risk.simulated("ANU-NUW", 20, 30, "heavy_rain", scenario_id="s"),
-             risk.pending("NUE-NUE")]
+             risk.unknown("NUE-NUE")]
     summary = risk.summarize(items)
     assert summary["by_level"] == {"red": 2, "yellow": 0, "green": 1, "unknown": 1}
     assert summary["highest_ds_ids"] == ["KAL-AGA", "KAL-BUL"]
@@ -152,13 +152,13 @@ def test_freshness_window_is_six_hours_inclusive_with_bounded_skew(env):
     assert not risk.is_fresh(_computed(90, NOW - timedelta(hours=6, seconds=1)), NOW)
     assert risk.is_fresh(_computed(90, NOW + timedelta(seconds=60)), NOW)
     assert not risk.is_fresh(_computed(90, NOW + timedelta(seconds=61)), NOW)
-    assert not risk.is_fresh(risk.pending("KAL-BUL"), NOW)
+    assert not risk.is_fresh(risk.unknown("KAL-BUL"), NOW)
 
 
 def test_explain_risk_boundary_refuses_everything_but_fresh_computed_risk(env):
     from backend import risk
 
-    for refused in (risk.pending("KAL-BUL"),
+    for refused in (risk.unknown("KAL-BUL"),
                     risk.simulated("KAL-BUL", 92, 6, "flood", scenario_id="s", at=NOW),
                     _computed(92, NOW - timedelta(hours=7))):
         with pytest.raises(risk.RiskUnavailable):
@@ -178,17 +178,17 @@ def test_auto_alert_reasons_follow_the_most_fundamental_refusal(env):
     from backend import auto_alerts, risk
 
     cases = [
-        (risk.pending("KAL-BUL"), False, "risk_formula_pending_approval"),
+        (risk.unknown("KAL-BUL"), False, "risk_unavailable"),
+        (risk.unknown("KAL-BUL", risk.STATUS_STALE), False, "risk_assessment_stale"),
         (risk.simulated("KAL-BUL", 92, 6, "flood", scenario_id="s", at=NOW), False,
          "simulated_risk_never_dispatches"),
         (_computed(95, NOW - timedelta(hours=7)), False, "risk_assessment_stale"),
         (_computed(79, NOW), False, "below_auto_alert_threshold"),
-        (_computed(80, NOW), True, "auto_dispatch_not_authorized"),
+        (_computed(80, NOW), True, "eligible"),
     ]
     for assessment, would, reason in cases:
         decision = auto_alerts.evaluate(assessment, NOW).as_dict()
         assert (decision["would_trigger"], decision["reason"]) == (would, reason)
-        assert decision["dispatch"] is False
 
 
 def test_auto_alert_threshold_comes_from_configuration(tmp_path, monkeypatch):
@@ -199,26 +199,26 @@ def test_auto_alert_threshold_comes_from_configuration(tmp_path, monkeypatch):
     assert auto_alerts.evaluate(_computed(90, NOW), NOW).would_trigger is True
 
 
-def test_auto_alert_cycle_never_calls_dispatch_even_for_fresh_red_risk(env, monkeypatch):
+def test_evaluation_only_cycle_never_calls_dispatch(env, monkeypatch):
     from backend import auto_alerts, sms
 
     def forbidden(*_a, **_k):
-        raise AssertionError("automatic evaluation must never dispatch")
+        raise AssertionError("evaluation without send must never dispatch")
 
     monkeypatch.setattr(sms, "dispatch", forbidden)
     red = {ds: _computed(95, NOW, ds) for ds in ("KAL-BUL", "KAL-AGA")}
     result = auto_alerts.run_cycle(lambda: red, NOW)
-    assert result["status"] == "evaluated" and result["dispatched"] == 0
-    assert all(d["would_trigger"] and not d["dispatch"] for d in result["decisions"])
+    assert result["status"] == "evaluated" and result["dispatches"] == []
+    assert all(d["would_trigger"] for d in result["decisions"])
 
 
-def test_default_cycle_reports_all_twelve_divisions_pending(env):
+def test_default_cycle_reports_all_twelve_divisions_unavailable(env):
     from backend import auto_alerts
 
-    result = auto_alerts.run_cycle(now=NOW)
+    result = auto_alerts.run_cycle(now=NOW, send=True)
     assert len(result["decisions"]) == 12
-    assert {d["reason"] for d in result["decisions"]} == {"risk_formula_pending_approval"}
-    assert result["auto_dispatch_authorized"] is False
+    assert {d["reason"] for d in result["decisions"]} == {"risk_unavailable"}
+    assert result["dispatches"] == []
 
 
 def test_overlapping_cycles_are_skipped_not_queued(env):
@@ -240,7 +240,7 @@ def test_failed_assessment_source_fails_the_cycle_closed(env):
 
     result = auto_alerts.run_cycle(broken, NOW)
     assert result == {"status": "assessment_failed", "error": "RuntimeError",
-                      "decisions": [], "dispatched": 0}
+                      "decisions": [], "dispatches": []}
 
 
 # ===========================================================================
@@ -259,7 +259,9 @@ def _sd_document(entries, **top):
 
 
 @pytest.mark.parametrize("balance,demand,expected", [
-    (1000, 10000, "surplus"),       # exactly +10 %
+    (2001, 10000, "surplus"),       # just above +20 %
+    (2000, 10000, "balanced"),      # exactly +20 % does not trigger
+    (1000, 10000, "balanced"),
     (-1000, 10000, "deficit"),      # exactly -10 %
     (999, 10000, "balanced"),
     (-999, 10000, "balanced"),
@@ -702,7 +704,7 @@ def test_dashboard_keeps_every_published_key_and_adds_the_map(client, env):
     seed_user("+94771240003", "farmer", "ANU-NUW")
     data = client.get("/api/officer/dashboard", headers=bearer(officer, "officer", "KAL-BUL")).json()["data"]
     assert PRESERVED_DASHBOARD_KEYS <= set(data)
-    assert data["risk_pct"] is None and data["risk_status"] == "formula_pending_approval"
+    assert data["risk_pct"] is None and data["risk_status"] == "unavailable"
     markers = {m["ds_id"]: m for m in data["ds_markers"]}
     assert len(markers) == 12
     assert markers["KAL-BUL"]["registered_farmers"] == 1 and markers["KAL-BUL"]["in_jurisdiction"]
@@ -821,7 +823,7 @@ def test_public_weather_never_carries_simulated_risk(client, env, monkeypatch):
     _, demo = _demo_officer()
     client.post("/api/demo/simulate-flood", headers=demo)
     data = client.get("/api/weather/KAL-BUL").json()["data"]
-    assert data["risk_pct"] is None and data["risk_status"] == "formula_pending_approval"
+    assert data["risk_pct"] is None and data["risk_status"] == "unavailable"
 
 
 # ===========================================================================
@@ -953,8 +955,12 @@ def test_pinned_supply_demand_recomputes_exactly_and_conserves_quantities(env):
 
     report = crop_balance.build_report("KAL-BUL")
     assert len(report["entries"]) == 22 and report["demo_data"] is True
-    assert report["provenance"]["dataset_record_mismatches"] == 0
-    assert all(e["matches_dataset_record"] for e in report["entries"])
+    # M4's file predates the ratified > 20 % trigger: exactly one record, at
+    # exactly +20 %, is labelled surplus there and does not trigger here.
+    assert report["provenance"]["dataset_record_mismatches"] == 1
+    differs = [(e["ds_id"], e["crop_id"], e["surplus_pct"], e["status"])
+               for e in report["entries"] if not e["matches_dataset_record"]]
+    assert differs == [("ANU-THA", "tomato", 20.0, "balanced")]
     surplus = {(e["crop_id"], e["ds_id"]): e["balance_kg"] for e in report["entries"]
                if e["status"] == "surplus"}
     deficit = {(e["crop_id"], e["ds_id"]): -e["balance_kg"] for e in report["entries"]
@@ -971,7 +977,8 @@ def test_pinned_supply_demand_recomputes_exactly_and_conserves_quantities(env):
         assert got.get(key, 0) + unmet.get(key, 0) == need
     # M4's suggestions satisfy the same totals with a different source order --
     # evidence that the allocation order is the unresolved part of the rule.
-    assert unmet == {("tomato", "NUE-KOT"): 8000}
+    # ANU-THA's 12 000 kg at exactly +20 % is no longer redirected.
+    assert unmet == {("tomato", "ANU-KEK"): 10000, ("tomato", "NUE-KOT"): 10000}
     assert report["salvage"]["matches_dataset_suggestions"] is False
 
 

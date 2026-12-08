@@ -1,15 +1,16 @@
-fastapi==0.115.6
-uvicorn[standard]==0.32.1
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
 pydantic==2.14.4
 bcrypt==5.1.0
 PyJWT==2.15.1
-python-multipart==0.0.20
+python-multipart==0.0.34
 httpx==0.28.1
 twilio==9.4.1
 apscheduler==3.10.4
 pytest==8.3.4
-pytest-anyio==0.0.0
 anyio[trio]==4.16.0
 python-dotenv==1.2.4
-# Required by the M1 nova_ai package (ai/) used by /api/crop-plan and /api/plant-doctor
+# Required by the M1 nova_ai package (ai/). ADK needs fastapi>=0.133 and
+# starlette>=1.3.1; with older pins pip silently installs an empty google-adk 0.0.1.
 google-genai==3.7.0
+google-adk==2.16.0

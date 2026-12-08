@@ -1,4 +1,4 @@
-"""POST /api/plant-doctor and POST /api/crop-plan (Farmer JWT, multipart upload).
+"""POST /api/plant-doctor, /api/crop-plan (multipart) and /api/crop-explorer (Farmer JWT).
 
 AI output, images and user text are untrusted. AI never sets spray decisions,
 costs, risk or impact: those come from deterministic code (M1 Rain Guard and
@@ -12,8 +12,9 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from .. import ai_adapter, rain_guard
@@ -21,6 +22,7 @@ from ..catalog import valid_crops
 from ..config import settings
 from ..deps import require_farmer
 from ..envelope import error, ok
+from ..ratelimit import ai_user_limiter
 from ..uploads import UploadRejected, read_image
 
 logger = logging.getLogger(__name__)
@@ -150,6 +152,14 @@ def _ai_unavailable() -> JSONResponse:
     )
 
 
+def _ai_farmer(user: dict = Depends(require_farmer)) -> dict:
+    """A farmer within the per-account AI request limit."""
+    if ai_user_limiter.hit(str(user["user_id"])):
+        raise HTTPException(429, detail={"code": "RATE_LIMITED",
+                                         "message": "Too many AI requests. Please wait and try again."})
+    return user
+
+
 # ---------------------------------------------------------------------------
 # POST /api/plant-doctor
 # ---------------------------------------------------------------------------
@@ -159,7 +169,7 @@ async def plant_doctor(
     image: UploadFile = File(..., description="Leaf photo (JPEG/PNG/WEBP, max MAX_UPLOAD_BYTES)"),
     crop: str = Form(..., description="crop_id, e.g. paddy, chilli, tomato, carrot, potato"),
     lang: Literal["si", "ta", "en"] = Form("si"),
-    user: dict = Depends(require_farmer),
+    user: dict = Depends(_ai_farmer),
 ) -> JSONResponse:
     crop = crop.strip().lower()
     if not _CROP_RE.match(crop):
@@ -289,6 +299,112 @@ async def plant_doctor(
 
 
 # ---------------------------------------------------------------------------
+# POST /api/crop-explorer
+# ---------------------------------------------------------------------------
+
+MAX_CROP_NAME = 100  # same limit as nova_ai
+MAX_GUIDE = 8000
+MAX_SOURCES = 20
+MAX_SOURCE = 2048
+# nova_ai strips these before using a name; a name made only of them is empty.
+_CROP_NAME_STRIP_RE = re.compile(r"[\x00-\x1f\x7f-\x9f<>]")
+
+_VERIFIED_NOTE = {
+    "si": "Team Nova තහවුරු කළ බෝග දත්ත මත පදනම් වේ. තීරණයක් ගැනීමට පෙර ඔබේ කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
+    "ta": "Team Nova சரிபார்த்த பயிர்த் தரவை அடிப்படையாகக் கொண்டது. முடிவெடுக்கும் முன் உங்கள் விவசாய ஆலோசகரிடம் கேளுங்கள்.",
+    "en": "Based on Team Nova's verified crop data. Check with your Agriculture Instructor before acting.",
+}
+_UNVERIFIED_NOTE = {
+    "si": "මෙය තහවුරු නොකළ තොරතුරකි. භාවිතයට පෙර ඔබේ කෘෂිකර්ම උපදේශකගෙන් තහවුරු කරගන්න.",
+    "ta": "இது சரிபார்க்கப்படாத தகவல். பயன்படுத்தும் முன் உங்கள் விவசாய ஆலோசகரிடம் உறுதிப்படுத்தவும்.",
+    "en": "Unverified information. Confirm with your Agriculture Instructor before using it.",
+}
+
+
+class CropExplorerRequest(BaseModel):
+    """`crop_name` is canonical; `query` is accepted as an alias for it."""
+
+    crop_name: str | None = Field(default=None, max_length=200, examples=["Tomato"])
+    query: str | None = Field(default=None, max_length=200, description="Alias of crop_name")
+    lang: Literal["si", "ta", "en"] = "si"
+
+    @model_validator(mode="after")
+    def resolve_name(self) -> "CropExplorerRequest":
+        given = [v.strip() for v in (self.crop_name, self.query) if v is not None]
+        if len(set(given)) > 1:
+            raise ValueError("crop_name and query disagree")
+        name = " ".join(_CROP_NAME_STRIP_RE.sub(" ", given[0] if given else "").split())
+        if not name:
+            raise ValueError("crop_name must not be empty")
+        if len(name) > MAX_CROP_NAME:
+            raise ValueError(f"crop_name must be at most {MAX_CROP_NAME} characters")
+        self.crop_name = name
+        return self
+
+
+def _validated_guide(result: object) -> dict:
+    """Strictly validate a CropExplorerOut; nothing is invented or repaired."""
+    if not isinstance(result, dict):
+        raise _MalformedAIOutput("result is not an object")
+    verified = _strict_bool(result.get("verified"), "verified")
+    is_fallback = _strict_bool(result.get("is_fallback"), "is_fallback")
+    if verified and is_fallback:
+        raise _MalformedAIOutput("a fallback result cannot claim verification")
+    crop, guide = result.get("crop"), result.get("guide")
+    if not isinstance(crop, str) or not isinstance(guide, str):
+        raise _MalformedAIOutput("crop and guide must be strings")
+    crop, guide = _clean(crop), _CONTROL_RE.sub("", guide).strip()[:MAX_GUIDE]
+    if not crop or not guide:
+        raise _MalformedAIOutput("crop and guide must not be blank")
+    sources = result.get("sources")
+    if not isinstance(sources, list) or not all(isinstance(s, str) for s in sources):
+        raise _MalformedAIOutput("sources must be a list of strings")
+    # A source that is too long is dropped, never truncated into a different URL.
+    sources = [s.strip() for s in sources if 0 < len(s.strip()) <= MAX_SOURCE][:MAX_SOURCES]
+    return {"crop": crop, "verified": verified, "guide": guide,
+            "sources": sources, "is_fallback": is_fallback}
+
+
+@router.post("/api/crop-explore", include_in_schema=False)  # path used by the current frontend
+@router.post("/api/crop-explorer")
+def crop_explorer(body: CropExplorerRequest, user: dict = Depends(_ai_farmer)) -> JSONResponse:
+    """Crop guide: verified from the team dataset, otherwise unverified with sources."""
+    try:
+        result = _validated_guide(
+            ai_adapter.explore_crop(body.crop_name, user["ds_id"], body.lang)
+        )
+    except ai_adapter.AIInputError:
+        return _validation("crop_name was rejected by the crop explorer")
+    except ai_adapter.AIUnavailableError:
+        return _ai_unavailable()
+    except _MalformedAIOutput as exc:
+        logger.warning("Rejected malformed crop explorer output: %s", exc)
+        return _ai_unavailable()
+    except Exception:  # noqa: BLE001
+        logger.warning("Unexpected AI error in crop_explorer", exc_info=True)
+        return _ai_unavailable()
+
+    if result["verified"]:
+        basis, note = "team_dataset", _VERIFIED_NOTE
+    elif result["is_fallback"]:
+        basis, note = "no_information_available", _UNVERIFIED_NOTE
+    else:
+        basis, note = "unverified_web_guide", _UNVERIFIED_NOTE
+    return JSONResponse(
+        status_code=200,
+        content=ok({
+            **result,
+            "crop_name": result["crop"],
+            "verification_basis": basis,
+            "advisory": note[body.lang],
+            "lang": body.lang,
+            "ds_id": user["ds_id"],
+            "ai_mode": settings.ai_mode,
+        }),
+    )
+
+
+# ---------------------------------------------------------------------------
 # POST /api/crop-plan
 # ---------------------------------------------------------------------------
 
@@ -313,7 +429,7 @@ async def crop_plan(
     budget_rs: float = Form(..., gt=0, le=100_000_000, description="Farmer budget in LKR"),
     acres: float = Form(..., gt=0, le=1000, description="Plot size in acres"),
     lang: Literal["si", "ta", "en"] = Form("si"),
-    user: dict = Depends(require_farmer),
+    user: dict = Depends(_ai_farmer),
 ) -> JSONResponse:
     try:
         image_bytes, _mime = await read_image(image)
