@@ -1,5 +1,7 @@
 # Test #3 & Final QA Report — Day 3 (Dec 8, 2026)
 
+> **Update (evening, Dec 8):** Test #3 was run as a **dry run only**. No real SMS was sent. Results are in [section 7](#7-test-3-execution-record-dec-8-2026-evening). Sections 1-6 are the 14:56 readiness snapshot and have not been revised.
+
 **Lead / Recorder:** Member 4 (Data / QA / Pitch)  
 **Branch / Latest Verified Commit:** `feature/data-qa-pitch` / `db9088e` (synced with `origin/dev` `3cb3a77`)  
 **Inspection Time:** `2026-12-08T14:56+05:30` (`Asia/Colombo`)  
@@ -104,3 +106,53 @@
 | **B-3** | **M4 / M2** | Author root `Dockerfile` + `.dockerignore`, run `seed-demo` in startup entrypoint when `DEMO_MODE=1`, set `CORS_ORIGINS=https://team-nova-climate-agri.web.app,...`, and deploy Cloud Run (`--max-instances=1 --min-instances=1`) + Firebase Hosting | Cloud deployment not yet live |
 | **B-4** | **M2** | Add `backend/scripts/sms_smoke.py` and run physical 3-phone Twilio test (or obtain formal dry-run exception + verified recipient consent flow) | Blind Spot B real SMS verification pending (`sms_smoke.py` absent) |
 | **B-5** | **M1 / M4** | Formal sign-off on `docs/api_contract.md`, `data/rescue_plans.json` (`review_status: "approved"`), `supply_demand.json` 10% policy, and deterministic weather risk formula | Rescue plan auto-publication & live weather risk remain fail-closed (`null`) |
+
+---
+
+## 7. Test #3 Execution Record (Dec 8, 2026, evening)
+
+### 7.1 Outcome
+
+**Server-side geo-filter: passed in dry run. Real SMS delivery: not tested.**
+
+- Real Twilio delivery was blocked at Twilio 2FA / carrier verification (error `[0x07]`, as reported by the team operator). The local `TWILIO_*` settings were still the `.env.example` placeholders (checked 21:18 +05:30).
+- **Zero real SMS were sent. No real delivery is claimed.**
+- This follows `backend/docs/qa/DEV010_TEST3_PROCEDURE.md` section 1: if real delivery is not possible, run a dry run (`SMS_DRY_RUN=1`) to prove recipient filtering.
+
+### 7.2 Dry-run rehearsal (local, about 20:55 +05:30)
+
+Scripted API run by Claude Code at commit `b536b8f`, with `DEMO_MODE=0`, `SMS_DRY_RUN=1`, `SMS_REAL_SEND_APPROVED=0`, `AI_MODE=cache` and a separate temporary database. The three recipients were **made-up numbers**, one each in `KAL-BUL`, `KAL-AGA` and `ANU-THA` (control). No handsets were involved.
+
+| Check | Result | Evidence |
+| :--- | :---: | :--- |
+| Recipient preview | **PASS** | `KAL-BUL` 1 eligible, `KAL-AGA` 1 eligible, `ANU-THA` 1 eligible (control) |
+| `KAL-BUL` officer alert | **PASS** | `ds_id=KAL-BUL`, `status=dry_run`, `recipient_count=1`, `sent_count=0`, `segments=1` |
+| `KAL-AGA` officer alert | **PASS** | `ds_id=KAL-AGA`, `status=dry_run`, `recipient_count=1`, `sent_count=0`, `segments=1` |
+| Cross-zone leak (`ANU-THA`) | **PASS, 0 leak** | Both requests carried `ds_id=ANU-THA` in the body. The server ignored it and kept the officer's own division; the control was never selected |
+| Repeat send | **PASS** | `429 SMS_COOLDOWN` for both divisions |
+| Rollback | **PASS** | Consent withdrawn for 3 recipients; 0 eligible in all three divisions; temporary database deleted |
+| Handset delivery (T2) | **NOT RUN** | Blocked, see 7.1 |
+| Officer dashboard (T5), no-token `401` (T6) | **NOT RUN** | Not part of this rehearsal |
+
+Notes: one officer reaches one DS division, so a `KAL-BUL` alert does not reach `KAL-AGA`; each needs its own officer. The message was a one-segment English text labelled `TEST ONLY`.
+
+### 7.3 Software verification
+
+| Check | Result | Scope |
+| :--- | :---: | :--- |
+| Live browser E2E (Chrome, through the `:5173/api` proxy) | **29 / 29 PASS**, no `404` or `500` | Run on the working tree later committed as `b536b8f`, with `DEMO_MODE=1`, `AI_MODE=cache`, `SMS_DRY_RUN=1` |
+| Backend tests (`pytest backend`) | **622 passed, 7 skipped** | Re-run at `bf84138` |
+| AI tests (`pytest ai`) | **214 passed** | Re-run at `bf84138` |
+
+The Sinhala/Tamil plot-name fix in `b536b8f` was added after the browser E2E run and is covered by the backend tests.
+
+### 7.4 Data protection
+
+No real phone numbers and no Twilio secrets were committed. `.env` is not tracked.
+
+### 7.5 Still open
+
+- **Real 3-phone delivery test (B-4):** needs a working Twilio account and a sender that Sri Lankan carriers accept (see the procedure, section 1).
+- **Cloud Run deployment (B-3):** skipped, no Google Cloud billing account. The `Dockerfile` has not been built or deployed.
+- **Production officer sign-up in the UI:** the web app upper-cases the claim code, so a case-sensitive `NOVA-INV-...` invitation cannot be claimed there. Claim it through the API instead.
+- **Officer UI send path in the production setup:** not exercised in this rehearsal. The default alert text there is not labelled `TEST ONLY`.
