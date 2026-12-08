@@ -647,7 +647,7 @@ async function plantDoctor(http: LiveHttp, body: Record<string, unknown>) {
   };
 }
 
-interface BackendCropPlan {
+export interface BackendCropPlan {
   soil_type: string;
   top_crops: Array<{ crop_id: string; suitability_pct: number; est_cost_rs: number | null; within_budget: boolean | null; reason: string }>;
   cost_plan: Record<string, number> | null;
@@ -658,33 +658,135 @@ interface BackendCropPlan {
   acres: number;
 }
 
+type UiLang = 'en' | 'si' | 'ta';
+
+// Soil type labels match ai/nova_ai/agents/crop_explorer_agent.py (_SOILS) so both screens use one wording.
+const SOIL_LABELS: Record<string, Record<UiLang, string>> = {
+  alluvial: { en: 'alluvial soil', si: 'ඇලුවියල් පස', ta: 'வண்டல் மண்' },
+  reddish_brown_earth: { en: 'reddish brown earth', si: 'රතු දුඹුරු පස', ta: 'செம்பழுப்பு மண்' },
+  red_yellow_podzolic: { en: 'red-yellow podzolic soil', si: 'රතු කහ පොඩ්සොලික් පස', ta: 'செம்மஞ்சள் பொட்சோலிக் மண்' },
+  low_humic_gley: { en: 'low humic gley soil', si: 'අඩු හියුමික් ග්ලේ පස', ta: 'குறை மட்கு கிளே மண்' },
+  sandy_loam: { en: 'sandy loam', si: 'වැලි ලෝම පස', ta: 'மணல் இருமண்' },
+  deep_sandy_loam: { en: 'deep sandy loam', si: 'ගැඹුරු වැලි ලෝම පස', ta: 'ஆழமான மணல் இருமண்' },
+  non_calcic_brown: { en: 'non-calcic brown soil', si: 'කැල්සියම් රහිත දුඹුරු පස', ta: 'சுண்ணாம்பற்ற பழுப்பு மண்' },
+  well_drained_loam: { en: 'well-drained loam', si: 'ජලය හොඳින් බැසයන ලෝම පස', ta: 'நல்ல வடிகால் உள்ள இருமண்' },
+  clay: { en: 'clay soil', si: 'මැටි පස', ta: 'களிமண்' },
+  clay_loam: { en: 'clay loam', si: 'මැටි ලෝම පස', ta: 'களி இருமண்' },
+  loamy: { en: 'loamy soil', si: 'ලෝම පස', ta: 'இருமண்' },
+  loam: { en: 'loam', si: 'ලෝම පස', ta: 'இருமண்' },
+  sandy: { en: 'sandy soil', si: 'වැලි පස', ta: 'மணல் மண்' },
+  regosol: { en: 'regosol (coastal sand)', si: 'රෙගොසෝල් (වෙරළබඩ වැලි) පස', ta: 'ரெகோசோல் (கரையோர மணல்) மண்' },
+  red_earth: { en: 'red earth', si: 'රතු පස', ta: 'செம்மண்' },
+  unknown: { en: 'not identified', si: 'හඳුනාගත නොහැක', ta: 'அடையாளம் காணப்படவில்லை' },
+};
+
+// data/crops.json meta.cost_note, as the backend returns it in cost_source.note.
+const COST_NOTE_EN =
+  'cost_per_acre_rs values are team assumptions (one season, LKR per acre). They have not yet been checked line by line against the published DOA SEPC Cost of Cultivation tables.';
+
+const SOIL_TEXT: Record<
+  UiLang,
+  {
+    soil_line: string;
+    within: string;
+    over: string;
+    rs: string;
+    cost: Record<string, string>;
+    cost_note: string;
+    default_note: string;
+    soil_test: string;
+  }
+> = {
+  en: {
+    soil_line: 'Soil type (AI visual estimate, not a lab test)',
+    within: 'within budget',
+    over: 'over budget',
+    rs: 'Rs.',
+    cost: { seed: 'seed', fertilizer: 'fertilizer', labor: 'labor', labour: 'labor', other: 'other', total: 'total' },
+    cost_note: COST_NOTE_EN,
+    default_note: 'Costs are estimates for planning only.',
+    soil_test: 'Confirm with a Department of Agriculture soil test before investing.',
+  },
+  si: {
+    soil_line: 'පස් වර්ගය (AI දෘශ්‍ය ඇස්තමේන්තුවකි; රසායනාගාර පරීක්ෂාවක් නොවේ)',
+    within: 'අයවැය තුළ',
+    over: 'අයවැය ඉක්මවයි',
+    rs: 'රු.',
+    cost: { seed: 'බීජ', fertilizer: 'පොහොර', labor: 'ශ්‍රමය', labour: 'ශ්‍රමය', other: 'වෙනත්', total: 'මුළු එකතුව' },
+    cost_note:
+      'අක්කරයකට වියදම් (cost_per_acre_rs) යනු කණ්ඩායමේ උපකල්පන වේ (එක් කන්නයකට, අක්කරයකට රුපියල්). කෘෂිකර්ම දෙපාර්තමේන්තුවේ (DOA SEPC) ප්‍රකාශිත වගා වියදම් වගු සමඟ ඒවා තවම පේළියෙන් පේළිය පරීක්ෂා කර නැත.',
+    default_note: 'වියදම් සැලසුම් කිරීම සඳහා වූ ඇස්තමේන්තු පමණි.',
+    soil_test: 'ආයෝජනය කිරීමට පෙර කෘෂිකර්ම දෙපාර්තමේන්තුවේ පස් පරීක්ෂාවකින් තහවුරු කරගන්න.',
+  },
+  ta: {
+    soil_line: 'மண் வகை (AI பார்வை மதிப்பீடு; ஆய்வகச் சோதனை அல்ல)',
+    within: 'வரவுசெலவுக்குள்',
+    over: 'வரவுசெலவை மீறுகிறது',
+    rs: 'ரூ.',
+    cost: { seed: 'விதை', fertilizer: 'உரம்', labor: 'உழைப்பு', labour: 'உழைப்பு', other: 'பிற', total: 'மொத்தம்' },
+    cost_note:
+      'ஏக்கருக்கான செலவுகள் (cost_per_acre_rs) குழுவின் அனுமானங்கள் (ஒரு பருவம், ஏக்கருக்கு ரூபாய்). விவசாயத் திணைக்களத்தின் (DOA SEPC) வெளியிடப்பட்ட பயிர்ச்செய்கைச் செலவு அட்டவணைகளுடன் இவை இன்னும் வரிவரியாகச் சரிபார்க்கப்படவில்லை.',
+    default_note: 'செலவுகள் திட்டமிடலுக்கான மதிப்பீடுகள் மட்டுமே.',
+    soil_test: 'முதலீடு செய்வதற்கு முன் விவசாயத் திணைக்கள மண் சோதனை மூலம் உறுதிப்படுத்துங்கள்.',
+  },
+};
+
+const toUiLang = (value: unknown): UiLang => (value === 'si' || value === 'ta' ? value : 'en');
+
+function soilLabel(soilType: string, lang: UiLang): string {
+  return SOIL_LABELS[soilType]?.[lang] ?? soilType.replace(/_/g, ' ');
+}
+
+function localCropName(id: string, lang: UiLang): string {
+  const crop = getCropById(id);
+  if (!crop) return id.replace(/_/g, ' ');
+  if (lang === 'si') return crop.sinhala_name;
+  if (lang === 'ta') return crop.tamil_name;
+  return crop.name;
+}
+
+/** The backend note is data/crops.json meta.cost_note (English); show it in the farmer's language. */
+function localCostNote(note: string | null | undefined, lang: UiLang): string {
+  const text = SOIL_TEXT[lang];
+  if (!note) return text.default_note;
+  return note.trim() === COST_NOTE_EN ? text.cost_note : note;
+}
+
 async function soilVision(http: LiveHttp, body: Record<string, unknown>) {
+  const lang = toUiLang(body.language ?? uiLang());
   const raw = await http<BackendCropPlan>('/api/crop-plan', {
     method: 'POST',
     body: imageForm(body.image_base64, body.mime_type, 'image', {
       budget_rs: String(body.budget_rs ?? ''),
       acres: String(body.land_area_acres ?? 1),
-      lang: String(body.language ?? uiLang()),
+      lang,
     }),
   });
-  const rs = (value: number) => `Rs. ${value.toLocaleString()}`;
+  return cropPlanView(raw, lang);
+}
+
+/** Localised Soil Vision result. Numbers come from the backend unchanged; only the wording is translated. */
+export function cropPlanView(raw: BackendCropPlan, lang: UiLang) {
+  const text = SOIL_TEXT[lang];
+  const rs = (value: number) => `${text.rs} ${value.toLocaleString()}`;
   return {
     source_mode: sourceMode(raw.is_fallback, raw.ai_mode),
     model: 'Team Nova Crop Plan',
-    visible_characteristics: [`Soil type (AI visual estimate, not a lab test): ${raw.soil_type.replace(/_/g, ' ')}`],
+    visible_characteristics: [`${text.soil_line}: ${soilLabel(raw.soil_type, lang)}`],
     suitable_crop_suggestions: raw.top_crops.map(
       (c) =>
-        `${cropLabel(c.crop_id)} ${c.suitability_pct}%${
-          c.est_cost_rs !== null ? ` · ${rs(c.est_cost_rs)} (${c.within_budget ? 'within' : 'over'} budget)` : ''
+        `${localCropName(c.crop_id, lang)} ${c.suitability_pct}%${
+          c.est_cost_rs !== null ? ` · ${rs(c.est_cost_rs)} (${c.within_budget ? text.within : text.over})` : ''
         } — ${c.reason}`
     ),
     preparation_guidance: raw.cost_plan
-      ? Object.entries(raw.cost_plan).map(
-          ([item, value]) => `${cropLabel(raw.cost_plan_crop_id ?? '')} · ${item.replace(/_rs$/, '').replace(/_/g, ' ')}: ${rs(value)}`
-        )
+      ? Object.entries(raw.cost_plan).map(([item, value]) => {
+          const key = item.replace(/_rs$/, '');
+          return `${localCropName(raw.cost_plan_crop_id ?? '', lang)} · ${text.cost[key] ?? key.replace(/_/g, ' ')}: ${rs(value)}`;
+        })
       : [],
-    important_uncertainties: raw.cost_source?.note ?? 'Costs are estimates for planning only.',
-    soil_testing_recommendation: 'Confirm with a Department of Agriculture soil test before investing.',
+    important_uncertainties: localCostNote(raw.cost_source?.note, lang),
+    soil_testing_recommendation: text.soil_test,
   };
 }
 

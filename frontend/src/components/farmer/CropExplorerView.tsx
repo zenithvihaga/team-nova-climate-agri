@@ -8,6 +8,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { buildGuideSections, GUIDE_SECTION_TITLE, GuideSectionKey } from '../../lib/cropGuideSections';
 import { CropCatalogItem } from '../../types/app';
+import { CostBreakdown } from './CostBreakdown';
 
 interface SearchGroundedResult {
   source_mode: string;
@@ -18,7 +19,10 @@ interface SearchGroundedResult {
   source_notes?: string[];
 }
 
-type GuideItem = string | { label: string; value: string };
+type GuideItem =
+  | string
+  | { label: string; value: string }
+  | { breakdown: CropCatalogItem['cost_breakdown_per_acre_lkr'] };
 
 const SECTION_ICON: Record<GuideSectionKey, React.ComponentType<{ className?: string }>> = {
   overview: BookOpen,
@@ -58,7 +62,11 @@ const GuideSections: React.FC<{
             {section.items.length > 0 && (
               <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#F4F2E8]/90">
                 {section.items.map((item, idx) =>
-                  typeof item === 'string' ? (
+                  typeof item !== 'string' && 'breakdown' in item ? (
+                    <li key={idx} className="list-none -ml-5">
+                      <CostBreakdown breakdown={item.breakdown} className="rounded-lg border border-white/10 bg-black/20 px-3 py-2" />
+                    </li>
+                  ) : typeof item === 'string' ? (
                     <li key={idx}>{item}</li>
                   ) : (
                     <li key={idx}>
@@ -129,6 +137,7 @@ function catalogSections(crop: CropCatalogItem): Array<{ key: GuideSectionKey; i
       items: [
         { label: 'Water', value: crop.water_requirement.charAt(0).toUpperCase() + crop.water_requirement.slice(1) },
         { label: 'Est. Cost/Acre', value: `LKR ${crop.estimated_cost_per_acre_lkr.toLocaleString()}` },
+        { breakdown: crop.cost_breakdown_per_acre_lkr },
         ...notes,
       ],
     },

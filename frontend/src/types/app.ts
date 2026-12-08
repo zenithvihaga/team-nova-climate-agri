@@ -65,6 +65,8 @@ export interface CropCatalogItem {
   common_diseases: string[];
   image_url?: string;
   estimated_cost_per_acre_lkr: number;
+  /** Per-acre split of estimated_cost_per_acre_lkr; the four parts always sum to it. */
+  cost_breakdown_per_acre_lkr: { seed: number; fertilizer: number; labour: number; other: number };
   expected_yield_kg_per_acre: [number, number];
   cultivation_notes: string;
 }

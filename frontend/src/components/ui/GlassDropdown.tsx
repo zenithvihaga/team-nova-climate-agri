@@ -47,6 +47,7 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
     )
   );
   const [flippedRight, setFlippedRight] = useState(align === 'right');
+  const [flippedUp, setFlippedUp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const uid = useId();
@@ -73,6 +74,24 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
       } else {
         setFlippedRight(false);
       }
+
+      // Open upward when the viewport or a clipping ancestor (e.g. an
+      // overflow-hidden glass card) leaves too little room below the trigger.
+      let clipTop = 0;
+      let clipBottom = window.innerHeight;
+      let node = rootRef.current?.parentElement ?? null;
+      while (node) {
+        if (/(hidden|clip|auto|scroll)/.test(window.getComputedStyle(node).overflowY)) {
+          const box = node.getBoundingClientRect();
+          clipTop = Math.max(clipTop, box.top);
+          clipBottom = Math.min(clipBottom, box.bottom);
+        }
+        node = node.parentElement;
+      }
+      const menuHeight = Math.min(options.length * 46 + 24, 280);
+      const spaceBelow = clipBottom - rect.bottom;
+      const spaceAbove = rect.top - clipTop;
+      setFlippedUp(spaceBelow < menuHeight && spaceAbove > spaceBelow);
     };
 
     updateAlignment();
@@ -101,7 +120,7 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', updateAlignment);
     };
-  }, [open, align]);
+  }, [open, align, options.length]);
 
   /** The value commits immediately; a copy of the chosen label then travels into the trigger. */
   const flyToTrigger = (source: HTMLElement, text: string) => {
@@ -223,11 +242,11 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
             <motion.div
               role="listbox"
               aria-label={ariaLabel || label || 'Options'}
-              initial={minimalMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.96 }}
+              initial={minimalMotion ? { opacity: 0 } : { opacity: 0, y: flippedUp ? 8 : -8, scale: 0.96 }}
               animate={minimalMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-              exit={minimalMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
+              exit={minimalMotion ? { opacity: 0 } : { opacity: 0, y: flippedUp ? 6 : -6, scale: 0.97 }}
               transition={NOVA_SPRINGS.popover}
-              className={`nova-glass-surface-elevated nova-light-adapt hidden sm:block absolute z-50 mt-2 min-w-[220px] max-w-[320px] rounded-2xl border border-white/20 bg-[#061D18]/96 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.88)] backdrop-blur-2xl ${
+              className={`nova-glass-surface-elevated nova-light-adapt hidden sm:block absolute z-50 ${flippedUp ? 'bottom-full mb-2' : 'mt-2'} min-w-[220px] max-w-[320px] rounded-2xl border border-white/20 bg-[#061D18]/96 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.88)] backdrop-blur-2xl ${
                 flippedRight ? 'right-0' : 'left-0'
               } ${menuClassName}`}
             >

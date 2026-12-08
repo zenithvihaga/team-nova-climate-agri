@@ -18,6 +18,8 @@ export interface CropCatalogItem {
   common_diseases: string[];
   image_url?: string;
   estimated_cost_per_acre_lkr: number;
+  /** Per-acre split of estimated_cost_per_acre_lkr; the four parts always sum to it. */
+  cost_breakdown_per_acre_lkr: { seed: number; fertilizer: number; labour: number; other: number };
   expected_yield_kg_per_acre: [number, number];
   cultivation_notes: string;
   impact_coefficients: {
@@ -54,7 +56,8 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     ],
     common_diseases: ['Rice Blast (Pyricularia oryzae)', 'Bacterial Leaf Blight', 'Sheath Blight'],
     image_url: '/src/assets/images/crop_paddy_vista_1796669306194.jpg',
-    estimated_cost_per_acre_lkr: 98000,
+    estimated_cost_per_acre_lkr: 110000, // = data/crops.json cost_per_acre_rs.total
+    cost_breakdown_per_acre_lkr: { seed: 12000, fertilizer: 28000, labour: 48000, other: 22000 },
     expected_yield_kg_per_acre: [1850, 2400],
     cultivation_notes:
       'Alternate Wetting and Drying (AWD) reduces standing water demand by ~20–25% while suppressing methane emissions during vegetative tillering.',
@@ -89,7 +92,8 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     ],
     common_diseases: ['Chilli Leaf Curl Complex', 'Anthracnose Fruit Rot', 'Bacterial Wilt'],
     image_url: '/src/assets/images/crop_chilli_field_1796669306148.jpg',
-    estimated_cost_per_acre_lkr: 165000,
+    estimated_cost_per_acre_lkr: 225000, // = data/crops.json cost_per_acre_rs.total
+    cost_breakdown_per_acre_lkr: { seed: 18000, fertilizer: 52000, labour: 115000, other: 40000 },
     expected_yield_kg_per_acre: [1100, 1650],
     cultivation_notes:
       'Avoid waterlogging around the collar zone; raised beds and mulching reduce dry-zone evapotranspiration and thrips vector pressure.',
@@ -124,7 +128,8 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     ],
     common_diseases: ['Late Blight (Phytophthora infestans)', 'Early Blight', 'Bacterial Wilt'],
     image_url: '/src/assets/images/crop_tomato_vine_1796669306201.jpg',
-    estimated_cost_per_acre_lkr: 185000,
+    estimated_cost_per_acre_lkr: 230000, // = data/crops.json cost_per_acre_rs.total
+    cost_breakdown_per_acre_lkr: { seed: 22000, fertilizer: 55000, labour: 105000, other: 48000 },
     expected_yield_kg_per_acre: [6500, 9200],
     cultivation_notes:
       'Trellising and basal-only watering keep lower leaves dry, significantly lowering blight spread during wet highland mornings.',
@@ -159,7 +164,8 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     ],
     common_diseases: ['Alternaria Leaf Blight', 'Soft Rot', 'Root-Knot Nematode'],
     image_url: '/src/assets/images/crop_highland_root_1796669306755.jpg',
-    estimated_cost_per_acre_lkr: 172000,
+    estimated_cost_per_acre_lkr: 235000, // = data/crops.json cost_per_acre_rs.total
+    cost_breakdown_per_acre_lkr: { seed: 32000, fertilizer: 58000, labour: 110000, other: 35000 },
     expected_yield_kg_per_acre: [5500, 7800],
     cultivation_notes:
       'Contour raised beds prevent highland soil erosion during intense rains and protect developing taproots from cracking.',
@@ -194,7 +200,8 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     ],
     common_diseases: ['Late Blight', 'Bacterial Wilt (Brown Rot)', 'Black Scurf'],
     image_url: '/src/assets/images/crop_highland_root_1796669306755.jpg',
-    estimated_cost_per_acre_lkr: 295000,
+    estimated_cost_per_acre_lkr: 380000, // = data/crops.json cost_per_acre_rs.total
+    cost_breakdown_per_acre_lkr: { seed: 145000, fertilizer: 72000, labour: 118000, other: 45000 },
     expected_yield_kg_per_acre: [5200, 7200],
     cultivation_notes:
       'Timely earthing-up shields tubers from greening and rain washout; monitor cool misty nights for late blight spore pressure.',
@@ -223,6 +230,7 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     growth_stages: ['Nursery', 'Transplanting', 'Bulb Initiation', 'Bulb Maturation', 'Curing'],
     common_diseases: ['Purple Blotch', 'Twister Disease'],
     estimated_cost_per_acre_lkr: 210000,
+    cost_breakdown_per_acre_lkr: { seed: 60000, fertilizer: 45000, labour: 75000, other: 30000 }, // Planning estimate (not in data/crops.json): seed bulbs are the largest input.
     expected_yield_kg_per_acre: [4800, 6800],
     cultivation_notes: 'Stop irrigation 10–14 days before harvest to improve bulb curing and reduce post-harvest rot.',
     impact_coefficients: {
@@ -250,6 +258,7 @@ export const CROP_CATALOG: CropCatalogItem[] = [
     growth_stages: ['Emergence', 'Vegetative', 'Flowering', 'Pod Filling', 'Harvest'],
     common_diseases: ['Mungbean Yellow Mosaic Virus', 'Powdery Mildew'],
     estimated_cost_per_acre_lkr: 54000,
+    cost_breakdown_per_acre_lkr: { seed: 8000, fertilizer: 6000, labour: 28000, other: 12000 }, // Planning estimate (not in data/crops.json): a legume needs little nitrogen.
     expected_yield_kg_per_acre: [450, 680],
     cultivation_notes: 'Fixes atmospheric nitrogen in paddy-fallow rotations, lowering synthetic urea need for the following season.',
     impact_coefficients: {

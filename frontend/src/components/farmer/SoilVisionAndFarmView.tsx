@@ -8,6 +8,7 @@ import { useEnvironment } from '../../context/EnvironmentContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest, IS_LIVE_API } from '../../lib/apiClient';
 import { AuthUser, CropCatalogItem, DSDivision, FarmPlot } from '../../types/app';
+import { CostBreakdown } from './CostBreakdown';
 
 const LazyInteractiveCrop3D = lazy(() =>
   import('./InteractiveCrop3D').then((m) => ({ default: m.InteractiveCrop3D }))
@@ -279,7 +280,7 @@ export const SoilVisionAndFarmView: React.FC<{
                         {c.sinhala_name} · {c.tamil_name}
                       </p>
                       <p className="mt-1 text-[10px] text-[#D8B45A]">
-                        {c.duration_days_min}–{c.duration_days_max}d · {c.water_requirement} water
+                        {c.duration_days_min}–{c.duration_days_max}d · {c.water_requirement} <span>water</span>
                       </p>
                     </button>
                   );
@@ -675,6 +676,10 @@ export const SoilVisionAndFarmView: React.FC<{
                     <p className="text-sm font-semibold capitalize">{refCrop.water_requirement}</p>
                     <p className="text-xs text-[#F4F2E8]/65">Water Need</p>
                   </div>
+                </div>
+                <div className="mt-3 border-t border-white/10 pt-3">
+                  <p className="mb-1.5 text-xs text-[#F4F2E8]/65">Cost breakdown</p>
+                  <CostBreakdown breakdown={refCrop.cost_breakdown_per_acre_lkr} acres={Number(soilArea) || 1} />
                 </div>
               </div>
             )}
