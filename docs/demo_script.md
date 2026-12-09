@@ -13,7 +13,7 @@
    python data/scripts/fetch_fallback_weather.py
    python data/scripts/validate_data.py   # Must output PASS (0 errors)
    ```
-   *(Refreshed at **`20:15+05:30`**; valid offline until **`2026-12-09T02:15:00+05:30`**. Also run `python -m backend.manage warm-weather` while online to populate the 10-year `weather_archive` baseline for computed risk.)*
+   *(Dec 9 refresh at **`10:45+05:30`** is valid offline until **`2026-12-09T16:45:00+05:30`**; re-run within `< 6h` before any later demo. Also run `python -m backend.manage warm-weather` while online to populate the 10-year `weather_archive` baseline for computed risk.)*
 2. **Initialize & Seed Demo Database:**
    ```powershell
    $env:DEMO_MODE="1"; $env:AI_MODE="cache"; $env:AUTO_ALERTS_ENABLED="0"
@@ -23,8 +23,8 @@
    ```
 3. **Environment Safety Mode:**
    - **Software Demo / Dry-Run:** `DEMO_MODE=1`, `SMS_DRY_RUN=1`, `SMS_REAL_SEND_APPROVED=0`, `AI_MODE=cache` (replays all `105` recorded Dec 7 Gemini outputs + `5` generic fallbacks).
-   - **Physical 3-Phone Twilio Geo-Filter Proof (Blind Spot B — per [DEV010_TEST3_PROCEDURE.md](file:///c:/Users/mavli/team-nova-climate-agri/backend/docs/qa/DEV010_TEST3_PROCEDURE.md)):**
-     * Requires `DEMO_MODE=0`, `OFFICER_INVITES_ENABLED=1`, `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `AUTO_ALERTS_ENABLED=0`, registered Sender ID / Twilio Verified Caller IDs, and `python -m backend.manage enroll-test-recipient --phone ... --ds ... --confirm-consent --evidence "..."` (verified with `preview-recipients`; max 2 KAL, 1 ANU; rollback immediately after via `revoke-test-recipients`).
+   - **Physical 3-Phone SMS Geo-Filter Proof (Blind Spot B — per [DEV010_TEST3_PROCEDURE.md](file:///c:/Users/mavli/team-nova-climate-agri/backend/docs/qa/DEV010_TEST3_PROCEDURE.md)):**
+     * Requires `DEMO_MODE=0`, `OFFICER_INVITES_ENABLED=1`, `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `AUTO_ALERTS_ENABLED=0`, selectable `SMS_PROVIDER=twilio` (Twilio credentials) OR `SMS_PROVIDER=notify_lk` (`NOTIFY_USER_ID`, `NOTIFY_API_KEY`, `NOTIFY_SENDER_ID`, verified for Sri Lanka handset delivery), and `python -m backend.manage enroll-test-recipient --phone ... --ds ... --confirm-consent --evidence "..."` (verified with `preview-recipients`; max 2 KAL, 1 ANU; rollback immediately after via `revoke-test-recipients`).
 
 ---
 
@@ -80,6 +80,6 @@
 ### Step E — 1-Tap SOS Damage Report, Crop Balance & Reset (`~2 min`)
 1. Log in as `KAL-AGA` Farmer (`+94700000002`, Phone B) -> submit **1-Tap SOS** (`POST /api/damage-report`, `2.0 acres` paddy, `Omatta`).
 2. Switch back to Officer Portal -> inspect:
-   - **Relief Queue (`GET /api/officer/dashboard`):** Shows new SOS report with **`triage_service.py` AI triage** (`urgency: HIGH`, `priority_score`, sorted above `LOW`/`unavailable`) and `GET /api/damage-report/{report_id}` printable claim slip (no claim code leaked).
+   - **Officer Overview KPIs, Scoped Farmers & Relief Queue (`GET /api/officer/dashboard`):** Shows scoped `registered_farmers` (`Active: N (7d)`), `N plots, X ac`, crop breakdown donut, masked-phone farmers table (`••••XXXX`), and SOS report with **`triage_service.py` AI triage** (`urgency`, `priority_score`) + `GET /api/damage-report/{report_id}` printable claim slip (no claim code leaked).
    - **Zero-Waste Crop Balance (`GET /api/officer/supply-demand`):** Shows `5 crops × 3 districts` with ratified `surplus_pct > 20` (`salvage_triggered`) and nearest-surplus transfers.
 3. Click **Reset Demo** (`POST /api/demo/reset`) -> ends flood simulation cleanly while preserving accounts, impact totals, damage reports, and SMS cooldown state.

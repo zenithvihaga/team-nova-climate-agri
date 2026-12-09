@@ -1,6 +1,6 @@
 # Team Nova — Locked API Contract (Day 3 Core-16 Gate)
 
-> **Owner:** Member 4 (Data / QA / Pitch) · **Last Synced:** 2026-12-08 (`b536b8f` / DEV-010 to DEV-013) against `backend/main.py`, `backend/routes/*.py` (`auth.py`, `weather.py`, `plots.py`, `todos.py`, `features.py`, `alerts.py`, `ai_features.py`, `officer.py`, `demo.py`, `rescue.py`, `sms_inbound.py`), `backend/*.py` (`envelope.py`, `deps.py`, `weather_service.py`, `impact.py`, `sms.py`, `crop_balance.py`, `flood_simulation.py`, `dashboard.py`, `risk.py`, `tasks.py`, `todo_rules.py`, `phone.py`, `rain_guard.py`, `rescue_plans.py`, `triage_service.py`, `body_limit.py`, `auto_alerts.py`), `ai/nova_ai/schemas.py`, `frontend/src/api/client.js`, and `frontend/src/lib/liveAdapter.ts`.  
+> **Owner:** Member 4 (Data / QA / Pitch) · **Last Synced:** 2026-12-09 (`479d694` / `DEV-010`–`DEV-013`, Notify.lk SMS & Scoped Officer Farmers/Plots) against `backend/main.py`, `backend/routes/*.py` (`auth.py`, `weather.py`, `plots.py`, `todos.py`, `features.py`, `alerts.py`, `ai_features.py`, `officer.py`, `demo.py`, `rescue.py`, `sms_inbound.py`), `backend/*.py` (`envelope.py`, `deps.py`, `config.py`, `weather_service.py`, `impact.py`, `sms.py`, `crop_balance.py`, `flood_simulation.py`, `dashboard.py`, `risk.py`, `tasks.py`, `todo_rules.py`, `phone.py`, `rain_guard.py`, `rescue_plans.py`, `triage_service.py`, `body_limit.py`, `auto_alerts.py`), `ai/nova_ai/schemas.py`, `frontend/src/api/client.js`, `frontend/src/lib/liveAdapter.ts`, and `frontend/src/pages/OfficerPortal.tsx`.  
 > **Contract Change Rule:** Any route, key, status code, or schema change requires a `CONTRACT CHANGE:` note here, alignment in affected `data/` / `docs/` artifacts, and sign-off from Technical Lead (M1) and affected owners (M2/M3/M4).
 
 ---
@@ -422,12 +422,15 @@ Cross-DS, cross-farmer, or cross-identity-class (`is_demo`) lookups return **`40
 Everything is scoped to the officer's verified `ds_id` and `is_demo` class (except `ds_markers`, which shows all 12 DS map pins).
 **Response `200` (`data`) Top-Level Keys:**
 - `ds_id`, `account_type` (`"demo"` | `"production"`), `registered_farmers`
+- `farmers[]` (`id`, `name`, `phone_masked` [`"••••" + last 4 digits` via `mask_phone()`], `ds_id`, `registered_at`, `crops[]`, `plot_count`, `acres` — strictly scoped by `_scoped_farmers_and_plots` to own DS + `is_demo` class)
+- `plots[]` (`id`, `user_id`, `name`, `crop_id`, `acres`, `season: null`, `growth_stage: null`, `irrigation_method: null`, `gn_division_id: null`)
 - `damage_reports[]`, `relief_queue[]` (`triage_priority`, `triage_reason`, `priority_score`, `assessment_status`), `relief_queue_order`
 - `completed_tasks[]`, `total_acres_protected`, `total_impact`, `excluded_invalid_tasks`
 - `impact_totals` (`actions_completed`, `farmers_protected`, `acres_protected`, `water_l`, `fertilizer_kg`, `money_rs`, `energy_kwh`, `co2e_kg`, `basis`, `label`)
 - `sms_history[]`, `sms_replies[]`, `sms_stats` (`total_dispatches`, `dry_run_dispatches`, `total_recipients`, `total_sent`, `total_failed`, `total_delivered: null`, `total_replies`, `reply_1_confirmed`, `reply_2_damage_sos`, `delivery_receipts_status: "not_integrated"`, `two_way_status: "webhook_configured" | "not_enabled"`, `two_way_mode: "labelled_simulation"`, `active_cooldowns[]`)
 - `risk_pct`, `risk_level`, `hazard`, `eta_hours`, `risk_status` (`computed` | `stale` | `unavailable` | `simulated`)
 - `ds_markers[12]`, `risk_summary`, `simulation`, `map_coordinate_source`
+*(UI Mapping in `OfficerPortal.tsx` + `liveAdapter.ts`: populates `plot_records_shared: true`, localized Crops & Farmers tables, donut chart breakdown, and Overview KPI cards for `registered_farmers` + `Active: N (7d)` and `N plots, X ac`.)*
 
 #### `GET /api/officer/supply-demand` — Officer JWT (`200`)
 Implemented in `backend/routes/officer.py` + `backend/crop_balance.py` using `data/supply_demand.json` and `data/ds_divisions.json`.
@@ -467,7 +470,10 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 }
 ```
 - **Segment & Content Validation (`backend/sms.py`):** Max 2 segments (**<= 96 UTF-16 code units** for UCS-2 Sinhala/Tamil; **<= 159 GSM-7 septets** for ASCII/English). Raw rainfall units (`mm`, `millimetres`, `මි.මී.`, `මිලිමීටර`, `மி.மீ.`, `மில்லிமீட்டர்`) are rejected with **`422 VALIDATION_ERROR`**.
-- **Dry-Run & Production Gates:** `real_sms_allowed()` returns `True` **ONLY** when `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE!=1`, and the caller is a production officer (`is_demo=0`). Even then, each recipient must have both `phone_verified_at` and `sms_consent_at` set and a non-synthetic canonical SL number (`real_eligible_count`, `real_ineligible_reasons`).
+- **Selectable SMS Providers (`SMS_PROVIDER` in `backend/config.py` + `backend/sms.py`):**
+  - `twilio` *(default)*: Requires `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (`15s` client timeout, no retries).
+  - `notify_lk` *(`0b21663`)*: Sends HTTP `POST https://app.notify.lk/api/v1/send` via form body (`NOTIFY_USER_ID`, `NOTIFY_API_KEY`, case-sensitive `NOTIFY_SENDER_ID` default `NotifyDEMO`, `to = 947XXXXXXXX`, `type = "unicode"` when non-GSM-7; `15s` timeout, no retry; counts `sent` only on HTTP `200` + `body.status == "success"`). Any other `SMS_PROVIDER` value fails startup.
+- **Dry-Run & Production Gates (Enforced Equally on Both Providers):** `real_sms_allowed()` returns `True` **ONLY** when `SMS_DRY_RUN=0`, `SMS_REAL_SEND_APPROVED=1`, `DEMO_MODE!=1`, and the caller is a production officer (`is_demo=0`). Even then, each recipient must have both `phone_verified_at` and `sms_consent_at` set and a non-synthetic canonical SL number (`real_eligible_count`, `real_ineligible_reasons`).
 - **Cooldown:** Enforced atomically per `(ds_id, is_demo)` via `BEGIN IMMEDIATE` in SQLite; active cooldown returns **`429 SMS_COOLDOWN`**.
 
 #### Inbound Two-Way SMS Simulation Webhook (`POST /api/sms/inbound`)
@@ -497,16 +503,16 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
 
 ---
 
-## 5. Frontend (`client.js` & `liveAdapter.ts` @ `b536b8f`) vs Backend Sync Status
+## 5. Frontend (`liveAdapter.ts` @ `479d694`) vs Backend Sync & Remaining Open Items
 
-| Feature | Frontend (`b536b8f`) | Backend (`backend/routes/`) | Status / Action Needed |
-| :--- | :--- | :--- | :--- |
-| **Crop Explorer** | Both `client.js` (`28b9f01`) & `liveAdapter.ts` call `POST /api/crop-explorer` `{crop_name, lang}` | **Wired (`b536b8f`)** on `/api/crop-explorer` (+ hidden `/api/crop-explore`) | **ALIGNED** |
-| **Damage Triage** | `TriageList.jsx` & `liveAdapter.ts` read `urgency`/`triage_priority`, `priority_score`, `reason`/`triage_reason` | **Wired (`triage_service.py`)** on `POST/GET /api/damage-report` & `dashboard.relief_queue` | **ALIGNED** |
-| **Rescue Plans** | `liveAdapter.ts` calls `GET /api/rescue-plan/{ds_id}` | **Wired (`rescue.py`)** | **ALIGNED** |
-| **Todo Complete** | `FarmerHome.jsx` & `liveAdapter.ts` send `{task_id}` | `POST /api/todo-complete` accepts `{task_id \| todo_id, plot_id?}` | **ALIGNED** (`Plots.jsx:64` to include `task_id`) |
-| **Upload Hashing** | `image.js` preserves `<= 2 MB` (`leaf_08.jpg` is `2.47 MB`) | Hashes / passes image bytes to `nova_ai` | Raise `MAX_PASSTHROUGH_BYTES` to `5 MB` in M3 so `leaf_08.jpg` hits cache |
-| **JSX UI Screens (`dev`)** | Mock/JSX UI still has minor field gaps noted in `DEV-013` section L (`claim_code` vs `code`, `/api/officer/supply-demand`, `/api/demo/reset`, green risk fallback in `AlertBanner.jsx`) | Canonical paths implemented | Finish M3 `DEV-013` section L checklist; `liveAdapter.ts` translates TS portal cleanly |
+All primary TypeScript PWA flows (`App.tsx`, `FarmerPortal.tsx`, `OfficerPortal.tsx` via `frontend/src/lib/liveAdapter.ts`) are now aligned with the FastAPI backend, including `POST /api/crop-explorer`, `GET /api/rescue-plan/{ds_id}`, AI triage on `/api/damage-report` & `relief_queue`, Soil Vision `cost_breakdown_per_acre_lkr`, plot quick-pick + SOS auto-fill (`sosMessage.ts`), `ROLE_MISMATCH` auth enforcement, and live scoped officer `farmers[]` / `plots[]` / KPI cards. Only these concrete integration/documentation gaps remain open:
+
+| Area | Current State | Owner / Action Needed |
+| :--- | :--- | :--- |
+| **Upload Cache Threshold (`leaf_08.jpg`)** | `frontend/src/utils/image.js` keeps JPEG/PNG/WEBP originals `<= 2 MB`; `data/test_images/leaf_08.jpg` is `2.47 MB`, so canvas re-compression alters bytes and misses cache | **M3:** Raise `MAX_PASSTHROUGH_BYTES` to `5 MB` (matching backend `MAX_UPLOAD_BYTES`) |
+| **Officer Invite Code Casing in UI** | `AuthPage.tsx` / claim UI uppercases `claim_code`, preventing case-sensitive `NOVA-INV-...` production tokens from claiming via UI | **M3:** Preserve original casing for `NOVA-INV-...` codes |
+| **Legacy JSX Portal (`client.js`)** | `liveAdapter.ts` (used by TS `App.tsx`) is synced, while older JSX screens (`AlertBanner.jsx` green risk fallback, `Plots.jsx:64`, `client.js` `/api/supply-demand` & `/api/demo/reset-flood`) retain `DEV-013` section L discrepancies if invoked directly | **M3 / Lead:** Confirm TS portal as canonical demo UI or patch remaining JSX routes |
+| **Root `.env.example` Keys** | Omits `DB_PATH`, `NOVA_AI_PATH`, `NOVA_SKIP_DOTENV`, `OFFICER_INVITES_ENABLED`, `SMS_MAX_SEGMENTS`, `SMS_REAL_SEND_APPROVED`, `SMS_PROVIDER`, `NOTIFY_*`, `AUTO_ALERTS_*`, `SMS_INBOUND_URL`, `WEATHER_TIMEOUT_S`, `MAX_UPLOAD_BYTES` | **M2 / M4:** Sync `.env.example` with `backend/config.py` |
 
 ---
 
@@ -520,11 +526,13 @@ Marks the active `demo_simulations` row as `ended` without erasing `users`, `plo
    - Added `POST /api/crop-explorer` (+ `/api/crop-explore` alias), `GET /api/rescue-plan/{ds_id}`, `POST /api/sms/inbound` (signed Twilio webhook simulation; `"1"` credits NO impact; `sms_stats.two_way_mode: "labelled_simulation"`), and `backend/triage_service.py` on damage reports.
    - Activated deterministic risk engine (`backend/risk.py` `nova_prototype_risk_v1` — `risk_status: computed|stale|unavailable|simulated`), daily task repeat policy (`one_credit_per_plot_action_per_utc_day`), optional `sms_consent` on registration, `surplus_pct > 20` salvage trigger (`salvage_triggered`), `BodySizeLimit` (`413`), and AI rate limits (`429`, 30 req/5m).
    - Added root `Dockerfile` + `.dockerignore`.
-6. **`data/fallback/` Normalized 78h Schema (`2026-12-08`):** Refreshed at `20:15+05:30` for Test #3 (78 contiguous `+05:30` hours + 5 daily rows).
+6. **`0b21663` — Selectable `SMS_PROVIDER=notify_lk`:** Added `notify_lk` (`https://app.notify.lk/api/v1/send`, `NOTIFY_USER_ID`, `NOTIFY_API_KEY`, `NOTIFY_SENDER_ID`) behind the exact same dry-run, production, consent, and cooldown gates as `twilio`.
+7. **`07981e5` & `479d694` — Scoped Officer Farmers/Plots & KPI Cards:** `GET /api/officer/dashboard` additively returns `_scoped_farmers_and_plots` (`farmers[]` with masked phones `••••XXXX` and `plots[]`); `liveAdapter.ts` + `OfficerPortal.tsx` render live `plot_records_shared` crops/farmers tables and clearer KPI labels (`N plots, X ac`, `Active: N (7d)`).
+8. **`data/fallback/` Normalized 78h Schema (`2026-12-09`):** Refreshed at `10:45+05:30` for Dec 9 QA (`647` backend tests pass with `NOVA_M4_FALLBACK_DIR=data/fallback`).
 
 ---
 
 ## 7. Sign-Off
-- [x] **M4 (Data/QA):** Synchronized with `b536b8f` (`DEV-010`–`DEV-013`, `28b9f01`, `liveAdapter.ts`, `rescue.py`, `sms_inbound.py`, `triage_service.py`, `crop-explorer`).
+- [x] **M4 (Data/QA):** Final-synced with `479d694` (`DEV-010`–`DEV-013`, Notify.lk `0b21663`, Scoped Officer `07981e5`/`479d694`, `liveAdapter.ts`, `rescue.py`, `sms_inbound.py`, `triage_service.py`, `crop-explorer`).
 - [ ] **M1 (AI / Team Lead):** Formal sign-off on `DEV-012` open rules `R1–R7` & `rescue_plans.json` DOA expert review.
-- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on remaining M3 JSX `DEV-013` section L items & `liveAdapter.ts` E2E test.
+- [ ] **M2 (Backend) & M3 (Frontend):** Sign-off on Section 5 remaining minor items (`5 MB` passthrough, `NOVA-INV` case handling).
