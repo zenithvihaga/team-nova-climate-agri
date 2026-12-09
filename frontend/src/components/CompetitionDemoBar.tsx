@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertOctagon,
   ChevronRight,
@@ -14,6 +14,7 @@ import {
 } from '../context/EnvironmentContext';
 import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/apiClient';
+import { EnvironmentControlsBar } from './EnvironmentControlsBar';
 import { WeatherCondition } from '../types/app';
 
 interface DemoStep {
@@ -48,6 +49,27 @@ export const CompetitionDemoBar: React.FC<{
   const { t } = useLanguage();
   const [stepIdx, setStepIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // Publish the bar height so the pinned portal sidebar and header sit below it, not under it.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const el = barRef.current;
+    if (!visible || !el) {
+      root.style.removeProperty('--nova-demo-bar-h');
+      return;
+    }
+    const apply = () => root.style.setProperty('--nova-demo-bar-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    apply();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', apply);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', apply);
+      root.style.removeProperty('--nova-demo-bar-h');
+    };
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -212,7 +234,7 @@ export const CompetitionDemoBar: React.FC<{
   ];
 
   return (
-    <div className="no-print sticky top-0 z-50 border-b border-amber-400/50 bg-[#1B1307]/96 px-4 py-2.5 text-xs text-[#F4F2E8] backdrop-blur-xl shadow-lg">
+    <div ref={barRef} className="nova-demo-bar no-print sticky top-0 z-50 border-b border-amber-400/50 bg-[#1B1307]/96 px-4 py-2.5 text-xs text-[#F4F2E8] backdrop-blur-xl shadow-lg">
       <div className="mx-auto flex max-w-7xl flex-col gap-2">
         {/* Top Row: Demo Mode label + Stepper + Reset + Exit */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,6 +270,9 @@ export const CompetitionDemoBar: React.FC<{
               <CloudLightning className="h-3 w-3" />
               <span>{simulatedFlood ? t('stop_flood') : t('simulate_flood')}</span>
             </button>
+
+            {/* Living Environment toolkit: available only inside Demo Mode. */}
+            <EnvironmentControlsBar variant="demo" />
 
             <button
               type="button"

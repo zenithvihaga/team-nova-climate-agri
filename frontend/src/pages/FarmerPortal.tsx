@@ -1,5 +1,5 @@
 /** @jsxImportSource ../i18n/auto */
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertOctagon,
@@ -15,7 +15,6 @@ import {
   Home,
   Leaf,
   ListChecks,
-  LogOut,
   Menu,
   PhoneCall,
   ScanLine,
@@ -31,6 +30,9 @@ import { EmptyStateCard } from '../components/EmptyStateCard';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { FocusDepthGroup, LiquidGlassCard } from '../components/LiquidGlassCard';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { SidebarAccount } from '../components/SidebarAccount';
+import { SidebarToggle } from '../components/SidebarToggle';
+import { announceLayoutResize, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { CropBotanicalAsset } from '../components/botanical/CropBotanicalAsset';
 import { CircularProgressRing, Weather72hChart } from '../components/charts/WeatherCharts';
@@ -110,6 +112,8 @@ export const FarmerPortal: React.FC<{
   onEnterDemoMode,
 }) => {
   const { t, lang, setLang, speakText } = useLanguage();
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  const sidebarNavId = useId();
   const {
     crop,
     setCrop,
@@ -308,98 +312,105 @@ export const FarmerPortal: React.FC<{
 
   return (
     <div
-      className={`nova-light-adapt relative z-10 flex min-h-screen text-[#F4F2E8] ${
+      className={`nova-portal nova-light-adapt relative z-10 flex min-h-screen text-[#F4F2E8] ${
         isDisaster ? 'ring-inset ring-2 ring-rose-500/60' : ''
       }`}
     >
-      {/* Adaptive Desktop Sidebar — Profile placed at bottom */}
+      {/* Pinned Desktop Sidebar: brand, scrollable nav, account footer always in view.
+          Collapses to an icon rail that keeps the navigation, Profile and Sign Out. */}
       <aside
-        className={`nova-sidebar no-print hidden lg:flex w-64 shrink-0 flex-col justify-between border-r p-5 backdrop-blur-2xl ${
+        onTransitionEnd={announceLayoutResize}
+        data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        className={`nova-sidebar nova-sidebar-pinned nova-sidebar-collapsible no-print hidden lg:flex shrink-0 flex-col overflow-x-clip border-r py-5 backdrop-blur-2xl ${
+          sidebarCollapsed ? 'w-[68px] px-3' : 'w-64 px-5'
+        } ${
           isDisaster
             ? 'border-rose-500/45 bg-[#1D0B0E]/96'
-            : 'border-white/12 bg-[#061814]/86'
+            : 'nova-glass-side'
         }`}
       >
-        <div>
-          <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex shrink-0 items-center gap-2.5">
+          <SidebarToggle collapsed={sidebarCollapsed} onToggle={toggleSidebar} controls={sidebarNavId} />
+          <div
+            aria-hidden={sidebarCollapsed || undefined}
+            className={`min-w-0 flex-1 transition-opacity duration-200 ${sidebarCollapsed ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+          >
             <button
               type="button"
               onClick={onHome}
-              className="font-display text-xl font-bold tracking-tight hover:text-[#83B85C] transition"
+              tabIndex={sidebarCollapsed ? -1 : undefined}
+              className="block max-w-full truncate text-left font-display text-xl font-bold leading-tight tracking-tight hover:text-[#83B85C] transition"
             >
               Team Nova
             </button>
-            <span className="text-[11px] font-medium text-[#D8B45A]">
+            <span className="block truncate text-[11px] font-medium leading-tight text-[#D8B45A]">
               {demoMode ? 'DEMO' : user.is_demo ? 'SANDBOX' : 'LIVE'}
             </span>
           </div>
-
-          <nav className="space-y-1.5" aria-label="Farmer navigation">
-            {primaryNavItems.map((item) => {
-              const active = activeTab === item.id;
-              const isEmergencyItem = isDisaster && item.id === 'disaster';
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onTabChange(item.id)}
-                  className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium transition-all duration-200 whitespace-nowrap ${
-                    active
-                      ? isDisaster
-                        ? 'bg-rose-700 text-white text-white-keep shadow-md'
-                        : '-translate-y-0.5 bg-[#168B61] text-white text-white-keep shadow-[0_10px_24px_-8px_rgba(22,139,97,0.65)] ring-1 ring-[#83B85C]/50'
-                      : isEmergencyItem
-                      ? 'border border-rose-500/50 bg-rose-950/50 text-rose-200 hover:bg-rose-900/60'
-                      : 'text-[#F4F2E8]/78 hover:bg-white/10'
-                  }`}
-                >
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
         </div>
 
-        {/* Bottom Profile & Account Section */}
-        <div className="space-y-2.5 border-t border-white/12 pt-4">
+        {/* Scrolls on its own only when the items exceed the sidebar height. */}
+        <nav
+          id={sidebarNavId}
+          className="nova-scroll -mx-3 -my-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-2"
+          aria-label="Farmer navigation"
+        >
+          {primaryNavItems.map((item) => {
+            const active = activeTab === item.id;
+            const isEmergencyItem = isDisaster && item.id === 'disaster';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onTabChange(item.id)}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`flex min-h-11 w-full items-center gap-3 overflow-hidden rounded-xl px-3.5 text-left text-sm font-medium transition-all duration-200 whitespace-nowrap [&>svg]:shrink-0 ${
+                  active
+                    ? isDisaster
+                      ? 'bg-rose-700 text-white text-white-keep shadow-md'
+                      : '-translate-y-0.5 bg-[#168B61] text-white text-white-keep shadow-[0_10px_24px_-8px_rgba(22,139,97,0.65)] ring-1 ring-[#83B85C]/50'
+                    : isEmergencyItem
+                    ? 'border border-rose-500/50 bg-rose-950/50 text-rose-200 hover:bg-rose-900/60'
+                    : 'text-[#F4F2E8]/78 hover:bg-white/10'
+                }`}
+              >
+                {item.icon}
+                <span className={`truncate transition-opacity duration-200 ${sidebarCollapsed ? 'opacity-0' : 'opacity-100'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Pinned Profile & Account Footer */}
+        <SidebarAccount user={user} signOutLabel={t('sign_out')} onSignOut={onSignOut} collapsed={sidebarCollapsed}>
           <button
             type="button"
             onClick={() => onTabChange('profile')}
-            className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium transition ${
+            title={sidebarCollapsed ? t('profile') : undefined}
+            className={`flex min-h-11 w-full items-center gap-3 overflow-hidden rounded-xl px-3.5 text-left text-sm font-medium transition ${
               activeTab === 'profile'
                 ? 'bg-[#168B61] text-white text-white-keep'
                 : 'text-[#F4F2E8]/85 hover:bg-white/10'
             }`}
           >
-            <User className="h-4 w-4" />
-            <span>{t('profile')}</span>
+            <User className="h-4 w-4 shrink-0" />
+            <span className={`truncate transition-opacity duration-200 ${sidebarCollapsed ? 'opacity-0' : 'opacity-100'}`}>
+              {t('profile')}
+            </span>
           </button>
-
-          <div className="px-1 text-xs text-[#F4F2E8]/70">
-            <p className="font-semibold text-[#F4F2E8]">{user.full_name}</p>
-            <p className="font-mono-tabular">{user.reference_id}</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="flex min-h-10 w-full items-center gap-2 rounded-xl border border-white/15 px-3 text-xs font-medium text-[#F4F2E8]/80 hover:bg-white/10"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{t('sign_out')}</span>
-          </button>
-        </div>
+        </SidebarAccount>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 pb-24 lg:pb-10">
         {/* Integrated Portal Top Bar (Crop, Weather, Time, Risk State, Language, Theme, Demo Mode) */}
         <header
-          className={`nova-header-bar no-print sticky top-0 z-20 border-b px-4 py-3 backdrop-blur-xl md:px-8 ${
+          className={`nova-header-bar nova-header-below-demo nova-glass-controls no-print sticky top-0 z-40 border-b px-4 py-3 backdrop-blur-xl md:px-8 ${
             isDisaster
               ? 'border-rose-500/60 bg-[#260D11]/95'
-              : 'border-white/10 bg-[#06141B]/82'
+              : 'nova-glass-chrome'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -409,7 +420,7 @@ export const FarmerPortal: React.FC<{
                   type="button"
                   onClick={onBack}
                   aria-label="Go back"
-                  className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-xl nova-glass-pill border px-2.5 text-xs font-medium"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Back</span>
@@ -419,21 +430,21 @@ export const FarmerPortal: React.FC<{
                 type="button"
                 onClick={onHome}
                 aria-label="Public Home"
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl nova-glass-pill border px-2.5 text-xs font-medium"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Home</span>
               </button>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#F4F2E8]/75">
-                <span className="font-semibold text-[#F4F2E8]">{currentTabLabel}</span>
-                <span className="hidden sm:inline">·</span>
+              <div className="nova-glass-meta flex flex-wrap items-center gap-2 text-xs text-[#F4F2E8]/75">
+                <span className="nova-glass-meta-title font-semibold text-[#F4F2E8]">{currentTabLabel}</span>
+                <span className="nova-glass-dot hidden sm:inline">·</span>
                 <span className="hidden sm:inline capitalize">
                   {activePlot ? `${activePlot.crop_id} (${activePlot.season})` : 'Neutral (No crop registered)'}
                 </span>
                 {weather && (
                   <>
-                    <span className="hidden md:inline">·</span>
+                    <span className="nova-glass-dot hidden md:inline">·</span>
                     <span className="hidden md:inline font-mono-tabular">
                       {weather.data_mode === 'UNAVAILABLE'
                         ? 'Weather Unavailable'
@@ -441,7 +452,7 @@ export const FarmerPortal: React.FC<{
                     </span>
                   </>
                 )}
-                <span className="hidden xl:inline">·</span>
+                <span className="nova-glass-dot hidden xl:inline">·</span>
                 <span className="hidden xl:inline font-mono-tabular">
                   {colomboClock} ({timeOfDay})
                 </span>
@@ -450,7 +461,9 @@ export const FarmerPortal: React.FC<{
 
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${riskBadgeStyle}`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${riskBadgeStyle} ${
+                  isDisaster ? '' : isPreparedness ? 'nova-glass-status is-prep' : 'nova-glass-status'
+                }`}
               >
                 {isDisaster ? (
                   <AlertOctagon className="h-3.5 w-3.5" />
@@ -485,9 +498,9 @@ export const FarmerPortal: React.FC<{
                   type="button"
                   onClick={onEnterDemoMode}
                   title="Open Competition Demo Controls"
-                  className="hidden sm:inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#D8B45A]/45 bg-[#D8B45A]/15 px-2.5 text-[11px] font-semibold text-[#D8B45A] hover:bg-[#D8B45A]/25"
+                  className="nova-glass-pill hidden sm:inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold"
                 >
-                  <FlaskConical className="h-3.5 w-3.5" />
+                  <FlaskConical className="h-3.5 w-3.5 text-[#D8B45A]" />
                   <span>Demo Mode</span>
                 </button>
               )}

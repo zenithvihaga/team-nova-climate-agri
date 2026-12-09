@@ -136,6 +136,33 @@ export interface WeatherData {
   };
 }
 
+/**
+ * One-hour backend forecast for the public district weather widget
+ * (live API only: GET /api/weather/{ds_id}, kept at its native hourly resolution).
+ */
+export interface HourlyWeather {
+  ds_division_id: string;
+  /** Backend freshness: live, cached, stale_cache or fallback. */
+  source: string;
+  observed_at: string;
+  current: {
+    temp_c: number;
+    humidity_pct: number;
+    rain_mm: number;
+    wind_kmh: number;
+    condition: WeatherCondition;
+  };
+  hourly: Array<{
+    time: string;
+    temp_c: number;
+    humidity_pct: number;
+    rain_mm: number;
+    rain_prob_pct: number;
+    wind_kmh: number;
+  }>;
+  daily: Array<{ date: string; temp_max_c: number; temp_min_c: number }>;
+}
+
 export interface FarmPlot {
   id: string;
   farmer_id: string;

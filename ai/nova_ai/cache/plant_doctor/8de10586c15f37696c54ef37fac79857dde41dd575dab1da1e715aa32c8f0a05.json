@@ -1,0 +1,11 @@
+{
+  "disease_id": "unknown",
+  "confidence": 0.0,
+  "rain_warning": "Heavy rain is highly likely over the next two days, so ensure proper drainage channels are clear to prevent waterlogging.",
+  "treatment_steps": [
+    "Please consult your local Agriculture Instructor for an in-person inspection of your plant.",
+    "Ensure good field drainage to safely handle incoming heavy rain.",
+    "Avoid applying foliage sprays or top-dressing fertilizers immediately before heavy rainfall."
+  ],
+  "is_fallback": false
+}

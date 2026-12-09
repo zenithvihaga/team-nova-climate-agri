@@ -1,0 +1,31 @@
+{
+  "soil_type": "alluvial",
+  "top_crops": [
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 95,
+      "reason": "Alluvial soil in wet zone regions naturally retains moisture and nutrients, making it perfect for growing paddy."
+    },
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 75,
+      "reason": "Grows well in fertile alluvial soil if planted on raised beds to ensure proper drainage."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 65,
+      "reason": "Can yield good harvests with proper spacing and land preparation to manage wet zone humidity."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 40,
+      "reason": "Prefers looser highland soil, so roots may struggle to shape properly in heavy alluvial soil."
+    },
+    {
+      "crop_id": "potato",
+      "suitability_pct": 35,
+      "reason": "Requires cooler highland climates and lighter soil types for healthy tuber development."
+    }
+  ],
+  "is_fallback": false
+}

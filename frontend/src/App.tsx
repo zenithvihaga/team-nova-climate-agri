@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ArrowLeft, Home } from 'lucide-react';
 import { CompetitionDemoBar } from './components/CompetitionDemoBar';
-import { EnvironmentControlsBar } from './components/EnvironmentControlsBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GeminiAssistantWidget } from './components/GeminiAssistantWidget';
 import { LivingEnvironmentBackdrop } from './components/LivingEnvironmentBackdrop';
@@ -502,10 +501,7 @@ const AppContent: React.FC = () => {
           />
         )}
 
-        {/* The homepage has its own landscape toolbar; portals keep the collapsed toolkit. */}
-        {(view === 'farmer' || view === 'officer') && !demoMode && (
-          <EnvironmentControlsBar variant="edge" defaultCollapsed mobileOffsetClass="bottom-20 left-3 lg:bottom-24 lg:left-auto lg:right-4" />
-        )}
+        {/* The Living Environment toolkit now lives inside the Demo Mode bar (CompetitionDemoBar). */}
         {restoring && (view === 'farmer' || view === 'officer') && (
           <p role="status" className="relative z-20 p-8 text-center text-sm">Restoring your demo session…</p>
         )}

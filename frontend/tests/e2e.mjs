@@ -555,16 +555,14 @@ await check('C2 automatic playback advances, pause holds', async () => {
   await wait(c, 13500);
   expect((await showing()) === after, 'advanced while paused');
 });
-await check('C3 previous, next, direct selection and rapid changes', async () => {
-  await c.getByRole('button', { name: 'Next landscape' }).click();
-  const forward = await showing();
-  await c.getByRole('button', { name: 'Previous landscape' }).click();
-  expect((await showing()) !== forward, 'previous did nothing');
-  await c.getByRole('button', { name: /Choose landscape|Nuwara|Sri Lanka|Ambewela|Anuradhapura/ }).first().click();
-  await c.getByRole('option', { name: /Nachchaduwa reservoir/ }).click();
+await check('C3 landscape dots: direct selection and rapid changes', async () => {
+  await c.getByRole('button', { name: 'Landscape 6 of 7: Nachchaduwa reservoir, Anuradhapura' }).click();
   expect((await showing()) === 'reservoir', await showing());
-  for (let i = 0; i < 14; i += 1) await c.getByRole('button', { name: 'Next landscape' }).click();
-  expect((await showing()) === 'reservoir', `after 14 steps: ${await showing()}`);
+  const current = await c.locator('[data-scene-dot][aria-current="true"]').getAttribute('data-scene-dot');
+  expect(current === 'reservoir', `current dot ${current}`);
+  const order = ['paddy-coconut', 'highland-mist', 'living-field', 'tea-country', 'paddy-maize', 'vegetable-terraces', 'reservoir'];
+  for (let i = 0; i < 14; i += 1) await c.locator(`[data-scene-dot="${order[i % order.length]}"]`).click();
+  expect((await showing()) === 'reservoir', `after 14 picks: ${await showing()}`);
   await wait(c, 2200);
   const visible = await c.evaluate(() => [...document.querySelectorAll('.nova-photo')].filter((i) => Number(getComputedStyle(i).opacity) > 0.5).length);
   expect(visible === 1, `${visible} photographs visible`);
@@ -651,9 +649,14 @@ await check('C10 mobile navigation drawer', async () => {
 await drawerCtx.context.close();
 
 const still = await newPage({ width: 1280, height: 800 }, { reducedMotion: 'reduce' });
-await check('C11 reduced motion: no autoplay, content static and visible', async () => {
-  await still.page.goto(BASE);
-  await still.page.getByRole('button', { name: 'Play landscapes' }).waitFor();
+await check('C11 reduced motion: landscapes cross-fade without zoom, weather card holds still', async () => {
+  const p = still.page;
+  await p.goto(BASE);
+  await p.getByRole('button', { name: 'Pause landscapes' }).waitFor();
+  await p.getByRole('button', { name: 'Play district rotation' }).waitFor();
+  expect((await p.getByTestId('district-weather').getAttribute('data-rotating')) === 'false', 'weather card rotates');
+  await p.waitForFunction(() => document.querySelector('[data-testid="living-environment"]').dataset.scene !== 'tea-country', null, { timeout: 11000 });
+  expect((await p.locator('.nova-photo-zoom').count()) === 0, 'photographs zoom under reduced motion');
 });
 await still.context.close();
 

@@ -13,14 +13,14 @@ import logging
 import re
 import sqlite3
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, StrictBool
 
 from ..config import settings
 from ..constants import VALID_DS_IDS
 from ..db import get_connection
-from ..deps import identity_allowed
+from ..deps import AUTH_FAILURE_MESSAGE, get_current_user, identity_allowed
 from ..envelope import error, ok
 from ..invites import consume_invite, looks_like_invite, peek_invite_ds
 from ..phone import InvalidPhoneNumber, normalize, try_normalize
@@ -313,6 +313,7 @@ def farmer_register(body: FarmerRegisterRequest, request: Request) -> JSONRespon
             "role": "farmer",
             "ds_id": body.ds_id,
             "account_type": "demo",
+            "name": body.name,
             "verification_status": "unverified",
             "sms_consent": body.sms_consent,
             "phone_verified": False,
@@ -340,7 +341,7 @@ def login(body: LoginRequest, request: Request) -> JSONResponse:
         conn = get_connection()
         try:
             row = conn.execute(
-                "SELECT id, pw_hash, role, ds_id, is_demo FROM users WHERE phone = ?",
+                "SELECT id, pw_hash, role, ds_id, is_demo, name FROM users WHERE phone = ?",
                 (canonical,),
             ).fetchone()
         finally:
@@ -367,5 +368,31 @@ def login(body: LoginRequest, request: Request) -> JSONResponse:
             "role": row["role"],
             "ds_id": row["ds_id"],
             "account_type": "demo" if row["is_demo"] else "production",
+            "name": row["name"],
+        }),
+    )
+
+
+@router.get("/me")
+def me(user: dict = Depends(get_current_user)) -> JSONResponse:
+    """Return the signed-in user's own identity, read from the verified JWT and DB row."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT role, ds_id, is_demo, name FROM users WHERE id = ?",
+            (user["user_id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+    # get_current_user already proved the row exists; guard against a concurrent delete.
+    if row is None:
+        return JSONResponse(status_code=401, content=error("UNAUTHORIZED", AUTH_FAILURE_MESSAGE))
+    return JSONResponse(
+        status_code=200,
+        content=ok({
+            "role": row["role"],
+            "ds_id": row["ds_id"],
+            "account_type": "demo" if row["is_demo"] else "production",
+            "name": row["name"],
         }),
     )

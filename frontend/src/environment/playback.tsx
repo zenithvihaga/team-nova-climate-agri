@@ -1,8 +1,12 @@
-/** Landscape playback shared by the hero toolbar and the backdrop. */
+/** Landscape playback shared by the hero controls and the backdrop. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { SCENES } from './scenes';
 
-export const SCENE_SECONDS = 12;
+/** Seconds each landscape stays on screen before the next one fades in. */
+export const SCENE_SECONDS = 7;
+
+/** A visitor's pause is kept for the rest of the browser session. */
+const PAUSED_KEY = 'nova_landscapes_paused';
 
 interface Playback {
   index: number;
@@ -17,9 +21,19 @@ interface Playback {
 
 const PlaybackContext = createContext<Playback | null>(null);
 
+function readPaused(): boolean {
+  try {
+    return window.sessionStorage.getItem(PAUSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const PlaybackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  // Landscapes change on their own for everyone. With reduced motion the backdrop only
+  // cross-fades (no zoom), and the pause control is always one click away.
+  const [playing, setPlaying] = useState(() => !readPaused());
   const [heroVisible, setHeroVisible] = useState(true);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const active = playing && heroVisible && pageVisible;
@@ -29,6 +43,15 @@ export const PlaybackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     document.addEventListener('visibilitychange', onChange);
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
+
+  useEffect(() => {
+    try {
+      if (playing) window.sessionStorage.removeItem(PAUSED_KEY);
+      else window.sessionStorage.setItem(PAUSED_KEY, '1');
+    } catch {
+      /* Storage can be unavailable (private mode); playback still works. */
+    }
+  }, [playing]);
 
   // A manual selection changes `index`, which restarts the interval from zero.
   useEffect(() => {

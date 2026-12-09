@@ -1,0 +1,21 @@
+{
+  "soil_type": "red_yellow_podzolic",
+  "top_crops": [
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 90,
+      "reason": "මෙම කඳුකර ප්‍රදේශයේ පස් සඳහා කැරට් වගාව ඉතාම සුදුසුය."
+    },
+    {
+      "crop_id": "potato",
+      "suitability_pct": 85,
+      "reason": "මෙම පස් වර්ගය අල වගාව සඳහා හොඳින් ගැළපේ."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 75,
+      "reason": "මෙම පසෙහි තක්කාලි සාර්ථකව වගා කළ හැකිය."
+    }
+  ],
+  "is_fallback": false
+}

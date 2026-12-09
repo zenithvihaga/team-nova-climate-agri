@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform, Variants } from 'motion/react';
 import {
   Activity,
-  ArrowLeft,
   ArrowRight,
   BarChart3,
   Bot,
@@ -12,7 +11,6 @@ import {
   Compass,
   Droplets,
   Leaf,
-  Menu,
   MessageSquare,
   Pause,
   Play,
@@ -22,27 +20,39 @@ import {
   Sprout,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
-import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { FocusDepthGroup, LiquidGlassCard } from '../components/LiquidGlassCard';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { PublicWeatherWidget } from '../components/public/PublicWeatherWidget';
 import { HomeSections } from '../components/public/HomeSections';
+import { DistrictWeatherWidget } from '../components/public/DistrictWeatherWidget';
+import { LandscapeIndicator } from '../components/public/LandscapeIndicator';
+import { CountUp } from '../components/public/CountUp';
+import { FLOAT_LOOP, FLOAT_SPRING, TACTILE_SPRING } from '../components/public/motionPresets';
+import { FieldGlance } from '../components/public/FieldGlance';
 import { NavTarget, SiteHeader } from '../components/public/SiteHeader';
-import { SceneToolbar } from '../components/public/SceneToolbar';
 import { usePlayback } from '../environment/playback';
 import { SCENES } from '../environment/scenes';
-import { chrome } from '../i18n/chrome';
 import { HOME_COPY } from '../i18n/home';
 import { useEnvironment } from '../context/EnvironmentContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { buildAdaptiveWelcome } from '../lib/adaptiveWelcome';
 import { apiRequest } from '../lib/apiClient';
 import { NOVA_SPRINGS } from '../styles/designTokens';
 import { AuthUser, WeatherData } from '../types/app';
+
+/** Cinematic ease used by the hero entrance (fast start, long soft landing). */
+const HERO_EASE = [0.16, 1, 0.3, 1] as const;
+
+/** Ambient tint per landscape, as "r,g,b": emerald tea country, golden paddy, blue tank country. */
+const SCENE_MOOD: Record<string, string> = {
+  'tea-country': '34,139,94',
+  'paddy-coconut': '214,170,72',
+  'vegetable-terraces': '131,184,92',
+  'highland-mist': '140,180,196',
+  'paddy-maize': '222,176,84',
+  reservoir: '70,150,200',
+  'living-field': '90,160,110',
+};
 
 export type PublicSection = 'home' | 'purpose' | 'team' | 'history' | 'technology';
 
@@ -185,28 +195,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenExplorer,
 }) => {
   const { t, lang } = useLanguage();
-  const { weather, timeOfDay, syncFromLiveWeather, motionMode } = useEnvironment();
+  const { syncFromLiveWeather, motionMode } = useEnvironment();
+  const home = HOME_COPY[lang];
   const { resolvedTheme } = useTheme();
   const prefersReduced = useReducedMotion();
   const reduced = motionMode === 'essential' || Boolean(prefersReduced);
   const isLight = resolvedTheme === 'light';
 
-  const [pilotWeather, setPilotWeather] = useState<WeatherData | null>(null);
-  const [weatherLoading, setWeatherLoading] = useState(true);
-  const [weatherError, setWeatherError] = useState(false);
-
   // Technology 10-step workflow carousel state
   const [techStepIdx, setTechStepIdx] = useState(0);
   const [techPaused, setTechPaused] = useState(false);
 
+  // Pilot-division weather only drives the living backdrop; it is not rendered as text here.
   useEffect(() => {
     let active = true;
-    setWeatherLoading(true);
     apiRequest<WeatherData>('/api/weather?ds_division=bulathsinhala')
       .then((w) => {
         if (!active) return;
-        setPilotWeather(w);
-        setWeatherError(false);
         if (w?.current) {
           syncFromLiveWeather({
             windSpeedKmh: w.current.wind_kmh,
@@ -217,13 +222,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           });
         }
       })
-      .catch(() => {
-        if (!active) return;
-        setWeatherError(true);
-      })
-      .finally(() => {
-        if (active) setWeatherLoading(false);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -232,6 +231,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const { index: sceneIndex, setHeroVisible } = usePlayback();
   const scene = SCENES[sceneIndex];
   const heroRef = useRef<HTMLElement>(null);
+
+  // Depth on scroll: the copy rises faster than the photograph behind it.
+  const { scrollY } = useScroll();
+  const heroTextY = useTransform(scrollY, [0, 700], [0, -90]);
+  const heroTextOpacity = useTransform(scrollY, [0, 650], [1, 0.45]);
+
+  // Weightless spring entrances, 0.08s apart.
+  const heroStagger: Variants = {
+    hidden: {},
+    show: { transition: { staggerChildren: 0.08, delayChildren: 0.08 } },
+  };
+  const heroBadge: Variants = {
+    hidden: { opacity: 0, y: -15 },
+    show: { opacity: 1, y: 0, transition: FLOAT_SPRING },
+  };
+  const heroItem: Variants = {
+    hidden: { opacity: 0, y: 30 },
+    show: { opacity: 1, y: 0, transition: FLOAT_SPRING },
+  };
+  // The subtitle is the largest above-the-fold text on phones (the LCP element),
+  // so it stays visible from the first paint and only rises into place.
+  const heroLcpItem: Variants = {
+    hidden: { y: 18 },
+    show: { y: 0, transition: FLOAT_SPRING },
+  };
+  // Pill buttons: tactile hover and press; the arrow rides the same hover state.
+  const pillMotion = reduced
+    ? {}
+    : { whileHover: 'hover', whileTap: 'press', variants: { hover: { scale: 1.03 }, press: { scale: 0.97 } }, transition: TACTILE_SPRING };
+  const arrowMotion: Variants = { hover: { x: 5, transition: TACTILE_SPRING } };
+  const titleWords = home.hero.title.split(' ');
 
   // The landscape timer waits while the hero is out of view.
   useEffect(() => {
@@ -254,14 +284,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return () => window.clearInterval(timer);
   }, [section, techPaused, reduced]);
 
-  const navItems: Array<{ id: PublicSection; label: string }> = [
-    { id: 'home', label: t('nav_home') },
-    { id: 'purpose', label: t('nav_problem') },
-    { id: 'team', label: t('nav_team') },
-    { id: 'history', label: t('nav_history') },
-    { id: 'technology', label: t('nav_capabilities') },
-  ];
-
   const scrollToAnchor = (anchor: string) => {
     if (section !== 'home') onSelectSection('home');
     window.setTimeout(
@@ -271,16 +293,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   const navigateTo = (target: NavTarget) => {
-    if (target === 'farmer' || target === 'officer') {
-      if (activeUser?.role === target) onResumePortal?.();
-      else onOpenAuth(target, 'signin');
-    } else if (target === 'purpose' || target === 'team' || target === 'history' || target === 'technology') {
-      onSelectSection(target);
-    } else if (target === 'crops') {
-      onOpenExplorer();
-    } else {
-      scrollToAnchor(target === 'capabilities' ? 'features' : target === 'direction' ? 'purpose' : target);
-    }
+    if (target === 'purpose') onSelectSection('purpose');
+    else if (target === 'crops') onOpenExplorer();
+    else scrollToAnchor(target === 'capabilities' ? 'features' : 'portals');
   };
 
   const handleOpenDashboard = () => {
@@ -290,16 +305,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       onOpenAuth('farmer', 'signin');
     }
   };
-
-  const adaptiveWelcome = buildAdaptiveWelcome({
-    lang,
-    timeOfDay,
-    user: activeUser,
-    weatherCondition: pilotWeather?.current.condition || weather,
-    floodRisk: pilotWeather?.deterministic_risk.flood_risk,
-    rainMmHr: pilotWeather?.current.rain_mm_hr,
-    divisionName: pilotWeather?.ds_division_name,
-  });
 
   const activeTechNode = TECHNOLOGY_PIPELINE[techStepIdx];
 
@@ -332,55 +337,133 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               exit={{ opacity: 0 }}
               transition={{ duration: reduced ? 0.1 : 0.3 }}
             >
-              <section ref={heroRef} data-testid="hero" className="relative flex min-h-[calc(100svh-68px)] flex-col justify-between gap-6 px-3 pb-5 pt-3 sm:px-6">
-                <SceneToolbar />
+              <section ref={heroRef} data-testid="hero" aria-labelledby="hero-title" className="nova-hero-centered relative flex min-h-[calc(100svh-68px)] flex-col overflow-hidden">
+                <div aria-hidden="true" className="nova-hero-scrim pointer-events-none absolute inset-0 z-[1]" />
+                <div aria-hidden="true" className="nova-hero-mood pointer-events-none absolute inset-0 z-[1]">
+                <AnimatePresence>
+                  <motion.div
+                    key={scene.id}
+                    className="absolute inset-0"
+                    style={{
+                      background: `radial-gradient(ellipse 70% 60% at 50% 0%, rgba(${SCENE_MOOD[scene.id] ?? SCENE_MOOD['living-field']},0.22), transparent 70%), radial-gradient(ellipse 60% 50% at 50% 100%, rgba(${SCENE_MOOD[scene.id] ?? SCENE_MOOD['living-field']},0.14), transparent 72%)`,
+                    }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduced ? 0.01 : 1.4, ease: 'easeInOut' }}
+                  />
+                </AnimatePresence>
+                </div>
 
-                <motion.div
-                  initial={reduced ? false : { opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...NOVA_SPRINGS.gentle, delay: reduced ? 0 : 0.12 }}
-                  className="nova-hero-copy relative z-20 mx-auto flex max-w-5xl flex-col items-center text-center"
-                >
-                  <p className="rounded-full px-4 py-1 text-sm font-semibold sm:text-base">{adaptiveWelcome.greeting}</p>
-                  <h1 className="mt-2 font-display font-bold tracking-tight" style={{ fontSize: 'clamp(2.25rem, 6vw, 5.25rem)', lineHeight: 1.05 }}>
-                    {t('hero_headline')}
-                  </h1>
-                  <p className="mt-4 max-w-2xl text-base font-medium leading-relaxed sm:text-xl">{t('hero_sub')}</p>
-                  <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onSelectSection('purpose')}
-                      className="nova-magnet inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#168B61] px-7 text-[15px] font-semibold text-white shadow-lg"
-                    >
-                      {t('explore_purpose')}
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                    <button type="button" onClick={handleOpenDashboard} className="nova-magnet nova-glass-panel inline-flex min-h-12 items-center justify-center rounded-full px-7 text-[15px] font-semibold">
-                      {t('open_dashboard')}
-                    </button>
-                  </div>
-                </motion.div>
+                {!reduced && (
+                  <motion.div
+                    aria-hidden="true"
+                    className="nova-glow-orb pointer-events-none absolute left-1/2 top-[30%] z-[1] h-[320px] w-[320px] -translate-x-1/2 sm:h-[460px] sm:w-[460px]"
+                    animate={{ y: [-6, 6, -6] }}
+                    transition={FLOAT_LOOP}
+                  />
+                )}
+                <div className="nova-hero-copy relative z-10 flex flex-1 items-center justify-center px-4 pb-6 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-12">
+                  <motion.div
+                    variants={heroStagger}
+                    initial={reduced ? false : 'hidden'}
+                    animate="show"
+                    style={reduced ? undefined : { y: heroTextY, opacity: heroTextOpacity }}
+                    className="nova-hero-text mx-auto flex w-full max-w-4xl min-w-0 flex-col items-center text-center"
+                  >
+                    <motion.p variants={heroBadge} className="nova-eyebrow">
+                      <span aria-hidden="true" className="nova-eyebrow-dot" />
+                      {home.hero.eyebrow}
+                    </motion.p>
+                    <h1 key={lang} id="hero-title" className="nova-heading-1 mt-7">
+                      {titleWords.map((word, i) => (
+                        <React.Fragment key={`${word}-${i}`}>
+                          <span className="nova-word-mask">
+                            <motion.span
+                              className="inline-block"
+                              initial={reduced ? false : { y: '110%', opacity: 0 }}
+                              animate={{ y: '0%', opacity: 1 }}
+                              transition={{ ...FLOAT_SPRING, delay: 0.16 + i * 0.08 }}
+                            >
+                              {word}
+                            </motion.span>
+                          </span>
+                          {i < titleWords.length - 1 ? ' ' : ''}
+                        </React.Fragment>
+                      ))}
+                    </h1>
+                    <motion.p variants={heroLcpItem} className="nova-hero-sub mx-auto mt-6 max-w-[650px] text-base leading-relaxed sm:text-lg">{home.hero.body}</motion.p>
 
-                <div className="relative z-20 mx-auto w-full max-w-4xl">
-                  <PublicWeatherWidget weather={pilotWeather} loading={weatherLoading} error={weatherError} />
-                  <p data-testid="photo-credit" className="nova-credit mx-auto mt-2 w-fit rounded-full px-3 py-1 text-center text-xs">
-                    {scene.credit ? (
-                      <>
-                        {chrome(lang).toolbar.photo}: {scene.credit.author} ·{' '}
-                        <a href={scene.credit.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{scene.credit.license}</a>
-                        {' · '}{chrome(lang).toolbar.art}
-                      </>
-                    ) : (
-                      scene.title[lang]
-                    )}
-                  </p>
+                    <motion.div variants={heroItem} className="nova-hero-cta mt-8 flex w-full flex-col items-stretch justify-center gap-3 min-[420px]:w-auto min-[420px]:flex-row min-[420px]:flex-wrap">
+                      {activeUser ? (
+                        <motion.button
+                          {...pillMotion}
+                          type="button"
+                          onClick={handleOpenDashboard}
+                          className="nova-btn-primary nova-btn-motion inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-7 text-[15px] font-semibold"
+                        >
+                          {t('open_dashboard')}
+                          <motion.span variants={arrowMotion} className="inline-flex">
+                            <ArrowRight className="h-4 w-4" />
+                          </motion.span>
+                        </motion.button>
+                      ) : (
+                        <motion.button
+                          {...pillMotion}
+                          type="button"
+                          onClick={() => onOpenAuth('farmer', 'signup')}
+                          className="nova-btn-primary nova-btn-motion inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-7 text-[15px] font-semibold"
+                        >
+                          {home.hero.primary}
+                          <motion.span variants={arrowMotion} className="inline-flex">
+                            <ArrowRight className="h-4 w-4" />
+                          </motion.span>
+                        </motion.button>
+                      )}
+                      <motion.button
+                        {...pillMotion}
+                        type="button"
+                        onClick={() => onOpenAuth('officer', 'signin')}
+                        className="nova-btn-ghost nova-btn-motion inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-7 text-[15px] font-semibold"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        {home.hero.secondary}
+                      </motion.button>
+                    </motion.div>
+
+                    <motion.dl variants={heroStagger} className="nova-hero-stats mt-10 grid w-full max-w-2xl grid-cols-2 gap-x-6 gap-y-6 border-t border-current/15 pt-7 sm:grid-cols-4">
+                      {home.hero.stats.map(([value, label], i) => (
+                        <motion.div key={label} variants={heroItem} className="flex min-w-0 flex-col-reverse items-center justify-end">
+                          <dt className="mt-1 text-[13px] leading-snug opacity-70">{label}</dt>
+                          <dd className="font-display text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+                            <CountUp value={value} reduced={reduced} delay={0.6 + i * 0.1} />
+                          </dd>
+                        </motion.div>
+                      ))}
+                    </motion.dl>
+                  </motion.div>
+                </div>
+
+                <div className="nova-hero-dock relative z-10 mx-auto flex w-full max-w-7xl flex-col items-center gap-4 px-4 pb-6 sm:px-6 lg:px-8">
+                  {/* Opacity only: a transform here would trap the district menu's fixed phone sheet. */}
+                  <motion.div
+                    className="w-full max-w-[40rem]"
+                    initial={reduced ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.7, delay: 0.45, ease: HERO_EASE }}
+                  >
+                    <DistrictWeatherWidget lang={lang} reduced={reduced} />
+                  </motion.div>
+                  <LandscapeIndicator lang={lang} reduced={reduced} copy={home.scenes} photoLabel={home.footer.photo} />
                 </div>
               </section>
 
+              <FieldGlance copy={home.snapshot} reduced={reduced} />
+
               <HomeSections
                 onRegisterFarmer={() => onOpenAuth('farmer', 'signup')}
+                onFarmerSignIn={() => onOpenAuth('farmer', 'signin')}
                 onOfficerSignIn={() => onOpenAuth('officer', 'signin')}
-                onStartDemo={onStartDemo}
               />
             </motion.div>
           )}
@@ -756,35 +839,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </AnimatePresence>
       </main>
 
-      {/* Minimal Public Footer */}
-      <footer
-        className={`border-t transition-colors ${
-          isLight
-            ? 'border-[#0E2921]/12 bg-[#E6EFE9]/90 text-[#0E2921]/78'
-            : 'border-white/10 bg-[#040E13]/88 text-[#F4F2E8]/72'
-        }`}
-      >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs sm:px-6">
-          <div>
-            <p className="font-semibold">
-              Team Nova — AI Kasthiram · DevFest Sri Lanka 2026 Sustainability Track
-            </p>
-            <p className="mt-1 opacity-80">
-              Demonstration build with fictional data · Climate-resilient agriculture prototype.
-            </p>
+      {/* Minimal public footer */}
+      <footer className="nova-landing-footer relative z-10 border-t">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:px-8">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="nova-brand-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <Sprout className="h-5 w-5 text-white" />
+              </span>
+              <span className="font-display text-base font-bold tracking-tight">Growing Resilience Sri Lanka</span>
+            </div>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed opacity-75">{home.footer.tagline}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <PWAInstallButton compact />
-            {navItems.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() => onSelectSection(n.id)}
-                className="underline-offset-4 hover:underline"
-              >
-                {n.label}
-              </button>
-            ))}
+          <nav aria-label={home.footer.explore} className="min-w-0 md:justify-self-end">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] opacity-60">{home.footer.explore}</p>
+            <ul className="mt-2 flex flex-wrap gap-x-5">
+              {(['purpose', 'team', 'history', 'technology'] as const).map((id) => (
+                <li key={id}>
+                  <button type="button" onClick={() => onSelectSection(id)} className="min-h-12 text-sm font-medium opacity-85 underline-offset-4 hover:underline hover:opacity-100">
+                    {home.footer.links[id]}
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={onOpenExplorer} className="min-h-12 text-sm font-medium opacity-85 underline-offset-4 hover:underline hover:opacity-100">
+                  {home.footer.links.crops}
+                </button>
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <div className="border-t border-current/10">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-xs sm:px-6 lg:px-8">
+            <p className="py-2 opacity-70">{home.footer.rights}</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <PWAInstallButton compact />
+              <a href="/scenes/ATTRIBUTION.md" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center opacity-70 underline-offset-4 hover:underline hover:opacity-100">
+                {home.footer.credits}
+              </a>
+            </div>
           </div>
         </div>
       </footer>

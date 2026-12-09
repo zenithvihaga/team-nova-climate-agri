@@ -21,7 +21,7 @@ export const ThemeSwitcher: React.FC<{ compact?: boolean }> = ({ compact = false
     <div
       role="group"
       aria-label="Color theme selector"
-      className={`inline-flex items-center rounded-xl border p-0.5 backdrop-blur-md transition-colors ${
+      className={`nova-theme-seg inline-flex items-center rounded-xl border p-0.5 backdrop-blur-md transition-colors ${
         isLight
           ? 'border-[#0C2B22]/15 bg-white/75 text-[#0C2B22]'
           : 'border-white/15 bg-black/30 text-[#F4F2E8]'

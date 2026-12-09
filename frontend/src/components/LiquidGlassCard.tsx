@@ -21,6 +21,17 @@ export const FocusDepthGroup: React.FC<{
   );
 };
 
+/** Pointer-light tint per crop theme; shared with surfaces that reuse the glass spotlight. */
+const ACCENT_GLOW: Record<string, string> = {
+  neutral: 'rgba(22, 139, 97, 0.18)',
+  paddy: 'rgba(131, 184, 92, 0.24)',
+  chilli: 'rgba(216, 100, 74, 0.22)',
+  tomato: 'rgba(216, 180, 90, 0.24)',
+  carrot: 'rgba(224, 134, 65, 0.22)',
+  potato: 'rgba(117, 185, 212, 0.24)',
+};
+export const glassGlowFor = (crop: string) => ACCENT_GLOW[crop] || 'rgba(22, 139, 97, 0.2)';
+
 export type GlassElevationSize = 'control' | 'small' | 'standard' | 'large';
 
 interface LiquidGlassCardProps {
@@ -97,16 +108,7 @@ export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({
     if (focusCtx && focusCtx.focusedId === autoId) focusCtx.setFocusedId(null);
   };
 
-  const accentGlowMap: Record<string, string> = {
-    neutral: 'rgba(22, 139, 97, 0.18)',
-    paddy: 'rgba(131, 184, 92, 0.24)',
-    chilli: 'rgba(216, 100, 74, 0.22)',
-    tomato: 'rgba(216, 180, 90, 0.24)',
-    carrot: 'rgba(224, 134, 65, 0.22)',
-    potato: 'rgba(117, 185, 212, 0.24)',
-  };
-
-  const glowColor = accentGlowMap[crop] || 'rgba(22, 139, 97, 0.2)';
+  const glowColor = glassGlowFor(crop);
   const isElevatedState = !isEssential && interactive && (pointer.hovered || selected);
 
   const computedTransform = (() => {

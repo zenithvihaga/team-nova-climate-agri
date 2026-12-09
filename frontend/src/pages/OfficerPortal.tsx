@@ -1,5 +1,5 @@
 /** @jsxImportSource ../i18n/auto */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { tr } from '../i18n/auto/translate';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -12,7 +12,6 @@ import {
   Home,
   LayoutDashboard,
   Lock,
-  LogOut,
   Map as MapIcon,
   MessageSquare,
   Package,
@@ -23,6 +22,9 @@ import {
 import { EmptyStateCard } from '../components/EmptyStateCard';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { FocusDepthGroup, LiquidGlassCard } from '../components/LiquidGlassCard';
+import { SidebarAccount } from '../components/SidebarAccount';
+import { SidebarToggle } from '../components/SidebarToggle';
+import { announceLayoutResize, useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { CircularProgressRing, Weather72hChart } from '../components/charts/WeatherCharts';
 import {
@@ -109,6 +111,8 @@ export const OfficerPortal: React.FC<{
   onEnterDemoMode,
 }) => {
   const { t, lang } = useLanguage();
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  const sidebarNavId = useId();
   const { syncFromLiveWeather, timeOfDay, motionMode, demoMode } = useEnvironment();
   const prefersReduced = useReducedMotion();
   const minimalMotion = motionMode === 'essential' || Boolean(prefersReduced);
@@ -253,64 +257,77 @@ export const OfficerPortal: React.FC<{
   });
 
   return (
-    <div className="nova-light-adapt relative z-10 flex min-h-screen text-[#F4F2E8]">
-      {/* Desktop Officer Sidebar */}
-      <aside className="nova-sidebar no-print hidden lg:flex w-64 shrink-0 flex-col justify-between border-r border-white/12 bg-[#05141A]/85 p-5 backdrop-blur-2xl">
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onHome}
-              className="font-display text-xl font-bold hover:text-[#D8B45A] transition"
+    <div className="nova-portal nova-light-adapt relative z-10 flex min-h-screen text-[#F4F2E8]">
+      {/* Pinned Desktop Officer Sidebar: brand, scrollable nav, account footer always in view.
+          Collapses to an icon rail that keeps the navigation and Sign Out. */}
+      <aside
+        onTransitionEnd={announceLayoutResize}
+        data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        className={`nova-sidebar nova-sidebar-pinned nova-sidebar-collapsible nova-glass-side no-print hidden lg:flex shrink-0 flex-col overflow-x-clip border-r py-5 backdrop-blur-2xl ${
+          sidebarCollapsed ? 'w-[68px] px-3' : 'w-64 px-5'
+        }`}
+      >
+        <div className="mb-6 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <SidebarToggle collapsed={sidebarCollapsed} onToggle={toggleSidebar} controls={sidebarNavId} />
+            <div
+              aria-hidden={sidebarCollapsed || undefined}
+              className={`min-w-0 flex-1 transition-opacity duration-200 ${sidebarCollapsed ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
             >
-              Team Nova
-            </button>
-            <span className="text-[11px] font-semibold text-[#D8B45A]">OFFICER</span>
+              <button
+                type="button"
+                onClick={onHome}
+                tabIndex={sidebarCollapsed ? -1 : undefined}
+                className="block max-w-full truncate text-left font-display text-xl font-bold leading-tight hover:text-[#D8B45A] transition"
+              >
+                Team Nova
+              </button>
+              <span className="block truncate text-[11px] font-semibold leading-tight text-[#D8B45A]">OFFICER</span>
+            </div>
           </div>
-          <p className="mb-6 text-xs text-[#F4F2E8]/65">
+          <p
+            aria-hidden={sidebarCollapsed || undefined}
+            className={`mt-3 w-[13.5rem] truncate text-xs text-[#F4F2E8]/65 transition-opacity duration-200 ${sidebarCollapsed ? 'opacity-0' : 'opacity-100'}`}
+          >
             Zone-Locked: {data?.ds.name || user.ds_division_id} DS
           </p>
-
-          <nav className="space-y-1.5">
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onTabChange(item.id)}
-                  className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium transition-all duration-200 ${
-                    active
-                      ? '-translate-y-0.5 bg-[#D8B45A] text-[#06141B] font-semibold shadow-lg'
-                      : 'text-[#F4F2E8]/75 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
         </div>
 
-        <div className="space-y-3 border-t border-white/12 pt-4 text-xs">
-          <div>
-            <p className="font-semibold text-[#F4F2E8]">{user.full_name}</p>
-            <p className="font-mono-tabular text-[#F4F2E8]/65">{user.reference_id}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-white/15 px-3 text-xs font-medium hover:bg-white/10"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{t('sign_out')}</span>
-          </button>
-        </div>
+        {/* Scrolls on its own only when the items exceed the sidebar height. */}
+        <nav
+          id={sidebarNavId}
+          aria-label="Officer navigation"
+          className="nova-scroll -mx-3 -my-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-2"
+        >
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onTabChange(item.id)}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={`flex min-h-11 w-full items-center gap-3 overflow-hidden rounded-xl px-3.5 text-left text-sm font-medium transition-all duration-200 whitespace-nowrap [&>svg]:shrink-0 ${
+                  active
+                    ? '-translate-y-0.5 bg-[#D8B45A] text-[#06141B] font-semibold shadow-lg'
+                    : 'text-[#F4F2E8]/75 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {item.icon}
+                <span className={`truncate transition-opacity duration-200 ${sidebarCollapsed ? 'opacity-0' : 'opacity-100'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Pinned Account Footer */}
+        <SidebarAccount user={user} signOutLabel={t('sign_out')} onSignOut={onSignOut} collapsed={sidebarCollapsed} />
       </aside>
 
       <div className="flex-1 min-w-0 pb-24 lg:pb-10">
-        <header className="nova-header-bar no-print sticky top-0 z-20 border-b border-white/10 bg-[#05141A]/82 px-4 py-3 backdrop-blur-xl md:px-8">
+        <header className="nova-header-bar nova-header-below-demo nova-glass-chrome nova-glass-controls no-print sticky top-0 z-40 border-b px-4 py-3 backdrop-blur-xl md:px-8">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {canGoBack && (
@@ -318,7 +335,7 @@ export const OfficerPortal: React.FC<{
                   type="button"
                   onClick={onBack}
                   aria-label="Go back"
-                  className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                  className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl nova-glass-pill border px-2.5 text-xs font-medium"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Back</span>
@@ -328,14 +345,14 @@ export const OfficerPortal: React.FC<{
                 type="button"
                 onClick={onHome}
                 aria-label="Back to Home"
-                className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-medium hover:bg-white/15"
+                className="inline-flex min-h-12 lg:min-h-10 items-center gap-1 rounded-xl nova-glass-pill border px-2.5 text-xs font-medium"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Home</span>
               </button>
               <Lock className="h-4 w-4 text-[#D8B45A]" />
-              <span>
-                <span className="hidden md:inline text-[#F4F2E8]/60">Officer / {currentTabLabel} · </span>
+              <span className="nova-glass-meta">
+                <span className="nova-glass-dot hidden md:inline text-[#F4F2E8]/60">Officer / {currentTabLabel} · </span>
                 <strong>
                   {data?.ds.name || user.ds_division_id} DS
                 </strong>
@@ -347,7 +364,7 @@ export const OfficerPortal: React.FC<{
                 <button
                   type="button"
                   onClick={onReplayTour}
-                  className="hidden sm:inline-flex min-h-10 items-center rounded-xl border border-white/15 bg-white/8 px-3 text-xs font-medium text-[#F4F2E8] hover:bg-white/15"
+                  className="nova-glass-pill hidden sm:inline-flex min-h-10 items-center rounded-xl border px-3 text-xs font-medium"
                 >
                   Tour
                 </button>
@@ -357,9 +374,9 @@ export const OfficerPortal: React.FC<{
                   type="button"
                   onClick={onEnterDemoMode}
                   title="Open Competition Demo Controls"
-                  className="hidden sm:inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#D8B45A]/45 bg-[#D8B45A]/15 px-3 text-xs font-semibold text-[#D8B45A] hover:bg-[#D8B45A]/25"
+                  className="nova-glass-pill hidden sm:inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold"
                 >
-                  <FlaskConical className="h-3.5 w-3.5" />
+                  <FlaskConical className="h-3.5 w-3.5 text-[#D8B45A]" />
                   <span>Demo Mode</span>
                 </button>
               )}
@@ -375,7 +392,7 @@ export const OfficerPortal: React.FC<{
               <button
                 type="button"
                 onClick={onSignOut}
-                className="lg:hidden min-h-12 rounded-xl border border-white/15 px-3 text-xs"
+                className="nova-glass-pill lg:hidden min-h-12 rounded-xl border px-3 text-xs"
               >
                 {t('sign_out')}
               </button>

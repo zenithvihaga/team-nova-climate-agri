@@ -1,0 +1,11 @@
+{
+  "disease_id": "unknown",
+  "confidence": 0.0,
+  "rain_warning": "Heavy rain is expected over the next two days. Clear drainage channels to prevent waterlogging around your crop.",
+  "treatment_steps": [
+    "Inspect the crop regularly and remove any dead or severely affected plant parts.",
+    "Ensure good field drainage so excess rainwater drains away quickly.",
+    "Consult your local Agriculture Instructor or Agriculture Advisor for an accurate diagnosis and recommended field practices."
+  ],
+  "is_fallback": false
+}

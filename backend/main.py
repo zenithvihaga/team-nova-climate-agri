@@ -14,6 +14,7 @@ from .config import settings
 from .db import get_connection, init_schema
 from .deps import AuthException
 from .envelope import error, ok
+from .routes.ai_chat import router as ai_chat_router
 from .routes.ai_features import router as ai_router
 from .routes.alerts import router as alerts_router
 from .routes.auth import router as auth_router
@@ -91,6 +92,7 @@ app.include_router(weather_router)
 app.include_router(features_router)
 app.include_router(alerts_router)
 app.include_router(ai_router)
+app.include_router(ai_chat_router)
 app.include_router(plots_router)
 app.include_router(todos_router)
 app.include_router(officer_router)

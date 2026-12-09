@@ -88,9 +88,13 @@ export const LanguageSwitcher: React.FC<{ className?: string }> = ({ className =
             style={{ transformOrigin: alignRight ? 'top right' : 'top left' }}
             className={`nova-menu absolute top-full z-[70] mt-2 w-44 rounded-2xl p-1.5 ${alignRight ? 'right-0' : 'left-0'}`}
           >
-            {OPTIONS.map((option) => (
-              <button
+            {OPTIONS.map((option, idx) => (
+              <motion.button
                 key={option.code}
+                // GlassDropdown option reveal: short crisp spring, staggered and capped.
+                initial={reduced ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...NOVA_SPRINGS.crisp, delay: reduced ? 0 : Math.min(idx * 0.025, 0.14) }}
                 type="button"
                 data-option
                 title={option.name}
@@ -105,7 +109,7 @@ export const LanguageSwitcher: React.FC<{ className?: string }> = ({ className =
               >
                 {option.label}
                 {lang === option.code && <Check className="h-4 w-4" />}
-              </button>
+              </motion.button>
             ))}
           </motion.div>
         )}

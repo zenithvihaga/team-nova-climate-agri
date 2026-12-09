@@ -1,0 +1,12 @@
+{
+  "disease_id": "tomato_late_blight",
+  "confidence": 0.95,
+  "rain_warning": "Heavy rain is expected over the next two days, which high humidity and moisture will spread this fungal disease rapidly. Do not apply sprays right before or during rain, and clear field drainage to prevent waterlogging.",
+  "treatment_steps": [
+    "Prune and safely dispose of heavily infected leaves and rot-affected fruits away from the field immediately.",
+    "Stake tomato plants and clear surrounding weeds to improve airflow so foliage can dry quickly.",
+    "Clear drainage channels to ensure rainwater flows away easily from the plant roots.",
+    "Wait for a clear dry period before applying any recommended protectants, and consult your local Agriculture Instructor for advice."
+  ],
+  "is_fallback": false
+}

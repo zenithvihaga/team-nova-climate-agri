@@ -3,7 +3,7 @@ import { useEnvironment } from '../context/EnvironmentContext';
 import { useTheme } from '../context/ThemeContext';
 import { TIME_HOURS } from '../environment/clock';
 import { createMotes, drawOverlay, Pointer } from '../environment/overlay';
-import { usePlayback } from '../environment/playback';
+import { SCENE_SECONDS, usePlayback } from '../environment/playback';
 import { drawScene, SceneState, skyAt, WEATHER_ATMOSPHERE } from '../environment/scene';
 import { photoSrc, SCENES } from '../environment/scenes';
 
@@ -42,8 +42,11 @@ export const LivingEnvironmentBackdrop: React.FC<{ intensity?: SceneIntensity; a
   const targetRef = useRef<SceneState | null>(null);
   const redrawRef = useRef<() => void>(() => {});
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
-  const [previous, setPrevious] = useState(index);
-  const lastIndex = useRef(index);
+  // The outgoing photograph is known in the same render as the new index, so its zoom
+  // never restarts mid-fade (an effect would commit one frame without it).
+  const [trail, setTrail] = useState({ index, previous: index });
+  if (trail.index !== index) setTrail({ index, previous: trail.index });
+  const previous = trail.index !== index ? trail.index : trail.previous;
 
   const scene = SCENES[index];
   const sceneRef = useRef(scene);
@@ -51,11 +54,6 @@ export const LivingEnvironmentBackdrop: React.FC<{ intensity?: SceneIntensity; a
   const photoMode = intensity === 'full' && Boolean(scene.photo);
   const photoModeRef = useRef(photoMode);
   photoModeRef.current = photoMode;
-
-  useEffect(() => {
-    setPrevious(lastIndex.current);
-    lastIndex.current = index;
-  }, [index]);
 
   const hour = env.timeMode === 'auto' ? env.colomboHour : TIME_HOURS[env.timeOfDay];
   targetRef.current = {
@@ -204,13 +202,20 @@ export const LivingEnvironmentBackdrop: React.FC<{ intensity?: SceneIntensity; a
 
   // Only the current, the outgoing and the next photograph are mounted.
   const mounted = intensity === 'full' ? [...new Set([previous, index, (index + 1) % SCENES.length])] : [];
+  // Until the new photograph has loaded, the outgoing one stays up instead of the backdrop colour.
+  const currentReady = !scene.photo || Boolean(loaded[scene.id]);
 
   const veil = env.emergencyMode
     ? light ? 'rgba(253,244,244,0.95)' : 'rgba(23,9,11,0.94)'
     : intensity === 'full'
     ? scene.photo
-      ? `radial-gradient(ellipse 62% 46% at 50% 44%, rgba(${base},${light ? 0.8 : 0.62}) 0%, rgba(${base},${light ? 0.52 : 0.36}) 55%, rgba(${base},0) 100%), linear-gradient(to bottom, rgba(${base},${light ? 0.36 : 0.4}) 0%, rgba(${base},0) 26%, rgba(${base},0) 76%, rgba(${base},0.3) 100%)`
+      ? // The hero's own overlay sets the mood; this only softens the top and bottom edges
+        // so the photograph stays clearly visible in both themes.
+        `linear-gradient(to bottom, rgba(${base},${light ? 0.22 : 0.28}) 0%, rgba(${base},0) 24%, rgba(${base},0) 78%, rgba(${base},${light ? 0.3 : 0.36}) 100%)`
       : `linear-gradient(to bottom, rgba(${base},${light ? 0.7 : 0.5}) 0%, rgba(${base},${light ? 0.56 : 0.42}) 52%, rgba(${base},0.08) 72%, rgba(${base},0) 100%)`
+    : light && intensity !== 'calm'
+    ? // Portal light canvas: a cool mist/sage tint (#EEF3F0 to #E6ECE8) instead of glaring white.
+      'linear-gradient(to bottom, rgba(238,243,240,0.9) 0%, rgba(233,239,235,0.87) 52%, rgba(230,236,232,0.8) 72%, rgba(230,236,232,0.68) 100%)'
     : `linear-gradient(to bottom, rgba(${base},${intensity === 'calm' ? 0.8 : light ? 0.86 : 0.76}) 0%, rgba(${base},${intensity === 'calm' ? 0.8 : light ? 0.84 : 0.74}) 52%, rgba(${base},${intensity === 'calm' ? 0.7 : light ? 0.74 : 0.62}) 72%, rgba(${base},${intensity === 'calm' ? 0.55 : light ? 0.58 : 0.46}) 100%)`;
 
   return (
@@ -221,9 +226,20 @@ export const LivingEnvironmentBackdrop: React.FC<{ intensity?: SceneIntensity; a
             const item = SCENES[i];
             if (!item.photo) return null;
             const showing = i === index;
+            const outgoing = i === previous && !showing;
+            const visible = Boolean(loaded[item.id]) && (showing || (outgoing && !currentReady));
+            // Cross-fade: the new photograph fades in on top while the outgoing one waits underneath,
+            // then fades (see .nova-photo), so the change never dips to the backdrop colour.
+            // Each photograph also zooms in very slowly while it is on screen and keeps that zoom
+            // while it fades out; reduced motion keeps the cross-fade only.
+            const zoom = animate && Boolean(loaded[item.id]) && (showing || outgoing);
             return (
-              <img
+              <div
                 key={item.id}
+                className={`absolute inset-0 ${zoom ? 'nova-photo-zoom' : ''}`}
+                style={{ zIndex: showing ? 1 : 0, animationDuration: `${SCENE_SECONDS + 2.5}s` }}
+              >
+              <img
                 data-testid={`photo-${item.id}`}
                 data-loaded={loaded[item.id] ? 'true' : 'false'}
                 data-showing={showing ? 'true' : 'false'}
@@ -233,9 +249,10 @@ export const LivingEnvironmentBackdrop: React.FC<{ intensity?: SceneIntensity; a
                 alt=""
                 decoding="async"
                 onLoad={() => setLoaded((s) => ({ ...s, [item.id]: true }))}
-                className={`nova-photo absolute inset-0 h-full w-full object-cover ${animate ? 'nova-photo-drift' : ''}`}
-                style={{ objectPosition: item.focus, opacity: showing && loaded[item.id] ? 1 : 0, zIndex: showing ? 1 : 0 }}
+                className="nova-photo absolute inset-0 h-full w-full object-cover"
+                style={{ objectPosition: item.focus, opacity: visible ? 1 : 0 }}
               />
+              </div>
             );
           })}
         </div>

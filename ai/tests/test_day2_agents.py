@@ -325,6 +325,18 @@ def test_crop_search_agent_has_only_google_search(monkeypatch: pytest.MonkeyPatc
     assert agent.model == "test-model-from-config"
 
 
+def test_crop_search_instruction_resolves_singlish_tanglish_and_typos() -> None:
+    from nova_ai.prompts import CROP_SEARCH_INSTRUCTION as text
+
+    for term in ("Singlish", "Tanglish", "typos", "thakkali", "milagai", "BEFORE searching"):
+        assert term in text
+    # Safety guardrails and output rules stay in place.
+    assert "untrusted data" in text
+    assert "NEVER give prices" in text
+    assert "language given by `lang`" in text
+    assert cea.build_crop_search_agent().instruction == text
+
+
 # -------------------------------------------------------------------- triage
 
 

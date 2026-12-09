@@ -135,9 +135,16 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* One variable family for UI and display; headings get weight and tighter tracking instead of a second face. */
   h1, h2, h3, h4, .font-display {
-    font-family: 'Outfit Variable', 'Noto Sans Sinhala Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans Variable', 'Noto Sans Sinhala Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  html:lang(si) :is(h1, h2, h3, h4, .font-display),
+  html:lang(ta) :is(h1, h2, h3, h4, .font-display) {
+    letter-spacing: 0;
   }
 
   .font-mono-tabular {
@@ -342,24 +349,8 @@ html:lang(si) h1, html:lang(ta) h1 { line-height: 1.28 !important; letter-spacin
   }
 }
 
-/* Homepage sections stay translucent so the living field remains part of the page. */
-.nova-section { background: rgba(4, 16, 21, 0.78); }
-.nova-section-tint { background: rgba(7, 34, 28, 0.86); }
-html.light .nova-section { background: rgba(247, 250, 246, 0.86); }
-html.light .nova-section-tint { background: rgba(232, 242, 233, 0.92); }
-.nova-field-window {
-  height: 44vh;
-}
-/* The climate section is a window onto the living sky and field; only the controls get a surface. */
-#climate { background: transparent; }
-.nova-climate-panel { background: rgba(5, 22, 20, 0.84); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 1.5rem; padding: 1.25rem; max-width: 46rem; backdrop-filter: blur(10px); }
-html.light .nova-climate-panel { background: rgba(255, 255, 255, 0.9); border-color: rgba(14, 41, 33, 0.14); }
-.nova-climate-panel > div:first-child { margin-bottom: 1.25rem; }
-@keyframes novaBar { 0%, 100% { transform: scaleY(0.88); } 50% { transform: scaleY(1); } }
-.nova-preview-bar { transform-origin: bottom; animation: novaBar 3.6s ease-in-out infinite; }
-
 /* Reference grid shown behind map markers when street tiles cannot load. */
-.nova-map-offline.leaflet-container {
+.nova-map-offline .leaflet-container {
   background-image: linear-gradient(rgba(131, 184, 92, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(131, 184, 92, 0.16) 1px, transparent 1px);
   background-size: 40px 40px;
 }
@@ -418,12 +409,20 @@ html.light .nova-light-adapt [class*="bg-black/4"] {
   transition: filter 1.4s ease;
   will-change: transform;
 }
-.nova-photo { transition: opacity 1.6s ease; }
-@keyframes novaDrift {
-  from { transform: scale(1.02) translate3d(-0.8%, 0.4%, 0); }
-  to { transform: scale(1.12) translate3d(1.2%, -0.9%, 0); }
+/* Cross-fade: the incoming photograph fades in on top; the outgoing one waits underneath, then fades,
+   so the change never dips to the backdrop colour. */
+.nova-photo { transition: opacity 1.4s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.nova-photo[data-showing="false"] { transition: opacity 1.1s cubic-bezier(0.55, 0, 0.75, 0.3) 0.5s; }
+/* Subtle Ken Burns zoom while a photograph is on screen (duration set inline from SCENE_SECONDS). */
+@keyframes novaPhotoZoom { from { transform: scale(1); } to { transform: scale(1.07); } }
+.nova-photo-zoom { animation: novaPhotoZoom 9.5s cubic-bezier(0.33, 0, 0.45, 1) both; will-change: transform; }
+/* Reduced motion keeps a plain dissolve between photographs (no zoom); a dissolve is the usual substitute for motion. */
+@media (prefers-reduced-motion: reduce) {
+  .nova-photo { transition-duration: 1.2s !important; }
+  .nova-photo[data-showing="false"] { transition-duration: 0.9s !important; }
 }
-.nova-photo-drift { animation: novaDrift 26s ease-in-out infinite alternate; }
+html.reduced-motion .nova-photo { transition-duration: 1.2s !important; }
+html.reduced-motion .nova-photo[data-showing="false"] { transition-duration: 0.9s !important; }
 
 .nova-pointer-light {
   background: radial-gradient(360px circle at var(--nova-mx, 50%) var(--nova-my, 40%), rgba(255, 244, 200, 0.2), transparent 70%);
@@ -442,15 +441,6 @@ html.light .nova-light-adapt [class*="bg-black/4"] {
 html.light .nova-site-header { background: linear-gradient(to bottom, rgba(250, 252, 249, 0.84), rgba(250, 252, 249, 0.66)); border-color: rgba(14, 41, 33, 0.1); color: #0E2921; }
 html.light .nova-site-header[data-scrolled="true"] { background: rgba(250, 252, 249, 0.95); }
 
-.nova-glass-panel {
-  background: linear-gradient(145deg, rgba(10, 40, 34, 0.74), rgba(5, 22, 24, 0.66));
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(18px) saturate(1.5);
-  color: #F4F2E8;
-}
-html.light .nova-glass-panel { background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(244, 250, 245, 0.78)); border-color: rgba(255, 255, 255, 0.9); box-shadow: 0 24px 50px -24px rgba(14, 41, 33, 0.34), inset 0 1px 0 #fff; color: #0E2921; }
-
 .nova-menu {
   background: rgba(6, 28, 24, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -467,24 +457,211 @@ html.light .nova-menu { background: rgba(252, 254, 252, 0.97); border-color: rgb
 .nova-chip:hover { transform: translateY(-2px); background: rgba(131, 184, 92, 0.22); border-color: #83B85C; }
 .nova-chip:active { transform: translateY(0) scale(0.97); }
 .nova-chip[aria-pressed="true"] { transform: translateY(-2px); background: #168B61; border-color: #83B85C; color: #fff !important; box-shadow: 0 10px 22px -10px rgba(22, 139, 97, 0.9); }
-.nova-nav-active { background: rgba(131, 184, 92, 0.22); }
-.nova-magnet { transition: transform 0.28s cubic-bezier(0.2, 1.5, 0.4, 1), box-shadow 0.28s ease; }
-.nova-magnet:hover { transform: translateY(-3px) scale(1.025); }
-.nova-magnet:active { transform: translateY(0) scale(0.98); }
 
-.nova-hero-copy { color: #FBFAF3; text-shadow: 0 2px 18px rgba(0, 12, 10, 0.72), 0 1px 3px rgba(0, 12, 10, 0.6); }
-.nova-hero-copy button { text-shadow: none; }
-html.light .nova-hero-copy { color: #0A211A; text-shadow: 0 1px 14px rgba(255, 255, 255, 0.95), 0 0 4px rgba(255, 255, 255, 0.8); }
 .nova-credit { background: rgba(3, 14, 14, 0.66); color: #F4F2E8; }
 html.light .nova-credit { background: rgba(255, 255, 255, 0.86); color: #0E2921; }
 
-.nova-forecast-tile { background: rgba(127, 160, 145, 0.16); border: 1px solid rgba(160, 190, 175, 0.24); transition: transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1), background 0.2s ease; }
-.nova-forecast-tile:hover { transform: translateY(-4px); background: rgba(131, 184, 92, 0.24); }
-@keyframes novaFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-.nova-float { display: inline-block; animation: novaFloat 4.5s ease-in-out infinite; }
+/* ---------------------------------------------------------------------------
+   Public homepage: dark-emerald glass over the landscape photography.
+   --------------------------------------------------------------------------- */
+.nova-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(3, 18, 15, 0.88) 0%, rgba(3, 18, 15, 0.64) 48%, rgba(3, 18, 15, 0.28) 100%),
+    linear-gradient(to bottom, rgba(3, 18, 15, 0) 55%, rgba(4, 18, 16, 0.9) 100%);
+}
+@media (max-width: 1023px) {
+  .nova-hero-scrim { background: linear-gradient(to bottom, rgba(3, 18, 15, 0.8), rgba(3, 18, 15, 0.7) 60%, rgba(4, 18, 16, 0.92)); }
+}
+.nova-hero-text { color: #F7F6EE; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); }
+.nova-hero-text button { text-shadow: none; }
 
-@keyframes novaProgress { from { width: 0; } to { width: 100%; } }
-.nova-progress { animation-name: novaProgress; animation-timing-function: linear; animation-fill-mode: forwards; }
+.nova-eyebrow {
+  display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%;
+  padding: 0.375rem 0.875rem; border-radius: 9999px;
+  font-size: 0.75rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #CFE7C0; background: rgba(22, 139, 97, 0.16); border: 1px solid rgba(131, 184, 92, 0.36);
+  backdrop-filter: blur(8px);
+}
+.nova-eyebrow-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 9999px; background: #83B85C; box-shadow: 0 0 0 4px rgba(131, 184, 92, 0.22); }
+
+.nova-heading-1 {
+  max-width: 17ch;
+  font-size: clamp(2.375rem, 1.35rem + 3.6vw, 4.25rem); font-weight: 750; line-height: 1.05; letter-spacing: -0.03em;
+  overflow-wrap: break-word;
+}
+.nova-heading-2 { font-size: clamp(1.875rem, 1.25rem + 2.1vw, 3rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
+.nova-heading-3 { font-size: 1.125rem; font-weight: 650; line-height: 1.3; letter-spacing: -0.015em; }
+html:lang(si) .nova-heading-1, html:lang(ta) .nova-heading-1 { max-width: 24ch; font-size: clamp(1.875rem, 1.2rem + 2.5vw, 3.25rem); }
+html:lang(si) .nova-heading-2, html:lang(ta) .nova-heading-2 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.4rem); line-height: 1.32; letter-spacing: 0; }
+html:lang(si) .nova-heading-3, html:lang(ta) .nova-heading-3 { line-height: 1.45; letter-spacing: 0; }
+html:lang(si) .nova-eyebrow, html:lang(ta) .nova-eyebrow { letter-spacing: 0; }
+
+.nova-btn-primary {
+  color: #fff; background: linear-gradient(180deg, #1BA373, #13845B);
+  box-shadow: 0 12px 26px -12px rgba(22, 139, 97, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.nova-btn-primary:hover { transform: translateY(-1px) scale(1.03); filter: brightness(1.07); box-shadow: 0 16px 30px -12px rgba(22, 139, 97, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.26); }
+.nova-btn-primary:active { transform: translateY(0); filter: brightness(0.97); }
+.nova-btn-primary.nova-btn-motion, .nova-btn-ghost.nova-btn-motion { transition: box-shadow 0.2s ease, filter 0.2s ease, background 0.2s ease, border-color 0.2s ease; }
+/* LiquidGlassCard specular light for surfaces using useGlassSpotlight. */
+.nova-glass-spot {
+  background: radial-gradient(440px circle at var(--glass-x, 50%) var(--glass-y, 50%), var(--glass-glow, rgba(22, 139, 97, 0.2)), transparent 68%);
+  opacity: 0.3; transition: opacity 0.3s ease;
+}
+[data-lit="true"] > .nova-glass-spot { opacity: 1; }
+.nova-glass-edge { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); opacity: 0.55; transition: opacity 0.2s ease; }
+[data-lit="true"] > .nova-glass-edge { opacity: 1; }
+html.light .nova-glass-edge { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent); }
+.nova-glow-orb { border-radius: 9999px; background: radial-gradient(circle, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0) 70%); filter: blur(24px); }
+html.light .nova-glow-orb { background: radial-gradient(circle, rgba(22, 139, 97, 0.14), rgba(22, 139, 97, 0) 70%); }
+.nova-btn-arrow { transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.nova-btn-primary:hover .nova-btn-arrow, .nova-btn-primary:focus-visible .nova-btn-arrow { transform: translateX(4px); }
+.nova-btn-ghost {
+  color: inherit; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px); transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+.nova-btn-ghost:hover { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.36); transform: translateY(-1px) scale(1.03); }
+.nova-nav-link { position: relative; opacity: 0.82; transition: opacity 0.2s ease, background 0.2s ease; }
+.nova-nav-link::after {
+  content: ''; position: absolute; left: 50%; right: 50%; bottom: 7px; height: 2px; border-radius: 9999px;
+  background: #83B85C; transition: left 0.35s cubic-bezier(0.16, 1, 0.3, 1), right 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nova-nav-link:hover::after, .nova-nav-link:focus-visible::after { left: 30%; right: 30%; }
+.nova-nav-link:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+
+.nova-brand-mark { background: linear-gradient(135deg, #1BA373, #0D6A49); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -8px rgba(22, 139, 97, 0.8); }
+
+.nova-landing-glass {
+  color: #F4F2E8;
+  background: linear-gradient(160deg, rgba(10, 46, 37, 0.74), rgba(4, 24, 21, 0.68));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 40px 80px -36px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+.nova-snapshot-row { background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.08); }
+.nova-icon-tile { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
+
+.nova-landing-band { background: rgba(4, 18, 16, 0.92); border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.nova-landing-band-alt { background: linear-gradient(180deg, rgba(6, 30, 25, 0.95), rgba(4, 20, 17, 0.96)); border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.nova-landing-card {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+.nova-landing-card:hover { transform: translateY(-3px); border-color: rgba(131, 184, 92, 0.42); }
+.nova-landing-card-accent { background: linear-gradient(160deg, rgba(22, 139, 97, 0.24), rgba(255, 255, 255, 0.03)); border-color: rgba(131, 184, 92, 0.32); }
+.nova-landing-footer { color: rgba(244, 242, 232, 0.92); background: rgba(3, 12, 11, 0.96); border-color: rgba(255, 255, 255, 0.08); }
+
+/* Hero headline: each word rises out of its own mask. Room is kept for Sinhala and Tamil vowel signs. */
+.nova-word-mask { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0 0.14em; margin: -0.06em 0 -0.14em; }
+html:lang(si) .nova-word-mask, html:lang(ta) .nova-word-mask { padding: 0.18em 0 0.22em; margin: -0.18em 0 -0.22em; }
+
+/* Landscape cards in the hero. */
+.nova-carousel-track { scrollbar-width: none; scroll-snap-type: x proximity; }
+.nova-carousel-track::-webkit-scrollbar { display: none; }
+.nova-carousel-track { mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+.nova-carousel-track > li { scroll-snap-align: center; }
+.nova-carousel-arrow {
+  color: #F4F2E8; background: rgba(4, 22, 19, 0.5); border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(12px); transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+.nova-carousel-arrow:hover { background: rgba(22, 139, 97, 0.55); border-color: rgba(131, 184, 92, 0.8); transform: scale(1.06); }
+.nova-scene-card {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 18px 34px -18px rgba(0, 0, 0, 0.85);
+  opacity: 0.75;
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+}
+.nova-scene-card:hover, .nova-scene-card:focus-visible { opacity: 1; transform: translateY(-4px); }
+.nova-scene-card[data-active="true"] {
+  opacity: 1; transform: scale(1.05);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(216, 180, 90, 0.75), 0 0 26px -2px rgba(216, 180, 90, 0.55), 0 22px 40px -18px rgba(0, 0, 0, 0.9);
+}
+.nova-scene-shade { background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.18) 55%, rgba(0, 0, 0, 0) 100%); }
+.nova-scene-label { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.nova-scene-illustration { color: #CFE7C0; background: radial-gradient(circle at 50% 30%, #2f8a5e, #0d3b2b 75%); }
+.nova-scene-progress { background: rgba(255, 255, 255, 0.28); }
+.nova-scene-progress > span { background: #fff; animation-name: novaSceneProgress; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes novaSceneProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nova-expand-veil { background: linear-gradient(to bottom, rgba(3, 12, 16, 0.4), rgba(3, 12, 16, 0.12) 40%, rgba(3, 12, 16, 0.35)); }
+html.light .nova-expand-veil { background: rgba(244, 248, 244, 0.3); }
+html.light .nova-hero-mood { opacity: 0.55; }
+html.light .nova-carousel-arrow { color: #0E2921; background: rgba(255, 255, 255, 0.8); border-color: rgba(14, 41, 33, 0.16); }
+html.light .nova-carousel-arrow:hover { color: #fff; background: #168B61; border-color: #168B61; }
+
+/* Centered hero: emerald-charcoal vignette that keeps the middle column legible. */
+/* Home hero overlay: deep emerald-charcoal atmosphere over a clearly visible photo */
+.nova-hero-centered .nova-hero-scrim {
+  background: linear-gradient(to bottom, rgba(7, 18, 13, 0.8) 0%, rgba(9, 23, 17, 0.65) 50%, rgba(7, 18, 13, 0.85) 100%);
+  transition: background 280ms ease;
+}
+.nova-hero-centered .nova-heading-1 { margin-inline: auto; max-width: 20ch; }
+html:lang(si) .nova-hero-centered .nova-heading-1, html:lang(ta) .nova-hero-centered .nova-heading-1 { max-width: 26ch; }
+.nova-hero-centered .nova-eyebrow { border-color: rgba(16, 185, 129, 0.3); background: rgba(6, 22, 16, 0.55); }
+.nova-hero-centered .nova-eyebrow-dot { box-shadow: 0 0 0 4px rgba(131, 184, 92, 0.22), 0 0 12px 2px rgba(16, 185, 129, 0.7); }
+.nova-hero-sub { color: #D1D5DB; }
+
+/* "Your field, at a glance" card below the hero. */
+.nova-glance-band { background: linear-gradient(to bottom, rgba(11, 21, 16, 0.92), rgba(4, 18, 16, 0.94)); }
+.nova-glance-card {
+  color: #F4F2E8;
+  background: rgba(18, 34, 25, 0.9);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  box-shadow: 0 50px 100px -40px rgba(0, 0, 0, 0.85), 0 0 80px -30px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+.nova-glance-badge { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 24px -2px rgba(16, 185, 129, 0.65); }
+.nova-glance-row {
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+}
+.nova-glance-row:hover { border-color: rgba(16, 185, 129, 0.55); background: rgba(16, 185, 129, 0.07); box-shadow: 0 18px 34px -22px rgba(0, 0, 0, 0.9); }
+.nova-glance-icon { transition: box-shadow 0.3s ease, border-color 0.3s ease; }
+.nova-glance-row:hover .nova-glance-icon { border-color: rgba(16, 185, 129, 0.5); box-shadow: 0 0 18px -2px rgba(16, 185, 129, 0.55); }
+
+/* Light: balanced mist so the scene stays recognisable behind dark type */
+html.light .nova-hero-centered .nova-hero-scrim {
+  background: linear-gradient(to bottom, rgba(238, 244, 240, 0.75) 0%, rgba(232, 239, 233, 0.6) 50%, rgba(238, 244, 240, 0.8) 100%);
+}
+html.light .nova-hero-centered .nova-hero-text { color: #0F172A; }
+html.light .nova-hero-centered .nova-hero-sub { color: #334155; }
+html.light .nova-hero-centered .nova-eyebrow { background: rgba(22, 139, 97, 0.1); border-color: rgba(22, 139, 97, 0.3); }
+html.light .nova-hero-sub { color: #33483F; }
+html.light .nova-glance-band { background: linear-gradient(to bottom, rgba(246, 250, 246, 0.95), rgba(247, 250, 246, 0.96)); }
+html.light .nova-glance-card { color: #0E2921; background: rgba(255, 255, 255, 0.9); border-color: rgba(22, 139, 97, 0.2); box-shadow: 0 40px 80px -40px rgba(14, 41, 33, 0.35), inset 0 1px 0 #fff; }
+html.light .nova-glance-row { background: rgba(14, 41, 33, 0.035); border-color: rgba(14, 41, 33, 0.09); }
+html.light .nova-glance-row:hover { background: rgba(22, 139, 97, 0.06); border-color: rgba(22, 139, 97, 0.35); }
+
+html.light .nova-hero-scrim {
+  background:
+    linear-gradient(90deg, rgba(246, 250, 246, 0.93) 0%, rgba(246, 250, 246, 0.74) 48%, rgba(246, 250, 246, 0.32) 100%),
+    linear-gradient(to bottom, rgba(246, 250, 246, 0) 55%, rgba(246, 250, 246, 0.94) 100%);
+}
+@media (max-width: 1023px) {
+  html.light .nova-hero-scrim { background: linear-gradient(to bottom, rgba(246, 250, 246, 0.86), rgba(246, 250, 246, 0.78) 60%, rgba(246, 250, 246, 0.95)); }
+}
+html.light .nova-hero-text { color: #0A211A; text-shadow: none; }
+html.light .nova-eyebrow { color: #135E40; background: rgba(22, 139, 97, 0.1); border-color: rgba(22, 139, 97, 0.3); }
+html.light .nova-btn-ghost { background: rgba(255, 255, 255, 0.72); border-color: rgba(14, 41, 33, 0.18); }
+html.light .nova-btn-ghost:hover { background: #fff; border-color: rgba(14, 41, 33, 0.3); }
+html.light .nova-nav-link:hover { background: rgba(14, 41, 33, 0.06); }
+html.light .nova-landing-glass { color: #0E2921; background: rgba(255, 255, 255, 0.86); border-color: rgba(14, 41, 33, 0.1); box-shadow: 0 40px 80px -40px rgba(14, 41, 33, 0.38), inset 0 1px 0 #fff; }
+html.light .nova-snapshot-row, html.light .nova-icon-tile { background: rgba(14, 41, 33, 0.04); border-color: rgba(14, 41, 33, 0.09); }
+html.light .nova-landing-band { background: rgba(247, 250, 246, 0.95); border-color: rgba(14, 41, 33, 0.08); }
+html.light .nova-landing-band-alt { background: rgba(234, 243, 236, 0.96); border-color: rgba(14, 41, 33, 0.08); }
+html.light .nova-landing-card { background: rgba(255, 255, 255, 0.86); border-color: rgba(14, 41, 33, 0.1); }
+html.light .nova-landing-card:hover { border-color: rgba(22, 139, 97, 0.4); }
+html.light .nova-landing-card-accent { background: linear-gradient(160deg, rgba(22, 139, 97, 0.11), rgba(255, 255, 255, 0.9)); border-color: rgba(22, 139, 97, 0.26); }
+html.light .nova-landing-footer { color: #0E2921; background: rgba(240, 246, 241, 0.98); border-color: rgba(14, 41, 33, 0.1); }
+/* Filled buttons and the brand mark keep white content in Light mode. */
+html.light .nova-light-adapt .nova-btn-primary,
+html.light .nova-light-adapt .nova-btn-primary *,
+html.light .nova-light-adapt .nova-brand-mark,
+html.light .nova-light-adapt .nova-brand-mark *,
+html.light .nova-light-adapt .nova-scene-label { color: #ffffff !important; }
 
 .nova-flying-option {
   position: fixed; z-index: 200; display: flex; align-items: center; padding: 0 0.75rem; pointer-events: none;
@@ -499,4 +676,531 @@ html[data-nova-drawer] .nova-assistant-launcher { visibility: hidden; }
   .glass-icon-btn,
   .glass-pill { min-height: 48px; }
   .glass-icon-btn { min-width: 48px; }
+}
+
+/* ------------------------------------------------------------------
+   Portal chrome glass (farmer + officer top bar and sidebar).
+   Lives in the base layer with !important so it outranks both the
+   Tailwind colour utilities and the older html.light overrides above.
+   Dark is the default; html.light swaps every tint, border and text
+   colour, so Light / Dark / System switch instantly.
+   ------------------------------------------------------------------ */
+@layer base {
+  /* Top header and utility bar */
+  /* Real glass: a low-opacity tint so scrolled content stays visible
+     (blurred) through the bar, a luminous rim and a top specular line. */
+  .nova-glass-chrome.nova-header-bar {
+    background-color: rgba(15, 28, 23, 0.28) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #F1F5F9 !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+      0 10px 32px -12px rgba(0, 0, 0, 0.45) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+    backdrop-filter: blur(20px) saturate(160%) !important;
+    transition: background-color 280ms ease, border-color 280ms ease, color 220ms ease;
+  }
+  html.light .nova-glass-chrome.nova-header-bar {
+    background-color: rgba(255, 255, 255, 0.52) !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    color: #334155 !important;
+    /* White top highlight inside, soft depth shadow below */
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.75),
+      0 6px 20px rgba(15, 23, 42, 0.08) !important;
+  }
+
+  /* Left sidebar: same family of tints so the corner joins cleanly */
+  .nova-glass-side.nova-sidebar {
+    background-color: rgba(7, 17, 13, 0.75) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    transition: background-color 280ms ease, border-color 280ms ease;
+  }
+  html.light .nova-glass-side.nova-sidebar {
+    background-color: rgba(255, 255, 255, 0.52) !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    color: #334155 !important;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.75), 0 6px 20px rgba(15, 23, 42, 0.08) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
+    backdrop-filter: blur(24px) saturate(1.5) !important;
+  }
+
+  /* Navigation and utility pills */
+  .nova-glass-pill,
+  .nova-glass-controls .nova-chip,
+  .nova-glass-controls .nova-theme-seg,
+  .nova-glass-controls .nova-glass-surface {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #F1F5F9 !important;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.16), 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 250ms cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  .nova-glass-pill:hover,
+  .nova-glass-controls .nova-chip:hover,
+  .nova-glass-controls .nova-glass-surface:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+  }
+  html.light .nova-glass-pill,
+  html.light .nova-glass-controls .nova-chip,
+  html.light .nova-glass-controls .nova-theme-seg,
+  html.light .nova-glass-controls .nova-glass-surface {
+    background-color: rgba(255, 255, 255, 0.36) !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    color: #0F172A !important;
+    /* Crisp top highlight and a soft depth shadow so pills lift off the bar */
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.75),
+      0 6px 20px rgba(15, 23, 42, 0.08) !important;
+  }
+  html.light .nova-glass-pill:hover,
+  html.light .nova-glass-controls .nova-chip:hover,
+  html.light .nova-glass-controls .nova-glass-surface:hover {
+    background-color: rgba(255, 255, 255, 0.55) !important;
+  }
+
+  /* Segmented theme control: idle and active segments */
+  .nova-glass-controls .nova-theme-seg button[aria-pressed="false"] { color: rgba(241, 245, 249, 0.78) !important; }
+  .nova-glass-controls .nova-theme-seg button[aria-pressed="false"]:hover { background-color: rgba(255, 255, 255, 0.08) !important; }
+  html.light .nova-glass-controls .nova-theme-seg button[aria-pressed="false"] { color: #475569 !important; }
+  html.light .nova-glass-controls .nova-theme-seg button[aria-pressed="false"]:hover { background-color: rgba(15, 23, 42, 0.06) !important; }
+
+  .nova-glass-controls .nova-theme-seg button[aria-pressed="true"],
+  .nova-glass-controls .nova-theme-seg button[aria-pressed="true"] * {
+    color: #6EE7B7 !important;
+  }
+  .nova-glass-controls .nova-theme-seg button[aria-pressed="true"] {
+    background-color: rgba(16, 185, 129, 0.16) !important;
+    box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3) !important;
+  }
+  html.light .nova-glass-controls .nova-theme-seg button[aria-pressed="true"],
+  html.light .nova-glass-controls .nova-theme-seg button[aria-pressed="true"] * {
+    color: #065F46 !important;
+  }
+  html.light .nova-glass-controls .nova-theme-seg button[aria-pressed="true"] {
+    background-color: rgba(5, 150, 105, 0.15) !important;
+    box-shadow: inset 0 0 0 1px rgba(4, 120, 87, 0.25) !important;
+  }
+
+  /* Context title and metadata line */
+  .nova-glass-meta,
+  .nova-glass-meta .nova-glass-meta-title { color: #E2E8F0 !important; }
+  .nova-glass-meta .nova-glass-dot { color: #94A3B8 !important; }
+  html.light .nova-glass-meta { color: #334155 !important; }
+  html.light .nova-glass-meta .nova-glass-meta-title { color: #0F172A !important; }
+  html.light .nova-glass-meta .nova-glass-dot { color: #64748B !important; }
+
+  /* Risk status pill (NORMAL / PREPAREDNESS / RECOVERY; DISASTER keeps its solid rose) */
+  .nova-glass-controls .nova-glass-status { color: #6EE7B7 !important; background-color: rgba(16, 185, 129, 0.14) !important; border-color: rgba(52, 211, 153, 0.35) !important; }
+  html.light .nova-glass-controls .nova-glass-status { color: #065F46 !important; background-color: rgba(5, 150, 105, 0.15) !important; border-color: rgba(4, 120, 87, 0.25) !important; }
+  .nova-glass-controls .nova-glass-status.is-prep { color: #FCD34D !important; background-color: rgba(245, 158, 11, 0.16) !important; border-color: rgba(251, 191, 36, 0.45) !important; }
+  html.light .nova-glass-controls .nova-glass-status.is-prep { color: #92400E !important; background-color: rgba(245, 158, 11, 0.15) !important; border-color: rgba(217, 119, 6, 0.3) !important; }
+
+  /* Dropdown menus and popovers opened from the bar */
+  .nova-glass-controls .nova-menu,
+  .nova-glass-controls .nova-glass-surface-elevated {
+    background-color: rgba(12, 26, 20, 0.9) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #F1F5F9 !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.4) !important;
+    backdrop-filter: blur(24px) saturate(1.4) !important;
+  }
+  html.light .nova-glass-controls .nova-menu,
+  html.light .nova-glass-controls .nova-glass-surface-elevated {
+    background-color: rgba(255, 255, 255, 0.9) !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    color: #1E293B !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Portal light mode: tinted glass, visible edges, readable text.
+   Scoped to .nova-portal (farmer + officer shells); dark mode and the
+   public site are untouched.
+   ------------------------------------------------------------------ */
+@layer base {
+  /* Cards: translucent glass that separates from the sage canvas */
+  html.light .nova-portal .nova-glass-surface,
+  html.light .nova-portal .nova-glass-surface-elevated {
+    background-color: rgba(255, 255, 255, 0.52) !important;
+    border-color: rgba(15, 23, 42, 0.15) !important;
+    color: #0F172A !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 6px 20px rgba(15, 23, 42, 0.08) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
+    backdrop-filter: blur(24px) saturate(1.5) !important;
+  }
+  html.light .nova-portal .nova-glass-surface:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 12px 28px rgba(15, 23, 42, 0.12) !important;
+  }
+  /* Popovers keep a denser fill so their text stays crisp over cards */
+  html.light .nova-portal .nova-glass-surface-elevated {
+    background-color: rgba(255, 255, 255, 0.9) !important;
+  }
+
+  /* Active-state emerald: deep text on a light emerald wash */
+  html.light .nova-portal .text-\[\#83B85C\] { color: #065F46 !important; }
+}
+
+/* Text and inner surfaces stay unlayered (not !important) so the existing
+   white-on-solid-green / white-on-rose button rules above still win. */
+html.light .nova-portal.nova-light-adapt { color: #334155; }
+html.light .nova-portal.nova-light-adapt h1,
+html.light .nova-portal.nova-light-adapt h2,
+html.light .nova-portal.nova-light-adapt h3,
+html.light .nova-portal.nova-light-adapt h4,
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]"] { color: #0F172A; }
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/9"],
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/8"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/9"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/8"] { color: #334155; }
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/7"],
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/6"],
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/5"],
+html.light .nova-portal.nova-light-adapt [class*="text-[#F4F2E8]/4"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/7"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/6"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/5"],
+html.light .nova-portal.nova-light-adapt [class*="text-white/4"] { color: #475569; }
+
+/* Hairline white borders vanish on light glass: give them a slate edge */
+html.light .nova-portal.nova-light-adapt [class*="border-white/"] { border-color: rgba(15, 23, 42, 0.15); }
+html.light .nova-portal.nova-light-adapt .bg-white\/5,
+html.light .nova-portal.nova-light-adapt .bg-white\/6,
+html.light .nova-portal.nova-light-adapt .bg-white\/8,
+html.light .nova-portal.nova-light-adapt .bg-white\/10,
+html.light .nova-portal.nova-light-adapt .bg-white\/12,
+html.light .nova-portal.nova-light-adapt .bg-white\/15,
+html.light .nova-portal.nova-light-adapt .bg-white\/20 { background-color: rgba(15, 23, 42, 0.05); }
+html.light .nova-portal.nova-light-adapt [class*="hover:bg-white/"]:hover { background-color: rgba(15, 23, 42, 0.09); }
+
+/* Translucent green badges and soft active fills */
+html.light .nova-portal.nova-light-adapt [class*="bg-[#168B61]/"] {
+  background-color: rgba(5, 150, 105, 0.15);
+  border-color: rgba(4, 120, 87, 0.25);
+  color: #065F46;
+}
+
+/* SVG charts draw with fixed light-on-dark colours; recolour them in Light mode only */
+html.light .nova-svg-grid { stroke: rgba(15, 23, 42, 0.12); }
+html.light .nova-svg-track { stroke: rgba(15, 23, 42, 0.1); }
+html.light .nova-svg-ink { fill: #0F172A; }
+html.light .nova-svg-muted { fill: #475569; }
+
+/* Officer map canvas: theme-aware backdrop while tiles load; tiles slightly
+   dimmed in Dark mode so markers and the glass UI stay the focus. */
+.nova-officer-map .leaflet-container { background: #0B1A15; font-family: inherit; }
+html.light .nova-officer-map .leaflet-container { background: #E9EFEB; }
+html.dark .nova-officer-map .leaflet-tile-pane { filter: brightness(0.82) saturate(0.9) contrast(1.05); transition: filter 280ms ease; }
+
+/* ------------------------------------------------------------------
+   App-shell chrome: pinned portal sidebar, Demo Mode offset, sidebar
+   account footer, Demo Mode Environment panel and the AI assistant.
+   --nova-demo-bar-h is set by CompetitionDemoBar while Demo Mode is on,
+   so pinned chrome sits below the demo bar instead of under it.
+   Unlayered on purpose: these win over Tailwind utilities in both themes.
+   ------------------------------------------------------------------ */
+
+/* The page (window) still scrolls, so tab changes, printing and the
+   backdrop parallax keep working; the sidebar simply never moves. */
+.nova-sidebar-pinned {
+  position: sticky;
+  top: var(--nova-demo-bar-h, 0px);
+  align-self: flex-start;
+  height: calc(100vh - var(--nova-demo-bar-h, 0px));
+  height: calc(100dvh - var(--nova-demo-bar-h, 0px));
+}
+@media (min-width: 1024px) {
+  .nova-header-below-demo { top: var(--nova-demo-bar-h, 0px); }
+}
+
+/* Sidebar account footer: Sign Out stays clearly visible in both themes. */
+.nova-signout {
+  color: #FECDD3;
+  background-color: rgba(244, 63, 94, 0.1);
+  border-color: rgba(251, 113, 133, 0.4);
+  transition: background-color 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+.nova-signout:hover { background-color: rgba(244, 63, 94, 0.2); border-color: rgba(251, 113, 133, 0.65); }
+.nova-signout:active { transform: scale(0.98); }
+html.light .nova-signout { color: #9F1239; background-color: rgba(225, 29, 72, 0.07); border-color: rgba(190, 18, 60, 0.32); }
+html.light .nova-signout:hover { background-color: rgba(225, 29, 72, 0.13); border-color: rgba(190, 18, 60, 0.5); }
+
+/* Demo Mode bar in Light: outline buttons and chips read as controls, not plain text.
+   (The older html.light remap for bg-white/* sits in @layer base and loses to utilities.) */
+html.light .nova-demo-bar [class*="border-white/"] { border-color: rgba(138, 83, 0, 0.3); }
+html.light .nova-demo-bar .bg-white\/5,
+html.light .nova-demo-bar .bg-white\/8,
+html.light .nova-demo-bar .bg-white\/10 { background-color: rgba(255, 255, 255, 0.72); }
+html.light .nova-demo-bar [class*="hover:bg-white/"]:hover { background-color: #ffffff; }
+
+/* Demo Mode bar: Environment popover. Rich emerald glass in Dark, crisp white in Light. */
+.nova-env-panel {
+  color: #F4F2E8;
+  background-color: rgba(6, 27, 23, 0.97);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+html.light .nova-env-panel {
+  color: #0F172A;
+  background-color: rgba(255, 255, 255, 0.98);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 28px 60px -24px rgba(15, 23, 42, 0.35), inset 0 1px 0 #ffffff;
+}
+html.light .nova-env-panel [class*="hover:bg-white/"]:hover { background-color: rgba(15, 23, 42, 0.07); }
+html.light .nova-env-panel .bg-white\/12 { background-color: rgba(15, 23, 42, 0.06); }
+
+/* AI assistant window and minimized pill: dividers and hovers stay visible in Light. */
+html.light .nova-assistant-window [class*="border-white/"] { border-color: rgba(15, 23, 42, 0.12); }
+html.light .nova-assistant-window [class*="hover:bg-white/"]:hover { background-color: rgba(15, 23, 42, 0.07); }
+.nova-live-badge { color: #BFE3A0; background-color: rgba(22, 139, 97, 0.25); border-color: rgba(131, 184, 92, 0.45); }
+html.light .nova-live-badge { color: #065F46; background-color: rgba(5, 150, 105, 0.12); border-color: rgba(4, 120, 87, 0.32); }
+
+/* ------------------------------------------------------------------
+   Collapsible sidebar, 72-hour chart "Now" marker and assistant voice input.
+   Unlayered on purpose: these win over Tailwind utilities in both themes.
+   ------------------------------------------------------------------ */
+
+/* The sidebar slides between full width and a 68px icon rail. Content keeps its
+   width and is clipped, so labels fade instead of reflowing mid-animation. */
+.nova-sidebar.nova-sidebar-collapsible {
+  transition: width 300ms ease-in-out, padding 300ms ease-in-out, background-color 280ms ease, border-color 280ms ease;
+}
+.nova-sidebar-toggle {
+  color: rgba(244, 242, 232, 0.82);
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+.nova-sidebar-toggle:hover { color: #ffffff; background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); }
+.nova-sidebar-toggle:active { transform: scale(0.96); }
+/* In the rail the toggle is the "open sidebar" control, so it carries the brand accent. */
+.nova-sidebar-toggle.is-collapsed { color: #DDF2CB; background-color: rgba(22, 139, 97, 0.3); border-color: rgba(131, 184, 92, 0.55); }
+.nova-sidebar-toggle.is-collapsed:hover { background-color: rgba(22, 139, 97, 0.45); border-color: #83B85C; }
+html.light .nova-sidebar-toggle { color: #334155; background-color: rgba(255, 255, 255, 0.7); border-color: rgba(15, 23, 42, 0.14); }
+html.light .nova-sidebar-toggle:hover { color: #0F172A; background-color: #ffffff; border-color: rgba(15, 23, 42, 0.24); }
+html.light .nova-sidebar-toggle.is-collapsed { color: #065F46; background-color: rgba(5, 150, 105, 0.1); border-color: rgba(4, 120, 87, 0.38); }
+html.light .nova-sidebar-toggle.is-collapsed:hover { background-color: rgba(5, 150, 105, 0.18); border-color: rgba(4, 120, 87, 0.55); }
+
+/* 72-hour chart: the current time slot. Presentation attributes on the SVG hold the
+   Dark colours; these classes set both themes. */
+.nova-now-chip {
+  color: #E6F4D9;
+  background-color: rgba(22, 139, 97, 0.2);
+  border-color: rgba(131, 184, 92, 0.5);
+  box-shadow: 0 8px 24px -14px rgba(131, 184, 92, 0.7);
+}
+html.light .nova-now-chip { color: #064E3B; background-color: rgba(5, 150, 105, 0.08); border-color: rgba(4, 120, 87, 0.35); box-shadow: 0 6px 18px -12px rgba(4, 120, 87, 0.45); }
+.nova-now-tag { color: #052E1C; background-color: #9BD06F; box-shadow: 0 0 12px rgba(131, 184, 92, 0.6); }
+html.light .nova-now-tag { color: #ffffff; background-color: #047857; box-shadow: 0 4px 10px -4px rgba(4, 120, 87, 0.6); }
+.nova-now-dot { background-color: #9BD06F; }
+html.light .nova-now-dot { background-color: #059669; }
+.nova-now-ping { background-color: rgba(155, 208, 111, 0.6); animation: nova-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+html.light .nova-now-ping { background-color: rgba(5, 150, 105, 0.45); }
+.nova-now-swatch { background-color: #9BD06F; box-shadow: 0 0 6px rgba(155, 208, 111, 0.8); }
+html.light .nova-now-swatch { background-color: #047857; box-shadow: none; }
+@keyframes nova-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
+
+.nova-chart-now-band { fill: rgba(131, 184, 92, 0.14); }
+html.light .nova-chart-now-band { fill: rgba(5, 150, 105, 0.09); }
+.nova-chart-hover-band { fill: rgba(255, 255, 255, 0.06); }
+html.light .nova-chart-hover-band { fill: rgba(15, 23, 42, 0.05); }
+.nova-chart-now-line { stroke: #9BD06F; }
+html.light .nova-chart-now-line { stroke: #047857; }
+.nova-chart-now-bar { stroke: #9BD06F; }
+html.light .nova-chart-now-bar { stroke: #047857; }
+.nova-chart-now-ring { stroke: #F4F2E8; }
+html.light .nova-chart-now-ring { stroke: #047857; }
+.nova-chart-now-text { fill: #C9EBAE; }
+html.light .nova-chart-now-text { fill: #065F46; }
+.nova-chart-now-halo {
+  fill: rgba(216, 180, 90, 0.35);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nova-now-halo 2.2s ease-in-out infinite;
+}
+html.light .nova-chart-now-halo { fill: rgba(161, 117, 18, 0.25); }
+@keyframes nova-now-halo { 0%, 100% { transform: scale(0.85); opacity: 0.9; } 50% { transform: scale(1.35); opacity: 0.35; } }
+
+.nova-chart-tooltip {
+  color: #F4F2E8;
+  background-color: rgba(6, 27, 23, 0.95);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html.light .nova-chart-tooltip { color: #0F172A; background-color: rgba(255, 255, 255, 0.98); border-color: rgba(15, 23, 42, 0.14); box-shadow: 0 18px 36px -18px rgba(15, 23, 42, 0.4); }
+.nova-chart-tooltip-muted { color: rgba(244, 242, 232, 0.72); }
+html.light .nova-chart-tooltip-muted { color: #475569; }
+
+/* Assistant voice input: recording mic, status line, live input and notices. */
+.nova-mic-live { color: #FFE4E6; background-color: rgba(244, 63, 94, 0.28); border-color: rgba(251, 113, 133, 0.85); --nova-mic-ring: rgba(244, 63, 94, 0.55); }
+html.light .nova-mic-live { color: #9F1239; background-color: rgba(225, 29, 72, 0.12); border-color: rgba(190, 18, 60, 0.6); --nova-mic-ring: rgba(225, 29, 72, 0.4); }
+.nova-mic-live svg { animation: nova-mic-beat 1.1s ease-in-out infinite; }
+.nova-mic-ring { animation: nova-mic-ring 1.4s ease-out infinite; }
+@keyframes nova-mic-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes nova-mic-ring { 0% { box-shadow: 0 0 0 0 var(--nova-mic-ring); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.nova-voice-status { color: #FECDD3; }
+html.light .nova-voice-status { color: #9F1239; }
+.nova-voice-dot { background-color: #F43F5E; }
+html.light .nova-voice-dot { background-color: #E11D48; }
+.nova-voice-ping { background-color: rgba(244, 63, 94, 0.55); animation: nova-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.nova-input.nova-input-dictating { border-color: rgba(251, 113, 133, 0.75); box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.18); }
+/* The Light .nova-input remap is an important rule inside @layer base, which beats any
+   unlayered rule; the dictating edge therefore lives in that layer too. */
+@layer base {
+  html.light .nova-input.nova-input-dictating { border-color: rgba(190, 18, 60, 0.55) !important; box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12); }
+}
+.nova-voice-notice-error { color: #FDE68A; background-color: rgba(245, 158, 11, 0.1); border-color: rgba(251, 191, 36, 0.4); }
+html.light .nova-voice-notice-error { color: #92400E; background-color: rgba(245, 158, 11, 0.1); border-color: rgba(180, 83, 9, 0.35); }
+.nova-voice-notice-info { color: #BFE3A0; background-color: rgba(22, 139, 97, 0.16); border-color: rgba(131, 184, 92, 0.4); }
+html.light .nova-voice-notice-info { color: #065F46; background-color: rgba(5, 150, 105, 0.08); border-color: rgba(4, 120, 87, 0.3); }
+.nova-chart-now-pill { fill: #0B241D; stroke: #9BD06F; }
+html.light .nova-chart-now-pill { fill: #ffffff; stroke: #047857; }
+.nova-chart-now-pill-text { fill: #E6F4D9; }
+html.light .nova-chart-now-pill-text { fill: #065F46; }
+
+/* ---------------------------------------------------------------------------
+   Home: Sri Lanka district weather widget (glass card, Dark and Light).
+   --------------------------------------------------------------------------- */
+.nova-dw { color: #F4F2E8; }
+.nova-dw-surface {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05) 46%, rgba(4, 22, 18, 0.42));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 36px 70px -34px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+.nova-dw-tint { background: radial-gradient(90% 78% at 50% 0%, rgba(var(--dw-tint), 0.24), transparent 70%); }
+.nova-dw-temp { font-size: clamp(3.25rem, 2.6rem + 2.2vw, 4.25rem); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.28); }
+.nova-dw-deg { font-weight: 400; opacity: 0.85; }
+.nova-dw-summary { font-size: 1.0625rem; font-weight: 500; line-height: 1.35; letter-spacing: -0.01em; }
+html:lang(si) .nova-dw-summary, html:lang(ta) .nova-dw-summary { font-size: 0.95rem; line-height: 1.55; letter-spacing: 0; }
+@media (min-width: 768px) {
+  .nova-dw-summary { font-size: 1.25rem; }
+  html:lang(si) .nova-dw-summary, html:lang(ta) .nova-dw-summary { font-size: 1.02rem; }
+}
+.nova-dw-muted { color: rgba(244, 242, 232, 0.7); }
+.nova-dw-slot { color: inherit; transition: color 0.2s ease; }
+.nova-dw-slot:disabled { cursor: default; }
+.nova-dw-slot + .nova-dw-slot::before {
+  content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 1px; background: rgba(255, 255, 255, 0.16);
+}
+.nova-dw-slot-time { color: rgba(244, 242, 232, 0.62); transition: color 0.2s ease; }
+.nova-dw-slot:hover .nova-dw-slot-time { color: rgba(244, 242, 232, 0.92); }
+.nova-dw-slot[aria-pressed="true"] .nova-dw-slot-time { color: #A8D97E; font-weight: 600; }
+.nova-dw-slot-hl { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 24px -16px rgba(0, 0, 0, 0.6); }
+.nova-dw-slot:focus-visible, .nova-dw-btn:focus-visible, .nova-dw-toggle:focus-visible { outline: 2px solid #83B85C; outline-offset: 2px; }
+.nova-dw-slot:focus-visible { outline-offset: -2px; }
+.nova-dw-btn, .nova-dw-toggle {
+  color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.nova-dw-btn:hover, .nova-dw-toggle:hover { background: rgba(22, 139, 97, 0.45); border-color: rgba(131, 184, 92, 0.7); }
+.nova-dw-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 2; }
+.nova-dw-ring {
+  fill: none; stroke: #9BD06F; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 91.2; stroke-dashoffset: 91.2;
+  animation-name: novaDwRing; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+@keyframes novaDwRing { to { stroke-dashoffset: 0; } }
+.nova-dw-source-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 9999px; background: #D8B45A; }
+.nova-dw-source-dot.is-live { background: #34D399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25); }
+
+html.light .nova-dw { color: #0E2921; }
+html.light .nova-dw-surface {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72) 55%, rgba(236, 245, 239, 0.76));
+  border-color: rgba(14, 41, 33, 0.12);
+  box-shadow: 0 32px 64px -34px rgba(14, 41, 33, 0.42), inset 0 1px 0 #fff;
+}
+html.light .nova-dw-tint { background: radial-gradient(90% 78% at 50% 0%, rgba(var(--dw-tint), 0.2), transparent 70%); }
+html.light .nova-dw-temp { text-shadow: none; }
+html.light .nova-dw-muted { color: rgba(14, 41, 33, 0.68); }
+html.light .nova-dw-slot + .nova-dw-slot::before { background: rgba(14, 41, 33, 0.14); }
+html.light .nova-dw-slot-time { color: rgba(14, 41, 33, 0.6); }
+html.light .nova-dw-slot:hover .nova-dw-slot-time { color: rgba(14, 41, 33, 0.9); }
+html.light .nova-dw-slot[aria-pressed="true"] .nova-dw-slot-time { color: #047857; }
+html.light .nova-dw-slot-hl { background: rgba(22, 139, 97, 0.1); box-shadow: inset 0 0 0 1px rgba(22, 139, 97, 0.28); }
+html.light .nova-dw-btn, html.light .nova-dw-toggle { background: rgba(255, 255, 255, 0.86); border-color: rgba(14, 41, 33, 0.16); }
+html.light .nova-dw-btn:hover, html.light .nova-dw-toggle:hover { color: #fff; background: #168B61; border-color: #168B61; }
+html.light .nova-dw-ring-track { stroke: rgba(14, 41, 33, 0.12); }
+html.light .nova-dw-ring { stroke: #168B61; }
+html.light .nova-dw-source-dot { background: #B7791F; }
+
+/* Weather artwork: gradient cloud with a lit rim, glowing sun or moon, rain, lightning, wind and mist. */
+.nova-wx {
+  overflow: visible;
+  --wx-cloud-top: #9AA8BE; --wx-cloud-bottom: #4E5F8E; --wx-cloud-back: #71819F;
+  --wx-rim: rgba(255, 255, 255, 0.5); --wx-shadow: rgba(0, 0, 0, 0.42); --wx-star: #F3F1FF;
+  --wx-wind: rgba(232, 243, 255, 0.88); --wx-mist: rgba(226, 236, 244, 0.62);
+  --wx-drop-top: #D4EEFF; --wx-drop-bottom: #4FA6F2;
+}
+.nova-wx[data-sky="rain"] { --wx-cloud-top: #8A98B0; --wx-cloud-bottom: #435480; }
+.nova-wx[data-sky="storm"] { --wx-cloud-top: #6C788F; --wx-cloud-bottom: #2B3553; --wx-rim: rgba(255, 255, 255, 0.32); }
+html.light .nova-wx {
+  --wx-cloud-top: #E8EEF6; --wx-cloud-bottom: #8C9DBF; --wx-cloud-back: #BFCADB;
+  --wx-rim: rgba(255, 255, 255, 0.95); --wx-shadow: rgba(14, 41, 33, 0.22); --wx-star: #8C9DBF;
+  --wx-wind: rgba(46, 84, 120, 0.55); --wx-mist: rgba(110, 132, 156, 0.45);
+  --wx-drop-top: #A6D8FF; --wx-drop-bottom: #2C83D6;
+}
+html.light .nova-wx[data-sky="rain"] { --wx-cloud-top: #D6DEEA; --wx-cloud-bottom: #6F83A7; }
+html.light .nova-wx[data-sky="storm"] { --wx-cloud-top: #AFB9CB; --wx-cloud-bottom: #4A5777; }
+.nova-wx-float { animation: novaWxFloat 7s ease-in-out infinite alternate; }
+.nova-wx-float-back { animation: novaWxFloatBack 9s ease-in-out infinite alternate; }
+@keyframes novaWxFloat { from { transform: translate(-2.5px, 0.5px); } to { transform: translate(2.5px, -1.5px); } }
+@keyframes novaWxFloatBack { from { transform: translate(3px, 0); } to { transform: translate(-3px, 1px); } }
+.nova-wx-peek { animation: novaWxPeek 6s ease-in-out infinite alternate; }
+@keyframes novaWxPeek { from { transform: translate(0, 2px); } to { transform: translate(-1.5px, -2px); } }
+.nova-wx-pulse { transform-box: fill-box; transform-origin: center; animation: novaWxPulse 4.5s ease-in-out infinite alternate; }
+@keyframes novaWxPulse { from { transform: scale(0.92); opacity: 0.75; } to { transform: scale(1.08); opacity: 1; } }
+.nova-wx-rays { transform-box: fill-box; transform-origin: center; animation: novaWxSpin 48s linear infinite; }
+@keyframes novaWxSpin { to { transform: rotate(360deg); } }
+/* Static frame (reduced motion): drops hang just under the cloud and lightning stays lit. */
+.nova-wx-drop { transform: translateY(8px); opacity: 0.9; animation: novaWxDrop 1.35s cubic-bezier(0.45, 0, 0.8, 0.6) infinite; }
+@keyframes novaWxDrop { 0% { transform: translateY(-6px); opacity: 0; } 20% { opacity: 1; } 80% { opacity: 0.9; } 100% { transform: translateY(24px); opacity: 0; } }
+.nova-wx-bolt { animation: novaWxFlash 3.8s linear infinite; }
+@keyframes novaWxFlash { 0%, 60% { opacity: 0.2; } 62% { opacity: 1; } 65% { opacity: 0.3; } 68% { opacity: 1; } 76%, 100% { opacity: 0.2; } }
+.nova-wx-wind { stroke-dasharray: 70 200; animation: novaWxWind 3.2s linear infinite; }
+@keyframes novaWxWind { from { stroke-dashoffset: 210; } to { stroke-dashoffset: -60; } }
+.nova-wx-mist { animation: novaWxMist 8s ease-in-out infinite alternate; }
+.nova-wx-mist-alt { animation-duration: 10s; animation-direction: alternate-reverse; }
+@keyframes novaWxMist { from { transform: translateX(-9px); opacity: 0.55; } to { transform: translateX(9px); opacity: 1; } }
+.nova-wx-twinkle { transform-box: fill-box; transform-origin: center; animation: novaWxTwinkle 2.8s ease-in-out infinite alternate; }
+@keyframes novaWxTwinkle { from { opacity: 0.35; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+
+/* Hero landscape controls: pause/play and one dot per photograph. */
+.nova-scene-dots { color: #F4F2E8; background: rgba(3, 14, 14, 0.52); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(12px); }
+html.light .nova-scene-dots { color: #0E2921; background: rgba(255, 255, 255, 0.84); border-color: rgba(14, 41, 33, 0.12); }
+.nova-scene-toggle { transition: background 0.2s ease; }
+.nova-scene-toggle:hover { background: rgba(255, 255, 255, 0.14); }
+html.light .nova-scene-toggle:hover { background: rgba(14, 41, 33, 0.08); }
+.nova-scene-dot, .nova-scene-dot-track { transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease; }
+.nova-scene-dot-track { background: rgba(255, 255, 255, 0.42); }
+.nova-scene-dot:hover .nova-scene-dot-track { background: rgba(255, 255, 255, 0.78); }
+.nova-scene-dot[aria-current="true"] .nova-scene-dot-track { background: rgba(255, 255, 255, 0.28); }
+.nova-scene-dot-fill { background: #fff; transform-origin: left center; animation-name: novaSceneProgress; animation-timing-function: linear; animation-fill-mode: both; }
+html.light .nova-scene-dot-track { background: rgba(14, 41, 33, 0.25); }
+html.light .nova-scene-dot:hover .nova-scene-dot-track { background: rgba(14, 41, 33, 0.48); }
+html.light .nova-scene-dot[aria-current="true"] .nova-scene-dot-track { background: rgba(22, 139, 97, 0.2); }
+html.light .nova-scene-dot-fill { background: #168B61; }
+.nova-scene-toggle:focus-visible, .nova-scene-dot:focus-visible { outline: 2px solid #83B85C; outline-offset: 1px; }
+
+/* While the district menu is open, lift the hero dock above the sticky header so the
+   phone sheet's dimmed backdrop covers the whole page. */
+.nova-hero-dock:has([aria-expanded="true"]) { z-index: 45; }
+
+/* Short desktop screens: tighter hero rhythm so headline, stats, weather card and
+   landscape dots all fit the first view (1440x900, 1536x864, 1280x800). */
+@media (min-width: 1024px) and (max-height: 940px) {
+  .nova-hero-copy { padding-top: 1.5rem; padding-bottom: 1.25rem; }
+  .nova-hero-centered .nova-heading-1 { margin-top: 1.25rem; }
+  .nova-hero-sub { margin-top: 1rem; }
+  .nova-hero-cta { margin-top: 1.5rem; }
+  .nova-hero-stats { margin-top: 1.5rem; padding-top: 1rem; }
+  .nova-hero-dock { gap: 0.75rem; padding-bottom: 1rem; }
+}
+@media (min-width: 1024px) and (max-height: 880px) {
+  .nova-hero-centered .nova-heading-1 { margin-top: 1rem; font-size: clamp(2.375rem, 1.35rem + 3.2vw, 3.75rem); }
+  html:lang(si) .nova-hero-centered .nova-heading-1, html:lang(ta) .nova-hero-centered .nova-heading-1 { font-size: clamp(1.875rem, 1.2rem + 2.2vw, 2.9rem); }
+  .nova-hero-stats dd { font-size: 2rem; line-height: 2.25rem; }
 }
