@@ -16,6 +16,8 @@ LOGIN_PER_IP = (30, 5 * 60)
 LOGIN_FAILURES_PER_PHONE = (8, 15 * 60)
 CLAIM_PER_IP = (10, 15 * 60)
 AI_PER_USER = (30, 5 * 60)
+# The floating assistant is public (visitors use it too), so it is limited per IP.
+CHAT_PER_IP = (20, 5 * 60)
 MAX_BUCKETS = 10_000
 
 
@@ -61,3 +63,4 @@ login_ip_limiter = SlidingWindowLimiter(*LOGIN_PER_IP)
 login_phone_failure_limiter = SlidingWindowLimiter(*LOGIN_FAILURES_PER_PHONE)
 claim_ip_limiter = SlidingWindowLimiter(*CLAIM_PER_IP)
 ai_user_limiter = SlidingWindowLimiter(*AI_PER_USER)
+chat_ip_limiter = SlidingWindowLimiter(*CHAT_PER_IP)

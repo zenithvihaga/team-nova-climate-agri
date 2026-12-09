@@ -1,0 +1,10 @@
+{
+  "disease_id": "unknown",
+  "confidence": 0.0,
+  "rain_warning": "Heavy rain is expected over the next two days. Please ensure proper field drainage to allow excess water to flow away.",
+  "treatment_steps": [
+    "Please consult your local Agriculture Instructor to inspect your field and provide an accurate diagnosis.",
+    "Ensure field drainage channels are clear to prevent waterlogging during the upcoming heavy rain."
+  ],
+  "is_fallback": false
+}

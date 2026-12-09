@@ -1,0 +1,11 @@
+{
+  "disease_id": "unknown",
+  "confidence": 0.0,
+  "rain_warning": "Heavy rain is highly likely over the next two days, which increases moisture and risk of crop diseases.",
+  "treatment_steps": [
+    "The leaf in the image does not match standard paddy symptoms. Please take a fresh plant sample to your local Agriculture Instructor for proper identification.",
+    "Clear field channels to ensure excess water from the upcoming heavy rain can drain properly.",
+    "Avoid applying any plant treatments or sprays ahead of heavy rainfall."
+  ],
+  "is_fallback": false
+}

@@ -19,6 +19,7 @@ import {
   DailyTask,
   DamageReport,
   FarmPlot,
+  HourlyWeather,
   ImpactRecord,
   SmsDispatchLog,
   WeatherData,
@@ -123,13 +124,19 @@ interface BackendSession {
   role: 'farmer' | 'officer';
   ds_id: string;
   account_type: string;
+  /** users.name from the database; null or absent when none was saved. */
+  name?: string | null;
 }
+
+/** A trimmed, non-empty string, or undefined. */
+const present = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
 type ProfileOverrides = Partial<
   Pick<AuthUser, 'full_name' | 'preferred_language' | 'gn_division_id' | 'avatar' | 'main_crop' | 'assigned_officer' | 'nic_reference' | 'designation'>
 >;
 
-function buildUser(session: BackendSession, phone: string, hints: ProfileOverrides = {}): AuthUser {
+function buildUser(session: Omit<BackendSession, 'token'>, phone: string, hints: ProfileOverrides = {}): AuthUser {
   const dsId = toUiDs(session.ds_id);
   const ds = findDSDivision(dsId);
   const saved = readJson<ProfileOverrides>('local', `nova_live_profile:${phone}`, {});
@@ -137,8 +144,13 @@ function buildUser(session: BackendSession, phone: string, hints: ProfileOverrid
   return {
     id: `live-${session.role}-${phone}`,
     role: session.role,
+    // A name edited on this device wins, then the name stored in users.name,
+    // then the name just typed at sign-up; the masked number is the last resort.
     full_name:
-      saved.full_name ?? hints.full_name ?? (officer ? `Officer · ${ds?.name ?? session.ds_id}` : `Farmer ··${phone.slice(-4)}`),
+      present(saved.full_name) ??
+      present(session.name) ??
+      present(hints.full_name) ??
+      (officer ? `Officer · ${ds?.name ?? session.ds_id}` : `Farmer ··${phone.slice(-4)}`),
     reference_id: officer ? `OFF-${session.ds_id}` : `FARM-${session.ds_id}-${phone.slice(-4)}`,
     preferred_language: saved.preferred_language ?? hints.preferred_language ?? uiLang(),
     district_id: ds?.district_id ?? '',
@@ -220,6 +232,7 @@ interface BackendWeather extends BackendRisk {
     weather_code: number | null;
   };
   hourly_72h: BackendHour[];
+  daily?: Array<{ date: string; temp_max_c: number; temp_min_c: number }>;
   history_summary: {
     historical_72h_avg_rain_mm: number | null;
     forecast_72h_rain_mm: number | null;
@@ -557,6 +570,31 @@ async function loadFarmerReports(http: LiveHttp): Promise<DamageReport[]> {
     })
   );
   return results.filter((r): r is DamageReport => r !== null);
+}
+
+/** Native one-hour series for the public district weather widget (no spray window or risk fields). */
+function toHourlyWeather(raw: BackendWeather): HourlyWeather {
+  return {
+    ds_division_id: toUiDs(raw.ds_id),
+    source: raw.source,
+    observed_at: raw.current.observed_at,
+    current: {
+      temp_c: raw.current.temp_c,
+      humidity_pct: raw.current.humidity_pct,
+      rain_mm: raw.current.rain_mm,
+      wind_kmh: raw.current.wind_kmh,
+      condition: condition(raw.current.weather_code),
+    },
+    hourly: raw.hourly_72h.map(({ time, temp_c, humidity_pct, rain_mm, rain_prob_pct, wind_kmh }) => ({
+      time,
+      temp_c,
+      humidity_pct,
+      rain_mm,
+      rain_prob_pct,
+      wind_kmh,
+    })),
+    daily: (raw.daily ?? []).map(({ date, temp_max_c, temp_min_c }) => ({ date, temp_max_c, temp_min_c })),
+  };
 }
 
 async function loadWeather(http: LiveHttp, backendDs: string) {
@@ -1153,9 +1191,24 @@ export async function liveRoute(
       }
     }
     case 'GET /api/auth/me': {
-      // No /me route: restore the stored user, then prove the token with a cheap authorised read.
       const user = requireUser();
-      await http(user.role === 'officer' ? '/api/officer/supply-demand' : '/api/impact/me');
+      let me: Omit<BackendSession, 'token'>;
+      try {
+        me = await http<Omit<BackendSession, 'token'>>('/api/auth/me');
+      } catch (err) {
+        // An older backend without /me: prove the token with a cheap authorised read instead.
+        if (!(err instanceof DemoApiError) || (err.status !== 404 && err.status !== 405)) throw err;
+        await http(user.role === 'officer' ? '/api/officer/supply-demand' : '/api/impact/me');
+        return { user };
+      }
+      // Adopt users.name unless a name was edited on this device.
+      const savedName = present(readJson<ProfileOverrides>('local', `nova_live_profile:${user.phone}`, {}).full_name);
+      const serverName = present(me.name);
+      if (!savedName && serverName && serverName !== user.full_name) {
+        const refreshed = { ...user, full_name: serverName };
+        setCurrentUser(refreshed);
+        return { user: refreshed };
+      }
       return { user };
     }
     case 'POST /api/auth/logout':
@@ -1180,6 +1233,10 @@ export async function liveRoute(
     case 'GET /api/weather': {
       const weather = await loadWeather(http, toBackendDs(url.searchParams.get('ds_division') ?? 'bulathsinhala'));
       return toWeather(weather.raw, weather.spray);
+    }
+    case 'GET /api/weather/hourly': {
+      const dsId = toBackendDs(url.searchParams.get('ds_division') ?? 'bulathsinhala');
+      return toHourlyWeather(await http<BackendWeather>(`/api/weather/${dsId}`));
     }
 
     // --- farmer
@@ -1248,6 +1305,10 @@ export async function liveRoute(
     case 'POST /api/crop-explorer':
       // The backend guide is farmer-only; visitors and officers get the labelled demo guide.
       return currentUser?.role === 'farmer' ? cropExplorer(http, body) : demoRequest(path, method, body, null);
+
+    // Floating assistant: live Gemini with a backend fallback reply (public, no JWT needed).
+    case 'POST /api/ai/chat':
+      return http('/api/ai/chat', post(body));
 
     // --- demo-only: no backend route exists
     case 'POST /api/ai/assistant':

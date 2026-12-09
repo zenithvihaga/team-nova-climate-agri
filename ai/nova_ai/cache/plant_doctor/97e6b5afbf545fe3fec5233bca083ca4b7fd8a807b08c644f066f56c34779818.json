@@ -1,0 +1,12 @@
+{
+  "disease_id": "tomato_bacterial_wilt",
+  "confidence": 0.95,
+  "rain_warning": "Heavy rain is expected over the next two days. Ensure drainage channels are clear to prevent water from pooling, as excess water spreads soil-borne diseases rapidly.",
+  "treatment_steps": [
+    "Uproot wilted plants carefully along with surrounding root-zone soil and remove them from the field to stop soil contamination.",
+    "Avoid flooding irrigation across rows, as moving soil water spreads bacteria rapidly to healthy plants.",
+    "Clean pruning and digging tools after handling infected beds and avoid replanting tomato, potato, chilli, or brinjal in the same bed.",
+    "Rotate the plot with non-host crops such as maize, legumes, or leafy greens, and consult your local Agriculture Instructor about resistant rootstocks or soil solarization."
+  ],
+  "is_fallback": false
+}

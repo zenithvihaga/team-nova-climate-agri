@@ -41,6 +41,7 @@ BACKEND_MODULES = [
     "backend.routes.features",
     "backend.routes.alerts",
     "backend.routes.ai_features",
+    "backend.routes.ai_chat",
     "backend.routes.plots",
     "backend.routes.todos",
     "backend.routes.officer",

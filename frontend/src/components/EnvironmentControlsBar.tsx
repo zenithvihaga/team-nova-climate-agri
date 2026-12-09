@@ -1,5 +1,6 @@
 /** @jsxImportSource ../i18n/auto */
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Clock,
@@ -38,9 +39,13 @@ const CROP_ITEMS: Array<{
   { id: 'potato', label: 'Potato', sinhala: 'අර්තාපල්' },
 ];
 
+/** Width of the Demo Mode Environment popover (26rem). */
+const DEMO_PANEL_WIDTH = 416;
+
 export const EnvironmentControlsBar: React.FC<{
   compact?: boolean;
-  variant?: 'inline' | 'edge';
+  /** 'demo' renders an Environment button (plus popover / mobile sheet) for the Demo Mode bar. */
+  variant?: 'inline' | 'edge' | 'demo';
   defaultCollapsed?: boolean;
   mobileOffsetClass?: string;
 }> = ({
@@ -73,7 +78,15 @@ export const EnvironmentControlsBar: React.FC<{
   const [edgeRightOpen, setEdgeRightOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [edgeUnlocked, setEdgeUnlocked] = useState(!defaultCollapsed);
+  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
+  const [demoAlignLeft, setDemoAlignLeft] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const demoTriggerRef = useRef<HTMLButtonElement>(null);
+  const demoPanelOpenRef = useRef(false);
+
+  useEffect(() => {
+    demoPanelOpenRef.current = demoPanelOpen;
+  }, [demoPanelOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,12 +94,17 @@ export const EnvironmentControlsBar: React.FC<{
         setEdgeLeftOpen(false);
         setEdgeRightOpen(false);
         setMobileSheetOpen(false);
+        if (demoPanelOpenRef.current) {
+          setDemoPanelOpen(false);
+          demoTriggerRef.current?.focus();
+        }
       }
     };
     const onOutside = (e: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setEdgeLeftOpen(false);
         setEdgeRightOpen(false);
+        setDemoPanelOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -257,6 +275,114 @@ export const EnvironmentControlsBar: React.FC<{
       )}
     </AnimatePresence>
   );
+
+  if (variant === 'demo') {
+    // Phones get the full-screen sheet; wider screens get a popover anchored to the button.
+    const toggleDemoPanel = () => {
+      if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 640px)').matches) {
+        setDemoPanelOpen(false);
+        setMobileSheetOpen(true);
+        return;
+      }
+      const rect = demoTriggerRef.current?.getBoundingClientRect();
+      // Open rightwards when the button sits too far left for a right-aligned panel.
+      if (rect) setDemoAlignLeft(rect.right < DEMO_PANEL_WIDTH + 24);
+      setDemoPanelOpen((v) => !v);
+    };
+    const closeDemoPanel = () => {
+      setDemoPanelOpen(false);
+      demoTriggerRef.current?.focus();
+    };
+    const active = demoPanelOpen || mobileSheetOpen;
+
+    return (
+      <div ref={containerRef} className="no-print relative">
+        <button
+          ref={demoTriggerRef}
+          type="button"
+          onClick={toggleDemoPanel}
+          aria-expanded={active}
+          aria-haspopup="dialog"
+          title="Living Environment controls (visual simulation)"
+          className={`inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 font-semibold transition ${
+            active
+              ? 'border-[#83B85C]/70 bg-[#168B61]/30 text-[#F4F2E8]'
+              : 'border-white/20 bg-white/10 text-[#F4F2E8] hover:bg-white/20'
+          }`}
+        >
+          <SlidersHorizontal className="h-3 w-3 text-[#83B85C]" />
+          <span>Environment</span>
+        </button>
+
+        <AnimatePresence>
+          {demoPanelOpen && (
+            <motion.div
+              role="dialog"
+              aria-label="Living Environment controls"
+              initial={minimalMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }}
+              animate={minimalMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+              exit={minimalMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+              transition={NOVA_SPRINGS.popover}
+              className={`nova-env-panel absolute top-full z-[60] mt-2 hidden w-[min(26rem,calc(100vw_-_2rem))] space-y-3 rounded-2xl border p-3.5 text-xs sm:block ${
+                demoAlignLeft ? 'left-0 origin-top-left' : 'right-0 origin-top-right'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-display text-sm font-bold">Living Environment</p>
+                  <p className="text-[11px] text-[#F4F2E8]/65">
+                    {environmentSource === 'auto' ? 'Automatic (clock)' : 'Visual Simulation'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeDemoPanel}
+                  aria-label="Close environment controls"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-white/10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <GlassDropdown label="Crop" value={crop} options={cropOptions} onChange={(v) => setCrop(v as CropTheme, true)} compact />
+                <GlassDropdown label="Season" value={season} options={seasonOptions} onChange={(v) => setSeason(v as AgriSeason, true)} align="right" compact />
+                <GlassDropdown
+                  label="Growth stage"
+                  value={growthStage}
+                  options={growthOptions}
+                  onChange={(v) => setGrowthStage(v as 'seedling' | 'vegetative' | 'mature')}
+                  compact
+                />
+                <GlassDropdown label="Weather" value={weather} options={weatherOptions} onChange={(v) => setWeather(v as WeatherCondition, true)} align="right" compact />
+                <GlassDropdown label="Time" value={timeOfDay} options={timeOptions} onChange={(v) => setTimeOfDay(v as TimeOfDay, true)} compact />
+                <GlassDropdown label="Motion" value={motionMode} options={motionOptions} onChange={(v) => setMotionMode(v as MotionMode)} align="right" compact />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <ThemeSwitcher compact />
+                {environmentSource === 'manual_simulation' && (
+                  <button
+                    type="button"
+                    onClick={resetToAutoEnvironment}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#75B9D4]/45 bg-[#75B9D4]/15 px-3 text-xs font-medium hover:bg-[#75B9D4]/25"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Return to automatic</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] leading-snug text-[#F4F2E8]/60">SIMULATED visuals — not a forecast or alert.</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* The demo bar blurs its backdrop, which would trap a fixed sheet inside it: render on <body>. */}
+        {typeof document !== 'undefined' &&
+          createPortal(<div className="nova-light-adapt">{renderMobileSheet()}</div>, document.body)}
+      </div>
+    );
+  }
 
   if (variant === 'edge') {
     if (!edgeUnlocked) {
