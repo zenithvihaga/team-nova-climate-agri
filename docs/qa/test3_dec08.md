@@ -1,6 +1,8 @@
 # Test #3 & Final QA Report — Day 3 (Dec 8, 2026)
 
-> **Update (evening, Dec 8):** Test #3 was run as a **dry run only**. No real SMS was sent. Results are in [section 7](#7-test-3-execution-record-dec-8-2026-evening). Sections 1-6 are the 14:56 readiness snapshot and have not been revised.
+> **Update (Dec 9, 2026 — 10:50 +05:30):** Merged latest `origin/dev` (`479d694`), refreshed all 12 fallback weather files for Dec 9, re-verified local Test #3 E2E + full backend suite (**647 passed, 0 skipped**), and recorded results in [section 8](#8-test-3-re-verification--sms-table-dec-9-2026-1050-0530). Sections 1-6 remain the Dec 8 14:56 snapshot.
+>
+> **Update (evening, Dec 8):** Test #3 was run as a **dry run only** on Twilio (1 `KAL-BUL` handset verified later via Notify.lk). Results are in [section 7](#7-test-3-execution-record-dec-8-2026-evening).
 
 **Lead / Recorder:** Member 4 (Data / QA / Pitch)  
 **Branch / Latest Verified Commit:** `feature/data-qa-pitch` / `db9088e` (synced with `origin/dev` `3cb3a77`)  
@@ -170,3 +172,40 @@ Commit `0b21663` added Notify.lk as a selectable SMS provider. The team operator
 | Handset delivery (T2) | **PASS, 1 handset** | Message confirmed received on the `KAL-BUL` handset |
 
 Scope: one real recipient in one DS division. This run did not cover `KAL-AGA` delivery or a real-handset `ANU-THA` cross-zone check; the dry run in 7.2 remains the evidence that other divisions are excluded. No phone numbers, sender IDs or API keys are recorded here.
+
+---
+
+## 8. Test #3 Re-Verification & SMS Table (Dec 9, 2026 — 10:50 +05:30)
+
+**Verification Commit Base:** `479d694` (`origin/dev` merged cleanly into `feature/data-qa-pitch`; includes `e21f466`, `0b21663`, `9ee85ad`, `0442df7`, `8cc074f`, `07981e5`, `479d694`)  
+**Physical 3-Phone Twilio Status:** **Pending Physical Twilio Run / Dry-Run Verified** *(Twilio 3-phone physical test stayed blocked by Twilio `[0x07]` per Section 7.1; only 1 `KAL-BUL` handset was verified via Notify.lk on Dec 8 evening per Section 7.6; `KAL-AGA` + `ANU-THA` 3-handset physical check remains open).*  
+**Live Deployment URL Status:** **None deployed yet** — `Dockerfile` / `.dockerignore` and Notify.lk integration exist on `dev`, with no live Cloud Run or Firebase Hosting URL provisioned yet.
+
+### 8.1 Dec 9 Data, Weather Freshness & Automated Suite Results
+
+| Check | Exact Result | Details / Timestamps |
+| :--- | :--- | :--- |
+| **`fetch_fallback_weather.py`** | **12 / 12 PASS** | `current.observed_at = 2026-12-09T10:45:00+05:30`, `78` contiguous hourly entries per DS, `5` daily entries; valid under `6h` `STALE_TTL_S` until **`2026-12-09T16:45:00+05:30`** |
+| **`python data/scripts/validate_data.py`** | **PASS (0 errors)** | `24` JSON files checked, `0` errors, `6` warnings (4 `soil_zone` `needs_check` + 2 soil-vision budget hints) |
+| **`pytest backend/tests -q`** | **647 passed, 0 failed, 0 skipped** | Run (`229.93s`) with `AI_MODE=cache`, `NOVA_SKIP_DOTENV=1`, `NOVA_AI_TEST_PATH=ai`, `NOVA_AI_TEST_DATA=data`, `NOVA_M4_FALLBACK_DIR=data/fallback` (all 12 M4 fallback files pass `test_weather_fallback_wp3.py`) |
+
+### 8.2 Local Test #3 E2E Verification (`TestClient`, Dec 9, Offline Fallback + `DEMO_MODE=1`, `SMS_DRY_RUN=1`)
+
+Executed in-process against `backend/main.py` using a fresh temporary SQLite DB (`migrations 002–018`), seeded with `backend.manage seed-demo` (`24` farmers, `46` plots from `data/sample_farmers.json`), with offline weather automatically falling back to the Dec 9 `10:45+05:30` `data/fallback/weather_*.json` files:
+
+| Flow / Assertion | Result | Observed Evidence |
+| :--- | :---: | :--- |
+| **Officer Zone-Lock** (`POST /api/auth/officer-claim`) | **PASS** | `KAL-BUL` (`AGRI-KAL-BUL-2026`) → `201`; `KAL-AGA` (`AGRI-KAL-AGA-2026`) → `201`; duplicate `KAL-BUL` → **`403 DS_ALREADY_CLAIMED`** |
+| **Flood Simulation** (`POST /api/demo/simulate-flood`) | **PASS** | All 4 Kalutara DS **RED** (`KAL-BUL` **92% / ETA 6h**, `KAL-AGA` 88%, `KAL-PAL` 84%, `KAL-BER` 81%); `automatic_dispatch: false` |
+| **SMS Cooldown** (`POST /api/alerts/send` repeat) | **PASS** | Repeat dispatch on `KAL-BUL` → **`429 SMS_COOLDOWN`** |
+| **Farmer PWA Loop** (`todos` → `todo-complete` `{task_id}` → `/api/impact/me`) | **PASS** | Farmer 1 (`+94700000001`, 2 plots: `2.5 + 1.0` ac) → **`3.5` acres protected**: **`14,000.0 L` water · `52.5 kg` fertilizer · `Rs. 15,750.0` · `8.75 kWh` · `161.7 kg CO2e`** |
+| **SOS Relief Queue** (`POST /api/damage-report` → `officer/dashboard`) | **PASS** | Farmer 2 (`+94700000002`, `KAL-AGA`) `report_id=1` (`assessment_status=unavailable`, `urgency=None`) visible in `KAL-AGA` `relief_queue` (`1`) and excluded from `KAL-BUL` (`0`) |
+| **Non-Destructive Reset** (`POST /api/demo/reset`) | **PASS** | `reset: true`, accounts/impact/reports/cooldowns preserved |
+
+### 8.3 Dry-Run SMS Geo-Filter Leak Table (Dec 9 Local Run)
+
+| Dispatch Officer | Target DS (`ds_id`) | Spoofed Body `ds_id` | Status / Encoding | Recipients | `ANU-THA` Control SMS | Physical SMS Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `AGRI-KAL-BUL-2026` | `KAL-BUL` | `ANU-THA` (ignored) | `dry_run` / `UCS-2` (`si`) | **2** (`#1`, `#16`) | **0** | Pending Physical Twilio Run / Dry-Run Verified *(Dec 8 Notify.lk 1-handset verified in 7.6)* |
+| `AGRI-KAL-AGA-2026` | `KAL-AGA` | `ANU-THA` (ignored) | `dry_run` / `UCS-2` (`ta`) | **2** (`#2`, `#3`) | **0** | Pending Physical Twilio Run / Dry-Run Verified |
+| `AGRI-ANU-THA-2026` | `ANU-THA` | — | No dispatch (`GET /api/officer/dashboard`) | **0** (`total_dispatches=0`) | **0 (PASS — 0 Leak)** | Verified excluded |
