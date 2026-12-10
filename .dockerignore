@@ -1,0 +1,27 @@
+# Allowlist: nothing enters the build context unless re-included here.
+**
+
+!backend/**
+!ai/nova_ai/**
+!data/*.json
+!data/fallback/*.json
+
+# Never ship secrets, local state or test material, even from allowed folders.
+**/.env
+**/.env.*
+**/*.env
+data/officer_codes*.json
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.log
+**/__pycache__
+**/*.pyc
+**/.venv
+**/venv
+**/.pytest_cache
+backend/uploads
+backend/tests
+backend/qa
+backend/docs
+backend/*.md

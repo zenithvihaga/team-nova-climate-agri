@@ -1,0 +1,10 @@
+{
+  "headline": "Drought Warning: {risk_pct}% risk of dry weather expected in {eta_hours} hours",
+  "action_steps": [
+    "Conserve water and schedule crop irrigation during the cooler evening hours.",
+    "Apply organic mulch around tomato plants to reduce soil moisture loss.",
+    "Check and clean irrigation channels to ensure efficient water distribution."
+  ],
+  "sms_text": "Drought Alert: {risk_pct}% risk of dry weather in {eta_hours} hours. Please conserve water and mulch your paddy and tomato crops to save moisture.",
+  "is_fallback": false
+}

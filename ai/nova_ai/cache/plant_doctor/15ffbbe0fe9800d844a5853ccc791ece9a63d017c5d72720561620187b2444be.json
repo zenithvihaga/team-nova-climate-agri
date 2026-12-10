@@ -1,0 +1,12 @@
+{
+  "disease_id": "tomato_late_blight",
+  "confidence": 0.95,
+  "rain_warning": "With heavy rain highly likely over the next two days, there is a very high risk of the blight spreading rapidly. Please clear all drainage paths immediately to prevent water pooling and do not apply any foliar sprays as they will wash away in the heavy downpours.",
+  "treatment_steps": [
+    "Prune and safely destroy infected leaves and rot-affected fruits away from your field.",
+    "Stake tomato plants and clear surrounding weeds to improve airflow so foliage dries quickly.",
+    "Ensure all drainage channels are completely clear so rainwater does not pool around plant bases.",
+    "Consult your local Agriculture Instructor (AI) for safe, DOA-approved protective treatments once a dry window is assured."
+  ],
+  "is_fallback": false
+}

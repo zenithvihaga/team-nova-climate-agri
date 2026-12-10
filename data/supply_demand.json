@@ -1,0 +1,405 @@
+{
+  "demo_data": true,
+  "meta": {
+    "version": "1.2",
+    "updated": "2026-12-08",
+    "demo_data": true,
+    "synthetic_dataset": true,
+    "season": "maha_2026_27",
+    "scope": "Synthetic pilot farmer network only (demo_data: true). NOT official DS or national production statistics.",
+    "disclaimer": "Synthetic demo values for the 12-DS pilot: cultivated_acres and demand_kg are illustrative scenarios, and yield_kg_per_acre values are provisional team assumptions (needs_check), not official DOA/DCS census statistics. Classification (+/-10%) and Zero-Waste Salvage matching are proposed_pending_approval.",
+    "yield_basis": "assumption",
+    "yield_status": "needs_check",
+    "units": {
+      "cultivated_acres": "acres",
+      "yield_kg_per_acre": "kg_per_acre",
+      "supply_kg": "kg",
+      "demand_kg": "kg",
+      "balance_kg": "kg",
+      "qty_kg": "kg",
+      "distance_km": "km_straight_line_haversine"
+    },
+    "classification_thresholds": {
+      "surplus_min_ratio": 0.10,
+      "deficit_max_ratio": -0.10,
+      "formula": "balance_kg / demand_kg; >= 0.10 => surplus, <= -0.10 => deficit, else balanced (if demand_kg == 0: surplus if balance_kg > 0 else balanced)",
+      "policy_status": "proposed_pending_approval"
+    },
+    "formulas": {
+      "supply_kg": "round(cultivated_acres * yield_kg_per_acre)",
+      "balance_kg": "supply_kg - demand_kg",
+      "status": "surplus if balance_kg/demand_kg >= 0.10, deficit if <= -0.10, else balanced"
+    },
+    "salvage_allocation_rules": {
+      "method": "Zero-Waste Salvage greedy nearest-surplus matching",
+      "description": "For each crop, deficits are matched deterministically to the nearest surplus DS division ranked by straight-line haversine distance (km) computed from data/ds_divisions.json lat/lon.",
+      "not_included": ["market_prices", "transport_cost", "road_distance", "environmental_impact"],
+      "policy_status": "proposed_pending_approval"
+    },
+    "transfer_rule": "Zero-Waste Salvage: per crop, each deficit DS is matched to the nearest surplus DS (straight-line km from ds_divisions.json lat/lon).",
+    "backend_alignment": "Synced Dec 8 with GET /api/officer/supply-demand (backend/routes/officer.py + backend/crop_balance.py); GET /api/officer/dashboard remains focused on own-DS risk/relief telemetry."
+  },
+  "entries": [
+    {
+      "ds_id": "KAL-BUL",
+      "district": "Kalutara",
+      "crop_id": "paddy",
+      "cultivated_acres": 40,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 72000,
+      "demand_kg": 95000,
+      "balance_kg": -23000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "KAL-AGA",
+      "district": "Kalutara",
+      "crop_id": "paddy",
+      "cultivated_acres": 30,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 54000,
+      "demand_kg": 70000,
+      "balance_kg": -16000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "KAL-PAL",
+      "district": "Kalutara",
+      "crop_id": "paddy",
+      "cultivated_acres": 35,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 63000,
+      "demand_kg": 60000,
+      "balance_kg": 3000,
+      "status": "balanced"
+    },
+    {
+      "ds_id": "KAL-BER",
+      "district": "Kalutara",
+      "crop_id": "paddy",
+      "cultivated_acres": 20,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 36000,
+      "demand_kg": 55000,
+      "balance_kg": -19000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "ANU-NUW",
+      "district": "Anuradhapura",
+      "crop_id": "paddy",
+      "cultivated_acres": 120,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 216000,
+      "demand_kg": 150000,
+      "balance_kg": 66000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-NUW",
+      "district": "Anuradhapura",
+      "crop_id": "chilli",
+      "cultivated_acres": 15,
+      "yield_kg_per_acre": 4000,
+      "supply_kg": 60000,
+      "demand_kg": 45000,
+      "balance_kg": 15000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-KEK",
+      "district": "Anuradhapura",
+      "crop_id": "paddy",
+      "cultivated_acres": 100,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 180000,
+      "demand_kg": 120000,
+      "balance_kg": 60000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-KEK",
+      "district": "Anuradhapura",
+      "crop_id": "tomato",
+      "cultivated_acres": 10,
+      "yield_kg_per_acre": 6000,
+      "supply_kg": 60000,
+      "demand_kg": 70000,
+      "balance_kg": -10000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "ANU-THA",
+      "district": "Anuradhapura",
+      "crop_id": "paddy",
+      "cultivated_acres": 110,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 198000,
+      "demand_kg": 140000,
+      "balance_kg": 58000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-THA",
+      "district": "Anuradhapura",
+      "crop_id": "tomato",
+      "cultivated_acres": 12,
+      "yield_kg_per_acre": 6000,
+      "supply_kg": 72000,
+      "demand_kg": 60000,
+      "balance_kg": 12000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-THA",
+      "district": "Anuradhapura",
+      "crop_id": "chilli",
+      "cultivated_acres": 18,
+      "yield_kg_per_acre": 4000,
+      "supply_kg": 72000,
+      "demand_kg": 50000,
+      "balance_kg": 22000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-MED",
+      "district": "Anuradhapura",
+      "crop_id": "paddy",
+      "cultivated_acres": 90,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 162000,
+      "demand_kg": 130000,
+      "balance_kg": 32000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "ANU-MED",
+      "district": "Anuradhapura",
+      "crop_id": "chilli",
+      "cultivated_acres": 12,
+      "yield_kg_per_acre": 4000,
+      "supply_kg": 48000,
+      "demand_kg": 60000,
+      "balance_kg": -12000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "NUE-NUE",
+      "district": "Nuwara Eliya",
+      "crop_id": "potato",
+      "cultivated_acres": 25,
+      "yield_kg_per_acre": 6500,
+      "supply_kg": 162500,
+      "demand_kg": 120000,
+      "balance_kg": 42500,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "NUE-NUE",
+      "district": "Nuwara Eliya",
+      "crop_id": "carrot",
+      "cultivated_acres": 20,
+      "yield_kg_per_acre": 8000,
+      "supply_kg": 160000,
+      "demand_kg": 110000,
+      "balance_kg": 50000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "NUE-WAL",
+      "district": "Nuwara Eliya",
+      "crop_id": "potato",
+      "cultivated_acres": 30,
+      "yield_kg_per_acre": 6500,
+      "supply_kg": 195000,
+      "demand_kg": 150000,
+      "balance_kg": 45000,
+      "status": "surplus"
+    },
+    {
+      "ds_id": "NUE-WAL",
+      "district": "Nuwara Eliya",
+      "crop_id": "tomato",
+      "cultivated_acres": 15,
+      "yield_kg_per_acre": 6000,
+      "supply_kg": 90000,
+      "demand_kg": 85000,
+      "balance_kg": 5000,
+      "status": "balanced"
+    },
+    {
+      "ds_id": "NUE-HAN",
+      "district": "Nuwara Eliya",
+      "crop_id": "tomato",
+      "cultivated_acres": 18,
+      "yield_kg_per_acre": 6000,
+      "supply_kg": 108000,
+      "demand_kg": 100000,
+      "balance_kg": 8000,
+      "status": "balanced"
+    },
+    {
+      "ds_id": "NUE-HAN",
+      "district": "Nuwara Eliya",
+      "crop_id": "carrot",
+      "cultivated_acres": 15,
+      "yield_kg_per_acre": 8000,
+      "supply_kg": 120000,
+      "demand_kg": 125000,
+      "balance_kg": -5000,
+      "status": "balanced"
+    },
+    {
+      "ds_id": "NUE-HAN",
+      "district": "Nuwara Eliya",
+      "crop_id": "paddy",
+      "cultivated_acres": 10,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 18000,
+      "demand_kg": 20000,
+      "balance_kg": -2000,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "NUE-KOT",
+      "district": "Nuwara Eliya",
+      "crop_id": "paddy",
+      "cultivated_acres": 12,
+      "yield_kg_per_acre": 1800,
+      "supply_kg": 21600,
+      "demand_kg": 25000,
+      "balance_kg": -3400,
+      "status": "deficit"
+    },
+    {
+      "ds_id": "NUE-KOT",
+      "district": "Nuwara Eliya",
+      "crop_id": "tomato",
+      "cultivated_acres": 10,
+      "yield_kg_per_acre": 6000,
+      "supply_kg": 60000,
+      "demand_kg": 70000,
+      "balance_kg": -10000,
+      "status": "deficit"
+    }
+  ],
+  "crop_totals": [
+    {
+      "crop_id": "paddy",
+      "supply_kg": 1020600,
+      "demand_kg": 865000,
+      "balance_kg": 155600,
+      "status": "surplus"
+    },
+    {
+      "crop_id": "chilli",
+      "supply_kg": 180000,
+      "demand_kg": 155000,
+      "balance_kg": 25000,
+      "status": "surplus"
+    },
+    {
+      "crop_id": "tomato",
+      "supply_kg": 390000,
+      "demand_kg": 385000,
+      "balance_kg": 5000,
+      "status": "balanced"
+    },
+    {
+      "crop_id": "carrot",
+      "supply_kg": 280000,
+      "demand_kg": 235000,
+      "balance_kg": 45000,
+      "status": "surplus"
+    },
+    {
+      "crop_id": "potato",
+      "supply_kg": 357500,
+      "demand_kg": 270000,
+      "balance_kg": 87500,
+      "status": "surplus"
+    }
+  ],
+  "transfer_suggestions": [
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-KEK",
+      "to_ds_id": "KAL-BUL",
+      "qty_kg": 23000,
+      "straight_line_km": 164.5
+    },
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-KEK",
+      "to_ds_id": "KAL-BER",
+      "qty_kg": 19000,
+      "straight_line_km": 187.5
+    },
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-KEK",
+      "to_ds_id": "KAL-AGA",
+      "qty_kg": 16000,
+      "straight_line_km": 180.0
+    },
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-KEK",
+      "to_ds_id": "NUE-KOT",
+      "qty_kg": 2000,
+      "straight_line_km": 114.0
+    },
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-THA",
+      "to_ds_id": "NUE-KOT",
+      "qty_kg": 1400,
+      "straight_line_km": 128.6
+    },
+    {
+      "crop_id": "paddy",
+      "from_ds_id": "ANU-THA",
+      "to_ds_id": "NUE-HAN",
+      "qty_kg": 2000,
+      "straight_line_km": 125.0
+    },
+    {
+      "crop_id": "chilli",
+      "from_ds_id": "ANU-NUW",
+      "to_ds_id": "ANU-MED",
+      "qty_kg": 12000,
+      "straight_line_km": 22.8
+    },
+    {
+      "crop_id": "tomato",
+      "from_ds_id": "ANU-THA",
+      "to_ds_id": "ANU-KEK",
+      "qty_kg": 10000,
+      "straight_line_km": 34.1
+    },
+    {
+      "crop_id": "tomato",
+      "from_ds_id": "ANU-THA",
+      "to_ds_id": "NUE-KOT",
+      "qty_kg": 2000,
+      "straight_line_km": 128.6
+    }
+  ],
+  "district_summary": [
+    {"district": "Kalutara", "crop_id": "paddy", "week": "2026-W49", "supply_t": 225.0, "demand_t": 280.0, "balance_t": -55.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "chilli", "week": "2026-W49", "supply_t": 0.0, "demand_t": 28.0, "balance_t": -28.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "tomato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 45.0, "balance_t": -45.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "carrot", "week": "2026-W49", "supply_t": 0.0, "demand_t": 35.0, "balance_t": -35.0, "status": "deficit"},
+    {"district": "Kalutara", "crop_id": "potato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 52.0, "balance_t": -52.0, "status": "deficit"},
+    {"district": "Anuradhapura", "crop_id": "paddy", "week": "2026-W49", "supply_t": 756.0, "demand_t": 540.0, "balance_t": 216.0, "status": "surplus"},
+    {"district": "Anuradhapura", "crop_id": "chilli", "week": "2026-W49", "supply_t": 180.0, "demand_t": 155.0, "balance_t": 25.0, "status": "surplus"},
+    {"district": "Anuradhapura", "crop_id": "tomato", "week": "2026-W49", "supply_t": 132.0, "demand_t": 130.0, "balance_t": 2.0, "status": "balanced"},
+    {"district": "Anuradhapura", "crop_id": "carrot", "week": "2026-W49", "supply_t": 0.0, "demand_t": 22.0, "balance_t": -22.0, "status": "deficit"},
+    {"district": "Anuradhapura", "crop_id": "potato", "week": "2026-W49", "supply_t": 0.0, "demand_t": 30.0, "balance_t": -30.0, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "paddy", "week": "2026-W49", "supply_t": 39.6, "demand_t": 45.0, "balance_t": -5.4, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "chilli", "week": "2026-W49", "supply_t": 0.0, "demand_t": 18.0, "balance_t": -18.0, "status": "deficit"},
+    {"district": "Nuwara Eliya", "crop_id": "tomato", "week": "2026-W49", "supply_t": 258.0, "demand_t": 255.0, "balance_t": 3.0, "status": "balanced"},
+    {"district": "Nuwara Eliya", "crop_id": "carrot", "week": "2026-W49", "supply_t": 280.0, "demand_t": 235.0, "balance_t": 45.0, "status": "surplus"},
+    {"district": "Nuwara Eliya", "crop_id": "potato", "week": "2026-W49", "supply_t": 357.5, "demand_t": 270.0, "balance_t": 87.5, "status": "surplus"}
+  ]
+}

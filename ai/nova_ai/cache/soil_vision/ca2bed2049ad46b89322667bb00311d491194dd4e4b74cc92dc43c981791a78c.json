@@ -1,0 +1,31 @@
+{
+  "soil_type": "reddish_brown_earth",
+  "top_crops": [
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 95,
+      "reason": "මනාව ජලය බැසයන රතු-දුඹුරු පස මිරිස් වගාව සඳහා ඉතාමත් යෝග්‍ය වේ."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 85,
+      "reason": "තක්කාලි වගාව සඳහා මෙම පසෙහි ඇති ජලවහන හැකියාව සහ සාරවත් බව හිතකර වේ."
+    },
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 50,
+      "reason": "මෙම ගොඩබිම් රතු-දුඹුරු පසෙහි වී වගාව සඳහා අතිරේක ජල සැපයුමක් අවශ්‍ය වේ."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 15,
+      "reason": "කැරට් වගාව සඳහා වියළි කලාපීය දේශගුණය උෂ්ණත්වය වැඩි බැවින් නොගැලපේ."
+    },
+    {
+      "crop_id": "potato",
+      "suitability_pct": 10,
+      "reason": "අර්තාපල් වගාවට සිසිල් දේශගුණයක් අවශ්‍ය වන බැවින් මෙම උණුසුම් කලාපයට සුදුසු නොවේ."
+    }
+  ],
+  "is_fallback": false
+}

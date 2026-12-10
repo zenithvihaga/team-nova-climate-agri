@@ -1,0 +1,14 @@
+{
+  "disease_id": "carrot_leaf_blight",
+  "confidence": 0.95,
+  "rain_warning": "Heavy rain is expected over the next two days. Ensure drainage channels are clear and delay any spraying until the weather dries.",
+  "treatment_steps": [
+    "Remove and safely destroy severely infected foliage to reduce the spread of disease.",
+    "Clear crop debris completely from the field after harvest.",
+    "Maintain raised beds with good drainage to prevent waterlogging around plant roots.",
+    "Avoid dense planting to allow air to flow freely through the canopy.",
+    "Water plants at the soil level in the morning rather than using overhead watering in the evening.",
+    "Consult your local Agriculture Instructor if the condition spreads rapidly across your field."
+  ],
+  "is_fallback": false
+}

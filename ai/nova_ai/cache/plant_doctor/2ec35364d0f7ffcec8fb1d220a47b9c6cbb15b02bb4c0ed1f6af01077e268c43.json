@@ -1,0 +1,12 @@
+{
+  "disease_id": "unknown",
+  "confidence": 0.0,
+  "rain_warning": "Heavy rain is expected over the next two days, so ensure proper drainage channels are clear to avoid standing water.",
+  "treatment_steps": [
+    "Carefully inspect your field for any affected plants and isolate them if necessary.",
+    "Ensure good field drainage so that rainwater flows away smoothly without waterlogging plant roots.",
+    "Avoid applying any sprays or fertilizers right before or during heavy rain.",
+    "Consult your local Agriculture Instructor for an accurate diagnosis and recommended field practices."
+  ],
+  "is_fallback": false
+}

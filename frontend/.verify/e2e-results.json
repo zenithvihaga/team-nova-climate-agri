@@ -1,0 +1,297 @@
+[
+  {
+    "name": "01 homepage loads with identity headline",
+    "ok": false,
+    "detail": "locator.waitFor: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "02 purpose, goal, vision, mission present",
+    "ok": false,
+    "detail": "locator.waitFor: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "03 crop rows visibly move",
+    "ok": true,
+    "detail": "38.9% of sampled field pixels changed in 0.6s"
+  },
+  {
+    "name": "04 wind, rain and storm are distinct",
+    "ok": false,
+    "detail": "locator.scrollIntoViewIfNeeded: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "05 time of day transitions and automatic mode",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "06 light theme is independent of a night environment",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "11 rapid theme switching stays stable",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "42 theme persists after reload",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "17 Sinhala and Tamil render without raw keys",
+    "ok": false,
+    "detail": "locator.waitFor: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "16 crop selection changes the environment",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "rapid weather, crop, language and theme changes stay stable",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "usable on a slow connection and after going offline",
+    "ok": true,
+    "detail": "headline visible after 2.1s at 6 Mbps / 150ms; navigation and task completion work offline once loaded"
+  },
+  {
+    "name": "18 farmer registration",
+    "ok": false,
+    "detail": "locator.fill: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "19 duplicate normalised phone is rejected",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "20/21 invalid then valid credentials",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "31 invalid officer code grants nothing",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "13 farmer greeting uses the signed-in name",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "23 session and profile changes persist after refresh",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "43 form data survives theme and language changes",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "24/25 plot editing with additional crops",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "26 task completion",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "27 curated Plant Doctor demonstration",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "29 SOS report submission",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "36 assistant opens, answers and closes inside the viewport",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "38 browser back returns to the previous tab",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "30 officer demo sign-in and dashboard",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "32/33 farmer report reaches the right officer, untriaged",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "34 SMS preview and dry run",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "35 map and analytics render",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "14/15 simulated flood warning is labelled and sends nothing",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "text contrast in Light mode across portals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "text contrast in Dark mode across portals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 320px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 360px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 390px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 430px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 768px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 1024px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "39 no horizontal overflow at 1280px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "C1 landscape photographs load and are visible",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "C2 automatic playback advances, pause holds",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C3 previous, next, direct selection and rapid changes",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C4 pointer motion responds and never blocks controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "C5 menus open on hover, close on Escape and outside click",
+    "ok": false,
+    "detail": "locator.hover: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C6 menus work from the keyboard and navigate",
+    "ok": false,
+    "detail": "locator.focus: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C7 scroll entrances replay in both directions without hiding content",
+    "ok": false,
+    "detail": "page.evaluate: TypeError: Cannot read properties of null (reading 'getAttribute')"
+  },
+  {
+    "name": "C8 brand returns home; browser back and forward work",
+    "ok": false,
+    "detail": "locator.click: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C9 language drawer keeps typed values and route",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "C10 mobile navigation drawer",
+    "ok": false,
+    "detail": "locator.tap: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C11 reduced motion: no autoplay, content static and visible",
+    "ok": false,
+    "detail": "locator.waitFor: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "C12 built app reloads offline with its photographs",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "C13 a second tab sees records saved by the first",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "28 soil vision and crop explorer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "37 dropdown opens, selects, closes by Escape and outside click",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "30 officer registration with a valid code",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "40 mobile bottom sheet and assistant stay inside the screen",
+    "ok": false,
+    "detail": "locator.tap: Timeout 9000ms exceeded."
+  },
+  {
+    "name": "41 reduced motion stops the animation",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "45 no uncaught page or console errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "44 external hosts attempted (all blocked)",
+    "ok": true,
+    "detail": "tile.openstreetmap.org"
+  }
+]

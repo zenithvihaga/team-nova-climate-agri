@@ -1,0 +1,31 @@
+{
+  "soil_type": "red_yellow_podzolic",
+  "top_crops": [
+    {
+      "crop_id": "potato",
+      "suitability_pct": 95,
+      "reason": "නුවරඑළිය දේශගුණයට සහ රතු කහ පොඩ්සොලික් පසට ඉතාමත් සුදුසු බෝගයකි."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 90,
+      "reason": "තෙතමනය සහිත බුරුල් පසෙහි ඉතා සරුවට වැවෙන සිසිල් දේශගුණයට හිතකර බෝගයකි."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 75,
+      "reason": "පසෙහි හොඳින් ජලය බැසයන බැවින් වගා කළ හැකි අතර දිලීර රෝගවලින් ආරක්ෂා කරගත යුතුය."
+    },
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 50,
+      "reason": "සිසිල් දේශගුණය නිසා අස්වැන්න තරමක් අඩුවිය හැකි නමුත් වගා කළ හැකිය."
+    },
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 30,
+      "reason": "කඳුකර උස්බිම්වල ජලය රඳවා තැබීම අපහසු බැවින් මෙම පස වී වගාවට එතරම් සුදුසු නොවේ."
+    }
+  ],
+  "is_fallback": false
+}

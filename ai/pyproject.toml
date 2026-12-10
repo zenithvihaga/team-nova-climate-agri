@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nova_ai"
+version = "0.1.0"
+description = "Team Nova AI agents and schemas for Sri Lankan climate, disaster, and crop protection."
+requires-python = ">=3.11"
+dependencies = [
+    "google-genai",
+    "google-adk",
+    "pydantic>=2.0",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nova_ai*"]

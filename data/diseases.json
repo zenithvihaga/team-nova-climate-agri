@@ -1,0 +1,130 @@
+{
+  "meta": {
+    "version": "1.0",
+    "updated": "2026-12-06",
+    "safety_policy": "General DOA-style integrated pest and disease management guidance only. Specific chemical dosages and brand names are intentionally omitted; farmers should consult their local Agriculture Instructor (AI) or Agrarian Service Centre (ASC) before applying agrochemicals.",
+    "source": "Department of Agriculture (DOA) Sri Lanka — RRDI, FCRDI, and HORDI Crop Protection Advisories"
+  },
+  "diseases": [
+    {
+      "disease_id": "paddy_blast",
+      "crop_id": "paddy",
+      "name_si": "වී කොළ පාළු රෝගය (බ්ලාස්ට්)",
+      "name_ta": "நெல் குலை நோய் (பிளாஸ்ட்)",
+      "name_en": "Paddy Blast (Leaf & Neck Blast)",
+      "symptoms": "Spindle-shaped spots with grey-white centers and reddish-brown margins on leaves; dark brown lesions on nodes and panicle neck causing grain breakage or empty white panicles.",
+      "general_treatment": [
+        "Avoid excessive nitrogen (urea) top-dressing and split fertilizer applications according to DOA leaf colour chart guidance.",
+        "Maintain proper field water management and avoid prolonged moisture stress or dense overcrowded planting.",
+        "Remove and destroy severely infected straw and stubble after harvest, and select DOA-recommended blast-resistant paddy varieties for the next season.",
+        "If infection threatens panicle emergence during dry weather windows, consult your local Agriculture Instructor (AI) for DOA-approved fungicide selection and never spray ahead of rain."
+      ],
+      "rain_sensitive": true
+    },
+    {
+      "disease_id": "paddy_bacterial_leaf_blight",
+      "crop_id": "paddy",
+      "name_si": "වී බැක්ටීරියා කොළ අංගමාරය",
+      "name_ta": "நெல் பாக்டீரியா இலை கருகல் நோய்",
+      "name_en": "Paddy Bacterial Leaf Blight",
+      "symptoms": "Water-soaked yellow-to-orange stripes starting from leaf tips or margins with wavy edges that turn dry and greyish-white; sudden wilting (kresek) in young seedlings.",
+      "general_treatment": [
+        "Drain excess standing water from affected paddy bays temporarily and avoid field-to-field water flow from infected plots.",
+        "Reduce or delay nitrogen fertilizer application until plants recover and keep field bunds free of host weeds.",
+        "Use certified disease-free seed and DOA-recommended tolerant varieties in flood-prone tracts.",
+        "Consult your local Agrarian Service Centre officer before applying any bactericide/copper-based protection, and avoid foliar operations during rain or strong wind."
+      ],
+      "rain_sensitive": true
+    },
+    {
+      "disease_id": "chilli_leaf_curl",
+      "crop_id": "chilli",
+      "name_si": "මිරිස් කොළ කොඩවීමේ රෝගය",
+      "name_ta": "மிளகாய் இலை சுருட்டு நோய்",
+      "name_en": "Chilli Leaf Curl Complex",
+      "symptoms": "Upward or downward curling and puckering of young leaves, thickened leaf veins, shortened internodes, stunted plants, and flower drop caused by thrips, mites, and whitefly-transmitted viruses.",
+      "general_treatment": [
+        "Uproot and safely dispose of severely virus-stunted plants early to prevent spread to healthy plants.",
+        "Control sap-sucking vectors (thrips, mites, whiteflies) using yellow/blue sticky traps, clean nursery netting, and proper weed sanitation around borders.",
+        "Avoid excess nitrogen fertilization and maintain steady soil moisture without waterlogging.",
+        "Seek guidance from your local Agriculture Instructor (AI) for DOA-recommended vector management if pest pressure remains high."
+      ],
+      "rain_sensitive": false
+    },
+    {
+      "disease_id": "chilli_anthracnose",
+      "crop_id": "chilli",
+      "name_si": "මිරිස් ඇන්ත්‍රැක්නෝස් (කරල් කුණුවීම)",
+      "name_ta": "மிளகாய் பழ அழுகல் நோய் (ஆந்த்ராக்னோஸ்)",
+      "name_en": "Chilli Anthracnose (Fruit Rot & Dieback)",
+      "symptoms": "Sunken circular dark lesions with concentric rings of pink-to-black spore masses on ripening pods, leading to pod rot and dieback of tender branches during wet weather.",
+      "general_treatment": [
+        "Pick and remove all infected and rotting chilli pods immediately into a sealed bag rather than leaving them in the field.",
+        "Improve plant spacing, staking, and drainage so foliage dries quickly after morning dew or rain.",
+        "Use disease-free seed and practice crop rotation away from solanaceous crops for at least two seasons.",
+        "Do not apply foliar protective sprays when rain is forecast within 48 hours; consult your local AI for DOA-recommended options during a dry window."
+      ],
+      "rain_sensitive": true
+    },
+    {
+      "disease_id": "tomato_late_blight",
+      "crop_id": "tomato",
+      "name_si": "තක්කාලි පසු අංගමාරය",
+      "name_ta": "தக்காளி பின் இலை கருகல் நோய்",
+      "name_en": "Tomato Late Blight",
+      "symptoms": "Irregular dark water-soaked patches on leaves and stems with pale white fungal growth on leaf undersides during cool, humid weather; firm brown rot on green and ripe fruits.",
+      "general_treatment": [
+        "Prune and destroy heavily infected lower leaves and affected fruits away from the plot immediately.",
+        "Stake tomato plants, clear surrounding weeds for better airflow, and avoid overhead irrigation late in the day.",
+        "Clear drainage channels so rainwater does not pool around plant bases.",
+        "Wait for a confirmed rain-free window before any DOA-recommended protectant spray, and consult your local Agriculture Instructor for guidance."
+      ],
+      "rain_sensitive": true
+    },
+    {
+      "disease_id": "tomato_bacterial_wilt",
+      "crop_id": "tomato",
+      "name_si": "තක්කාලි බැක්ටීරියා මැලවීමේ රෝගය",
+      "name_ta": "தக்காளி பாக்டீரியா வாடல் நோய்",
+      "name_en": "Tomato Bacterial Wilt",
+      "symptoms": "Sudden wilting of green leaves starting at the upper shoots during warm midday hours without yellowing; brown discoloration inside the lower stem vascular ring when cut.",
+      "general_treatment": [
+        "Uproot wilted plants carefully along with surrounding root-zone soil and remove them from the field to stop soil contamination.",
+        "Avoid flooding irrigation across rows, as moving soil water spreads bacteria rapidly to healthy plants.",
+        "Clean pruning and digging tools after handling infected beds and avoid replanting tomato, potato, chilli, or brinjal in the same bed.",
+        "Rotate the plot with non-host crops (such as maize, legumes, or leafy greens) and consult your local AI about resistant rootstocks or soil solarization."
+      ],
+      "rain_sensitive": false
+    },
+    {
+      "disease_id": "carrot_leaf_blight",
+      "crop_id": "carrot",
+      "name_si": "කැරට් කොළ අංගමාරය",
+      "name_ta": "கரட் இலை கருகல் நோய்",
+      "name_en": "Carrot Alternaria Leaf Blight",
+      "symptoms": "Small dark brown-to-black spots with yellow halos starting on older outer leaves, merging until foliage turns brittle and collapses, reducing root size.",
+      "general_treatment": [
+        "Remove severely blighted outer foliage and clear crop debris completely after harvest.",
+        "Maintain raised beds with good drainage and avoid dense seeding that traps humidity in the canopy.",
+        "Water at the soil line in the morning rather than overhead watering in the evening.",
+        "Check the 48-hour forecast before any DOA-approved foliar spray and contact your local Agriculture Instructor if blight spreads rapidly."
+      ],
+      "rain_sensitive": true
+    },
+    {
+      "disease_id": "potato_late_blight",
+      "crop_id": "potato",
+      "name_si": "අර්තාපල් පසු අංගමාරය",
+      "name_ta": "உருளைக்கிழங்கு பின் இலை கருகல் நோய்",
+      "name_en": "Potato Late Blight",
+      "symptoms": "Dark brown-black water-soaked lesions on leaf tips and stems with whitish mold on undersides in misty or rainy weather; reddish-brown granular rot beneath tuber skin.",
+      "general_treatment": [
+        "Earth up ridges properly so soil covers developing tubers and blocks spores washed down by rain.",
+        "Remove and destroy infected haulms before harvest if canopy blight is severe so tubers are not contaminated.",
+        "Always plant DOA-certified disease-free seed tubers and ensure deep furrow drainage on sloping beds.",
+        "Never spray protectants right before heavy rain; wait for a safe dry window and follow local Agriculture Instructor recommendations."
+      ],
+      "rain_sensitive": true
+    }
+  ]
+}

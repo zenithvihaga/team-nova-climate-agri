@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "version": "1.2",
+    "updated": "2026-12-08",
+    "demo_data": true,
+    "unit_basis": "per_acre_protected_per_server_issued_task",
+    "backend_alignment": "Aligned with backend/impact.py EMISSIONS_AVOIDED_KG_CO2E_PER_ACRE = round(15 * 3 + 2.5 * 0.5, 1) = 46.2.",
+    "disclaimer": "Model-based prototype estimates per acre protected when a farmer confirms preventive action in the Farmer PWA (POST /api/todo-complete with server-issued task_id). Not field-measured values; values without a single primary Sri Lankan field measurement are transparently marked as assumptions."
+  },
+  "factors": {
+    "water_l": {
+      "value": 4000,
+      "unit": "litres",
+      "assumption": "Skipping one unnecessary irrigation cycle ahead of forecasted rain saves roughly 1 mm effective irrigation depth (~4,047 L/acre), conservatively rounded to 4,000 L/acre.",
+      "source": "FAO Irrigation Water Management Training Manual (1 mm rainfall/irrigation = 4,047 L/acre) — prototype assumption"
+    },
+    "fertilizer_kg": {
+      "value": 15,
+      "unit": "kg",
+      "assumption": "Deferring one top-dressing fertilizer/agrochemical application before >60% 48h heavy rain avoids runoff loss of roughly 15 kg/acre (based on typical DOA paddy/vegetable split top-dressing rates of 25-50 kg/acre).",
+      "source": "Department of Agriculture (DOA) Sri Lanka Fertilizer Recommendations (2013/2023) — conservative split-dose runoff assumption"
+    },
+    "money_rs": {
+      "value": 4500,
+      "unit": "lkr",
+      "assumption": "Avoided cost of one wasted fertilizer/spray application plus pumping fuel/labour per acre (15 kg fertilizer + spray/pump labour saved).",
+      "source": "DOA Sri Lanka Cost of Cultivation of Agricultural Crops (Yala/Maha) — illustrative 2026 LKR assumption"
+    },
+    "energy_kwh": {
+      "value": 2.5,
+      "unit": "kwh",
+      "assumption": "Avoided electrical/diesel-equivalent pumping energy for one skipped shallow-well or low-lift irrigation event (~2.5 kWh/acre).",
+      "source": "Standard agricultural small-pump energy calculation (1.5 kW pump running ~1.7 hrs/acre = ~2.5 kWh) — prototype assumption"
+    },
+    "co2e_kg": {
+      "value": 46.2,
+      "unit": "kg_co2e",
+      "assumption": "Avoided embodied manufacturing and direct N2O field emissions from 15 kg nitrogen-rich fertilizer runoff (3.0 kg CO2e/kg synthetic fertilizer) plus pumping energy (2.5 kWh x 0.5 kg CO2e/kWh grid factor = 1.25 kg CO2e; 45.0 + 1.25 = 46.25, rounded to 46.2 kg CO2e/acre).",
+      "source": "IPCC 2006/2019 Refinement Guidelines & FAO synthetic fertilizer emission factors; grid factor assumption (0.5 kg CO2e/kWh) aligned with CLAUDE.md Rule 4 and backend/impact.py",
+      "calculation": "round(15 * 3.0 + 2.5 * 0.5, 1) = round(46.25, 1) = 46.2 (exact match to backend/impact.py)",
+      "status": "aligned_model_estimate",
+      "note": "Model estimate (not measured). Grid emission factor (0.5 kg CO2e/kWh conservative Sri Lanka thermal-mix assumption) should be pinned to an official PUCSL/SEA annual grid factor in Phase 2."
+    }
+  }
+}

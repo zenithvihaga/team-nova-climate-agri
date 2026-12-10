@@ -1,0 +1,31 @@
+{
+  "soil_type": "red_yellow_podzolic",
+  "top_crops": [
+    {
+      "crop_id": "potato",
+      "suitability_pct": 92,
+      "reason": "Thrives in cool highland climates with well-aerated soil."
+    },
+    {
+      "crop_id": "carrot",
+      "suitability_pct": 88,
+      "reason": "Grows exceptionally well in loose, friable highland soil."
+    },
+    {
+      "crop_id": "tomato",
+      "suitability_pct": 75,
+      "reason": "Suitable for well-drained upland soils in cooler regions."
+    },
+    {
+      "crop_id": "chilli",
+      "suitability_pct": 60,
+      "reason": "Prefers warmer areas but can yield modestly with care."
+    },
+    {
+      "crop_id": "paddy",
+      "suitability_pct": 35,
+      "reason": "Requires flooded flat fields, which is unsuitable for loose upland soil."
+    }
+  ],
+  "is_fallback": false
+}

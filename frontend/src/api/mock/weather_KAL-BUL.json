@@ -1,0 +1,631 @@
+{
+  "status": "ok",
+  "data": {
+    "demo_data": true,
+    "ds_id": "KAL-BUL",
+    "district": "Kalutara",
+    "name_si": "බුලත්සිංහල",
+    "name_ta": "புளத்சிங்கள",
+    "name_en": "Bulathsinhala",
+    "current": {
+      "observed_at": "2026-12-06T15:00:00+05:30",
+      "temp_c": 27.4,
+      "humidity_pct": 86,
+      "rain_mm": 6.4,
+      "wind_kmh": 14.2,
+      "weather_code": 63,
+      "condition": "Moderate rain"
+    },
+    "hourly_72h": [
+      {
+        "time": "2026-12-06T16:00:00+05:30",
+        "temp_c": 27.0,
+        "humidity_pct": 88,
+        "rain_mm": 5.2,
+        "rain_prob_pct": 75,
+        "wind_kmh": 14.5
+      },
+      {
+        "time": "2026-12-06T17:00:00+05:30",
+        "temp_c": 26.5,
+        "humidity_pct": 90,
+        "rain_mm": 7.8,
+        "rain_prob_pct": 82,
+        "wind_kmh": 15.0
+      },
+      {
+        "time": "2026-12-06T18:00:00+05:30",
+        "temp_c": 25.9,
+        "humidity_pct": 91,
+        "rain_mm": 9.4,
+        "rain_prob_pct": 85,
+        "wind_kmh": 16.2
+      },
+      {
+        "time": "2026-12-06T19:00:00+05:30",
+        "temp_c": 25.4,
+        "humidity_pct": 92,
+        "rain_mm": 6.1,
+        "rain_prob_pct": 78,
+        "wind_kmh": 14.0
+      },
+      {
+        "time": "2026-12-06T20:00:00+05:30",
+        "temp_c": 25.0,
+        "humidity_pct": 93,
+        "rain_mm": 3.5,
+        "rain_prob_pct": 68,
+        "wind_kmh": 12.4
+      },
+      {
+        "time": "2026-12-06T21:00:00+05:30",
+        "temp_c": 24.8,
+        "humidity_pct": 93,
+        "rain_mm": 2.1,
+        "rain_prob_pct": 55,
+        "wind_kmh": 11.2
+      },
+      {
+        "time": "2026-12-06T22:00:00+05:30",
+        "temp_c": 24.6,
+        "humidity_pct": 92,
+        "rain_mm": 1.4,
+        "rain_prob_pct": 48,
+        "wind_kmh": 10.5
+      },
+      {
+        "time": "2026-12-06T23:00:00+05:30",
+        "temp_c": 24.4,
+        "humidity_pct": 92,
+        "rain_mm": 0.8,
+        "rain_prob_pct": 42,
+        "wind_kmh": 9.8
+      },
+      {
+        "time": "2026-12-07T00:00:00+05:30",
+        "temp_c": 24.2,
+        "humidity_pct": 91,
+        "rain_mm": 1.2,
+        "rain_prob_pct": 45,
+        "wind_kmh": 10.0
+      },
+      {
+        "time": "2026-12-07T01:00:00+05:30",
+        "temp_c": 24.0,
+        "humidity_pct": 91,
+        "rain_mm": 2.4,
+        "rain_prob_pct": 52,
+        "wind_kmh": 11.1
+      },
+      {
+        "time": "2026-12-07T02:00:00+05:30",
+        "temp_c": 23.9,
+        "humidity_pct": 92,
+        "rain_mm": 4.6,
+        "rain_prob_pct": 64,
+        "wind_kmh": 12.6
+      },
+      {
+        "time": "2026-12-07T03:00:00+05:30",
+        "temp_c": 23.8,
+        "humidity_pct": 93,
+        "rain_mm": 8.9,
+        "rain_prob_pct": 76,
+        "wind_kmh": 14.8
+      },
+      {
+        "time": "2026-12-07T04:00:00+05:30",
+        "temp_c": 23.7,
+        "humidity_pct": 94,
+        "rain_mm": 14.2,
+        "rain_prob_pct": 88,
+        "wind_kmh": 17.5
+      },
+      {
+        "time": "2026-12-07T05:00:00+05:30",
+        "temp_c": 23.6,
+        "humidity_pct": 94,
+        "rain_mm": 16.8,
+        "rain_prob_pct": 90,
+        "wind_kmh": 18.2
+      },
+      {
+        "time": "2026-12-07T06:00:00+05:30",
+        "temp_c": 23.8,
+        "humidity_pct": 93,
+        "rain_mm": 12.0,
+        "rain_prob_pct": 84,
+        "wind_kmh": 16.4
+      },
+      {
+        "time": "2026-12-07T07:00:00+05:30",
+        "temp_c": 24.3,
+        "humidity_pct": 90,
+        "rain_mm": 6.5,
+        "rain_prob_pct": 72,
+        "wind_kmh": 14.1
+      },
+      {
+        "time": "2026-12-07T08:00:00+05:30",
+        "temp_c": 25.1,
+        "humidity_pct": 87,
+        "rain_mm": 3.0,
+        "rain_prob_pct": 58,
+        "wind_kmh": 12.5
+      },
+      {
+        "time": "2026-12-07T09:00:00+05:30",
+        "temp_c": 26.2,
+        "humidity_pct": 83,
+        "rain_mm": 0.9,
+        "rain_prob_pct": 38,
+        "wind_kmh": 11.0
+      },
+      {
+        "time": "2026-12-07T10:00:00+05:30",
+        "temp_c": 27.3,
+        "humidity_pct": 79,
+        "rain_mm": 0.2,
+        "rain_prob_pct": 24,
+        "wind_kmh": 10.2
+      },
+      {
+        "time": "2026-12-07T11:00:00+05:30",
+        "temp_c": 28.4,
+        "humidity_pct": 76,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 18,
+        "wind_kmh": 9.8
+      },
+      {
+        "time": "2026-12-07T12:00:00+05:30",
+        "temp_c": 29.1,
+        "humidity_pct": 74,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 9.5
+      },
+      {
+        "time": "2026-12-07T13:00:00+05:30",
+        "temp_c": 29.4,
+        "humidity_pct": 73,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 20,
+        "wind_kmh": 10.1
+      },
+      {
+        "time": "2026-12-07T14:00:00+05:30",
+        "temp_c": 29.0,
+        "humidity_pct": 75,
+        "rain_mm": 0.4,
+        "rain_prob_pct": 30,
+        "wind_kmh": 11.4
+      },
+      {
+        "time": "2026-12-07T15:00:00+05:30",
+        "temp_c": 28.2,
+        "humidity_pct": 79,
+        "rain_mm": 1.8,
+        "rain_prob_pct": 46,
+        "wind_kmh": 12.8
+      },
+      {
+        "time": "2026-12-07T16:00:00+05:30",
+        "temp_c": 27.4,
+        "humidity_pct": 84,
+        "rain_mm": 4.2,
+        "rain_prob_pct": 62,
+        "wind_kmh": 13.6
+      },
+      {
+        "time": "2026-12-07T17:00:00+05:30",
+        "temp_c": 26.6,
+        "humidity_pct": 88,
+        "rain_mm": 5.8,
+        "rain_prob_pct": 70,
+        "wind_kmh": 14.0
+      },
+      {
+        "time": "2026-12-07T18:00:00+05:30",
+        "temp_c": 25.9,
+        "humidity_pct": 90,
+        "rain_mm": 4.0,
+        "rain_prob_pct": 65,
+        "wind_kmh": 13.2
+      },
+      {
+        "time": "2026-12-07T19:00:00+05:30",
+        "temp_c": 25.4,
+        "humidity_pct": 91,
+        "rain_mm": 2.2,
+        "rain_prob_pct": 52,
+        "wind_kmh": 11.5
+      },
+      {
+        "time": "2026-12-07T20:00:00+05:30",
+        "temp_c": 25.0,
+        "humidity_pct": 91,
+        "rain_mm": 1.0,
+        "rain_prob_pct": 40,
+        "wind_kmh": 10.4
+      },
+      {
+        "time": "2026-12-07T21:00:00+05:30",
+        "temp_c": 24.7,
+        "humidity_pct": 91,
+        "rain_mm": 0.4,
+        "rain_prob_pct": 32,
+        "wind_kmh": 9.6
+      },
+      {
+        "time": "2026-12-07T22:00:00+05:30",
+        "temp_c": 24.5,
+        "humidity_pct": 90,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 22,
+        "wind_kmh": 9.0
+      },
+      {
+        "time": "2026-12-07T23:00:00+05:30",
+        "temp_c": 24.3,
+        "humidity_pct": 90,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 18,
+        "wind_kmh": 8.6
+      },
+      {
+        "time": "2026-12-08T00:00:00+05:30",
+        "temp_c": 24.1,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 8.4
+      },
+      {
+        "time": "2026-12-08T01:00:00+05:30",
+        "temp_c": 24.0,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 15,
+        "wind_kmh": 8.2
+      },
+      {
+        "time": "2026-12-08T02:00:00+05:30",
+        "temp_c": 23.9,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 14,
+        "wind_kmh": 8.0
+      },
+      {
+        "time": "2026-12-08T03:00:00+05:30",
+        "temp_c": 23.8,
+        "humidity_pct": 88,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 15,
+        "wind_kmh": 8.1
+      },
+      {
+        "time": "2026-12-08T04:00:00+05:30",
+        "temp_c": 23.7,
+        "humidity_pct": 88,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 8.3
+      },
+      {
+        "time": "2026-12-08T05:00:00+05:30",
+        "temp_c": 23.6,
+        "humidity_pct": 88,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 8.5
+      },
+      {
+        "time": "2026-12-08T06:00:00+05:30",
+        "temp_c": 24.0,
+        "humidity_pct": 86,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 14,
+        "wind_kmh": 8.8
+      },
+      {
+        "time": "2026-12-08T07:00:00+05:30",
+        "temp_c": 25.0,
+        "humidity_pct": 82,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 12,
+        "wind_kmh": 9.2
+      },
+      {
+        "time": "2026-12-08T08:00:00+05:30",
+        "temp_c": 26.4,
+        "humidity_pct": 77,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 10,
+        "wind_kmh": 9.6
+      },
+      {
+        "time": "2026-12-08T09:00:00+05:30",
+        "temp_c": 27.6,
+        "humidity_pct": 73,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 10,
+        "wind_kmh": 9.9
+      },
+      {
+        "time": "2026-12-08T10:00:00+05:30",
+        "temp_c": 28.5,
+        "humidity_pct": 70,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 12,
+        "wind_kmh": 10.2
+      },
+      {
+        "time": "2026-12-08T11:00:00+05:30",
+        "temp_c": 29.2,
+        "humidity_pct": 68,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 14,
+        "wind_kmh": 10.5
+      },
+      {
+        "time": "2026-12-08T12:00:00+05:30",
+        "temp_c": 29.6,
+        "humidity_pct": 67,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 18,
+        "wind_kmh": 11.0
+      },
+      {
+        "time": "2026-12-08T13:00:00+05:30",
+        "temp_c": 29.5,
+        "humidity_pct": 69,
+        "rain_mm": 0.2,
+        "rain_prob_pct": 25,
+        "wind_kmh": 11.8
+      },
+      {
+        "time": "2026-12-08T14:00:00+05:30",
+        "temp_c": 28.9,
+        "humidity_pct": 72,
+        "rain_mm": 0.6,
+        "rain_prob_pct": 34,
+        "wind_kmh": 12.2
+      },
+      {
+        "time": "2026-12-08T15:00:00+05:30",
+        "temp_c": 28.1,
+        "humidity_pct": 77,
+        "rain_mm": 1.9,
+        "rain_prob_pct": 48,
+        "wind_kmh": 12.6
+      },
+      {
+        "time": "2026-12-08T16:00:00+05:30",
+        "temp_c": 27.3,
+        "humidity_pct": 82,
+        "rain_mm": 3.4,
+        "rain_prob_pct": 58,
+        "wind_kmh": 13.0
+      },
+      {
+        "time": "2026-12-08T17:00:00+05:30",
+        "temp_c": 26.5,
+        "humidity_pct": 86,
+        "rain_mm": 4.1,
+        "rain_prob_pct": 64,
+        "wind_kmh": 13.4
+      },
+      {
+        "time": "2026-12-08T18:00:00+05:30",
+        "temp_c": 25.8,
+        "humidity_pct": 89,
+        "rain_mm": 2.8,
+        "rain_prob_pct": 56,
+        "wind_kmh": 12.1
+      },
+      {
+        "time": "2026-12-08T19:00:00+05:30",
+        "temp_c": 25.3,
+        "humidity_pct": 90,
+        "rain_mm": 1.5,
+        "rain_prob_pct": 44,
+        "wind_kmh": 10.8
+      },
+      {
+        "time": "2026-12-08T20:00:00+05:30",
+        "temp_c": 24.9,
+        "humidity_pct": 90,
+        "rain_mm": 0.8,
+        "rain_prob_pct": 36,
+        "wind_kmh": 10.0
+      },
+      {
+        "time": "2026-12-08T21:00:00+05:30",
+        "temp_c": 24.6,
+        "humidity_pct": 90,
+        "rain_mm": 0.3,
+        "rain_prob_pct": 28,
+        "wind_kmh": 9.4
+      },
+      {
+        "time": "2026-12-08T22:00:00+05:30",
+        "temp_c": 24.4,
+        "humidity_pct": 90,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 20,
+        "wind_kmh": 8.9
+      },
+      {
+        "time": "2026-12-08T23:00:00+05:30",
+        "temp_c": 24.2,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 18,
+        "wind_kmh": 8.5
+      },
+      {
+        "time": "2026-12-09T00:00:00+05:30",
+        "temp_c": 24.0,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 8.2
+      },
+      {
+        "time": "2026-12-09T01:00:00+05:30",
+        "temp_c": 23.9,
+        "humidity_pct": 89,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 8.0
+      },
+      {
+        "time": "2026-12-09T02:00:00+05:30",
+        "temp_c": 23.8,
+        "humidity_pct": 89,
+        "rain_mm": 0.2,
+        "rain_prob_pct": 22,
+        "wind_kmh": 8.3
+      },
+      {
+        "time": "2026-12-09T03:00:00+05:30",
+        "temp_c": 23.7,
+        "humidity_pct": 90,
+        "rain_mm": 0.5,
+        "rain_prob_pct": 28,
+        "wind_kmh": 8.7
+      },
+      {
+        "time": "2026-12-09T04:00:00+05:30",
+        "temp_c": 23.6,
+        "humidity_pct": 90,
+        "rain_mm": 0.9,
+        "rain_prob_pct": 34,
+        "wind_kmh": 9.1
+      },
+      {
+        "time": "2026-12-09T05:00:00+05:30",
+        "temp_c": 23.6,
+        "humidity_pct": 90,
+        "rain_mm": 1.1,
+        "rain_prob_pct": 38,
+        "wind_kmh": 9.4
+      },
+      {
+        "time": "2026-12-09T06:00:00+05:30",
+        "temp_c": 24.0,
+        "humidity_pct": 88,
+        "rain_mm": 0.7,
+        "rain_prob_pct": 32,
+        "wind_kmh": 9.6
+      },
+      {
+        "time": "2026-12-09T07:00:00+05:30",
+        "temp_c": 25.1,
+        "humidity_pct": 84,
+        "rain_mm": 0.2,
+        "rain_prob_pct": 22,
+        "wind_kmh": 9.9
+      },
+      {
+        "time": "2026-12-09T08:00:00+05:30",
+        "temp_c": 26.3,
+        "humidity_pct": 79,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 16,
+        "wind_kmh": 10.3
+      },
+      {
+        "time": "2026-12-09T09:00:00+05:30",
+        "temp_c": 27.5,
+        "humidity_pct": 75,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 14,
+        "wind_kmh": 10.6
+      },
+      {
+        "time": "2026-12-09T10:00:00+05:30",
+        "temp_c": 28.4,
+        "humidity_pct": 72,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 15,
+        "wind_kmh": 10.8
+      },
+      {
+        "time": "2026-12-09T11:00:00+05:30",
+        "temp_c": 29.1,
+        "humidity_pct": 70,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 18,
+        "wind_kmh": 11.1
+      },
+      {
+        "time": "2026-12-09T12:00:00+05:30",
+        "temp_c": 29.5,
+        "humidity_pct": 69,
+        "rain_mm": 0.0,
+        "rain_prob_pct": 20,
+        "wind_kmh": 11.5
+      },
+      {
+        "time": "2026-12-09T13:00:00+05:30",
+        "temp_c": 29.3,
+        "humidity_pct": 71,
+        "rain_mm": 0.4,
+        "rain_prob_pct": 28,
+        "wind_kmh": 12.0
+      },
+      {
+        "time": "2026-12-09T14:00:00+05:30",
+        "temp_c": 28.7,
+        "humidity_pct": 75,
+        "rain_mm": 1.2,
+        "rain_prob_pct": 40,
+        "wind_kmh": 12.5
+      },
+      {
+        "time": "2026-12-09T15:00:00+05:30",
+        "temp_c": 28.0,
+        "humidity_pct": 80,
+        "rain_mm": 2.6,
+        "rain_prob_pct": 52,
+        "wind_kmh": 13.0
+      }
+    ],
+    "history_summary": {
+      "years_analyzed": 10,
+      "baseline_period": "2016-2025 (December 1-15)",
+      "historical_72h_avg_rain_mm": 48.5,
+      "forecast_72h_rain_mm": 150.2,
+      "anomaly_pct": 210,
+      "max_historical_24h_rain_mm": 112.4,
+      "comparison_note": "Forecast 72-hour rainfall is significantly above the 10-year early-December average for Bulathsinhala.",
+      "history_is_illustrative": true
+    },
+    "risk_pct": 68,
+    "hazard": "heavy_rain",
+    "eta_hours": 14,
+    "alert": {
+      "level": "yellow",
+      "headline_si": "පැය 14ක් ඇතුළත තද වැසි අවදානමක් (68%)",
+      "headline_ta": "14 மணி நேரத்தில் கனமழை அபாயம் (68%)",
+      "headline_en": "Heavy rain risk expected within 14 hours (68%)",
+      "action_si": "අද පොහොර හෝ කෘමිනාශක ඉසීමෙන් වළකින්න. කුඹුරු සහ වගා බිම්වල ජල බැස යාමේ කාණු පිරිසිදු කරන්න.",
+      "action_ta": "இன்று உரம் அல்லது பூச்சிக்கொல்லி தெளிப்பதைத் தவிர்க்கவும். வயல் மற்றும் தோட்ட வடிகால் வாய்க்கால்களை சுத்தம் செய்யவும்.",
+      "action_en": "Avoid spraying fertilizer or pesticides today. Clear drainage channels around paddy and vegetable beds."
+    },
+    "source": "mock",
+    "risk_level": "yellow",
+    "human_alert_si": "පැය 14ක් ඇතුළත තද වැසි අවදානමක් (68%) අද පොහොර හෝ කෘමිනාශක ඉසීමෙන් වළකින්න. කුඹුරු සහ වගා බිම්වල ජල බැස යාමේ කාණු පිරිසිදු කරන්න.",
+    "human_alert_ta": "14 மணி நேரத்தில் கனமழை அபாயம் (68%) இன்று உரம் அல்லது பூச்சிக்கொல்லி தெளிப்பதைத் தவிர்க்கவும். வயல் மற்றும் தோட்ட வடிகால் வாய்க்கால்களை சுத்தம் செய்யவும்.",
+    "spray_window_48h": {
+      "is_safe_now": false,
+      "next_safe_start": "2026-12-08T06:00:00+05:30",
+      "next_safe_end": "2026-12-08T13:00:00+05:30",
+      "rule": "daylight 06:00-18:00, rain_mm == 0, rain_prob_pct < 30, wind_kmh < 15, at least 3 consecutive hours within the next 48h"
+    }
+  },
+  "error": null
+}

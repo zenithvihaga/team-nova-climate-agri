@@ -1,0 +1,12 @@
+{
+  "disease_id": "chilli_leaf_curl",
+  "confidence": 0.95,
+  "rain_warning": "Dry weather is expected over the next two days, which may increase the activity of sap-sucking pests like thrips and mites. Monitor your crops regularly.",
+  "treatment_steps": [
+    "Uproot and safely dispose of severely virus-stunted plants early to prevent spread to healthy plants.",
+    "Control sap-sucking vectors using yellow or blue sticky traps, clean nursery netting, and proper weed sanitation around borders.",
+    "Avoid excess nitrogen fertilization and maintain steady soil moisture without waterlogging.",
+    "Seek guidance from your local Agriculture Instructor (AI) for vector management if pest pressure remains high."
+  ],
+  "is_fallback": false
+}

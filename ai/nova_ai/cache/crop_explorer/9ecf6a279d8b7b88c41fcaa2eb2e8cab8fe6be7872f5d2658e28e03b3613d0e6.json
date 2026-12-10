@@ -1,0 +1,16 @@
+{
+  "crop": "maize",
+  "verified": false,
+  "guide": "ශ්‍රී ලංකාවේ වියළි හා අතරමැදි කලාපවල මහා කන්නයේ දී වර්ෂාපෝෂිතව ද යල කන්නයේ දී ජල සම්පාදනය යටතේ ද බඩඉරිඟු සාර්ථකව වගා කළ හැකිය. වගාව සඳහා හොඳින් හිරු එළිය ලැබෙන, ජලවහනය හොඳින් සිදුවන සාරවත් ලෝම පසක් හෝ රතු දුඹුරු පසක් වඩාත් සුදුසු වේ. බීජ සිටුවීමෙන් පසු වල් පැලෑටි පාලනය කිරීම සහ පසෙහි නිසි තෙතමනය පවත්වා ගැනීම වගාවේ මනා වර්ධනයට අත්‍යවශ්‍ය වේ. බඩඉරිඟු වගාවට සේනා දළඹුවා වැනි කෘමි හානි මෙන්ම විවිධ රෝග වැළඳීමේ අවදානමක් ඇති බැවින් ඒ පිළිබඳව සැලකිලිමත් විය යුතුය. කරල්වල බීජ තද කර බලන විට කිරි සහිත දියරයක් නොපැමිණීම සහ කරල් වටා ඇති කොපු වියළී දුඹුරු පැහැ වීම අස්වනු නෙළීමට සුදුසුම ලක්ෂණ වේ. පොහොර යෙදීම සහ රෝග පාලන ක්‍රම පිළිබඳ වැඩිදුර උපදෙස් සඳහා ප්‍රදේශයේ කෘෂිකර්ම උපදේශකතුමා හමුවන්න.",
+  "sources": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHPyMFyW-CeAR5hHWscoDn01vtwXW5_neyxa9TpLNazLT-F0X5MxKtMHZetJKIM-EiHvDLtvNPtW0BsYmTkwwyd2ZMk1UII73cMBIJfzTLDjAR1HAGQK6NWD_lSafhot1wpNKP8A2VvgU5U9aeN5IbEbogB2PvhxA==",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGRCfJslwfl3QbhonEarG-Ifotk7khmdwZYdpYhmu_KHMZfTvnmFge2CFaFSmbjt7a8drdcjesKASGrknrdIYMcAqOLfRrTeAWPrdwPkrtwoWRKKtaAgYJ5BxFWHFcrWAQQsNcun9Cl1rQcU4MGxs41IV4kez-z",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHhpPOg5paILoTivLAv6duYbUifNt8JqZnPtxLnNW_zTByBhi_jmhua-dbQ9CmJRrhCG14ahDHU0EdiU6fhHsqwY1a7ijTBxokkMS6-ZmRwBEIyB7Uga9gqul91IFwt0-pkMw==",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGQSoQNacxnvLja5hd_vG3PYBcSR_DTPeDRwFUO9pQP7Uq-n45rP2AaH0uwse4Sj_jcl3ACmlmKIo99p4MRUGGFzFlHuR6RV3Xy8Tst0Rw3P7VMEt7JnvoB0reA_KdB9A92Og2-HA==",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEAXKU0L-PLFD-J7PqGF6-nXwWH3wEcHJyZdX_ir2T0dQBvPTEj8egtQbgJi8iHfYn-hxd2GqJzmLi3idjR-Guvbm5YU5VbbcCeyA3iGBeU14Jwaop9iCKHlKOSAbbMbDWcNUA=",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHOwP5eT6tx6JviwP7PSKed_4BrNL_AISU0WMFifnGzr6Kp1V9j6jaBv0BaRcvon_x9QJFDeIhCi1uSAczqQ74UT3VoVhT3dftsFW5XYEPpvXON_x7ryZwA5I1Uu40QPFydAitJjW8=",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGZ91BtMLchkYm8yqDKOrG8HqSTXfnC2vLKzMNw3aA2tylIfJZL334nVvF5K_kZEv2hLTf1xQwQoepHEbP9J-pEzG1gi8RQigInFQRrAQTNP-yZ-vF6gSxIFVAaAruPbM-y8Gp9X76V13vzkfw0MaapfJSecEXYLgvm8beTLgCEVp1JFNlovIqRcJ1p9GW4ODJPOW7fEWEB9r1XHJrlQPOkPQ==",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEipJ-XD4Tf0_wlTuKRTBoOiPnbqtdwDxaJV_IGogqPZlYdjqGzIfOfbu4BLDkGMZS4Jzo6HPMag2Y35E8edA1WBhs5bxSHRWJLsuAykYrnqeeB0De2yc5spyaLt3Ng7hE8NL8zFEEvoxsw0qhMN9UjxryfFijLsMGjmA=="
+  ],
+  "is_fallback": false
+}

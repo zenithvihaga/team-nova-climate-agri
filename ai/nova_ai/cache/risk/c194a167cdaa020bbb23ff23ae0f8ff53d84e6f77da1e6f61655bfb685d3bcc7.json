@@ -1,0 +1,10 @@
+{
+  "headline": "Heavy Rain Warning for Paddy and Tomato Crops",
+  "action_steps": [
+    "Clear drainage channels to prevent waterlogging in fields.",
+    "Move harvested crops to dry and elevated storage.",
+    "Ensure personal safety and avoid working during active downpours."
+  ],
+  "sms_text": "Heavy rain warning! {risk_pct}% chance of heavy rain in {eta_hours} hours. Clear drains and protect your harvest.",
+  "is_fallback": false
+}

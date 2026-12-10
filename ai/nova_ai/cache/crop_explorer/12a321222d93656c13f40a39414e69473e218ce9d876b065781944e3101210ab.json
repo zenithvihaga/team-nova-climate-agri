@@ -1,0 +1,11 @@
+{
+  "crop": "maize",
+  "verified": false,
+  "guide": "Maize is mainly cultivated as a rain-fed crop during the Maha season in the dry and intermediate zones of Sri Lanka, though it can also be grown in the Yala season with proper irrigation. The crop grows best in well-drained, fertile soils, and it can also be cultivated on well-drained paddy lands. Prepare the land thoroughly and sow the seeds in rows at the onset of rains, ensuring proper weeding and regular watering during dry spells. Keep a close watch for common pests like the fall armyworm and diseases like leaf blight. Harvest the maize when the husks turn brown and dry, and the grains become firm and glassy. For specific advice on recommended local varieties and management practices, please contact your local Agriculture Instructor.",
+  "sources": [
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGSCFM27cj5uMlHOTO3UrCXS1izHN3vllUpJFbDPyxbESOgxETaSOZt3BRY-1Y9khMuOPNKkUCE3ND_vFnxS4AQ8eo--IM8uS_xZ98B_GsMQJr_phgkAY35QO0qmL8sy2LMTLYHYyVwHekfAn6nZ5oOa7CLKsq4SZTZJN8FLCU-njvNQ-URyExoiRfnsw5--CLbunF3KQe5vnyc11JSNQ4y",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHanCwDXO-N6GwMprqvUbgg7h9LRvqC7Z4Xy7NiLAbuLnXqUYOHt_O5D4srS9vXdk6IwF7BEKHJSPNM5YlRcLgKHbAwrC-aj77XFCjOdDlYQRDHZ1yXb4_Tz7GSmlthylLmag==",
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH6P4dcjMC8HD2AqwW3tnafYMa46hb_cxTSI-jswQFprjag7cAgPSsx_kBuqySdxZuowfE-ZDE2uqrSOx1wckoTfsVMtXIy0XwKnuovysLAiDmh3mhZ5tp8V8jopra9rQQipmUZgiOno9vWRayFfhyUpp6aV1yH2cUbOs23DIvC-LxZZKh3OENiflc9n8kTOBaHF-IzQoNP9A=="
+  ],
+  "is_fallback": false
+}

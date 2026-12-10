@@ -1,0 +1,18 @@
+{
+  "_note": "Hand-written generic fallback (no AI). One block per language; numbers are filled or computed by code.",
+  "si": {
+    "soil_type": "unknown",
+    "top_crops": [],
+    "is_fallback": true
+  },
+  "ta": {
+    "soil_type": "unknown",
+    "top_crops": [],
+    "is_fallback": true
+  },
+  "en": {
+    "soil_type": "unknown",
+    "top_crops": [],
+    "is_fallback": true
+  }
+}

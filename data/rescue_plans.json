@@ -1,0 +1,682 @@
+{
+  "demo_data": true,
+  "meta": {
+    "version": "1.2",
+    "updated": "2026-12-08",
+    "demo_data": true,
+    "purpose": "72h Pre-Disaster Rescue Plans (Doc 00 Farmer Portal) and offline fallback alerts for flood, drought, heavy rain, and disease.",
+    "fallback_alert_shape": "Each fallback_alert.{lang} maps to ai/nova_ai/schemas.py RiskAlertOut (headline, action_steps[3], sms_text, lang, is_fallback=true). sms_text = sms_template.format(risk_pct=..., eta_hours=...).",
+    "sms_rules": "One-way outbound advisory only (no Reply 1/2 webhook exists). Rendered SMS must be <= 96 UTF-16 units for Sinhala/Tamil, <= 159 GSM-7 units for English, and contain no raw 'mm' (same rules as RiskAlertOut & backend/sms.py).",
+    "safety_policy": "General DOA/DMC-aligned disaster preparedness guidance only. No chemical names or dosages. Farmers are advised to consult their Agriculture Instructor / AI Officer.",
+    "source": "Prepared following Sri Lanka Department of Agriculture (DOA) Agromet & Crop Protection standard disaster guidelines and Disaster Management Centre (DMC hotline 117) flood safety advisories.",
+    "review_status": "needs_expert_review",
+    "sign_off_required_by": [
+      "Technical Lead (M1)",
+      "Agronomic / DOA Subject-Matter Reviewer"
+    ],
+    "publishable_gate": "backend/rescue_plans.py marks publishable=false until meta.review_status is updated to 'approved' after Technical Lead & agronomic sign-off.",
+    "backend_alignment": "Synced Dec 8 with backend/rescue_plans.py, backend/flood_simulation.py (overlay check), and backend/routes/alerts.py (POST /api/alerts/send; two_way_status='not_enabled', confirmations use Farmer PWA To-Do Done and SOS)."
+  },
+  "plans": [
+    {
+      "plan_id": "rp_flood_paddy",
+      "hazard": "flood",
+      "applies_to_hazards": [
+        "flood",
+        "heavy_rain"
+      ],
+      "crop_ids": [
+        "paddy"
+      ],
+      "disease_ids": [],
+      "trigger": {
+        "min_risk_pct": 80,
+        "max_eta_hours": 72,
+        "auto_sms": true
+      },
+      "title_en": "72h flood rescue plan: paddy",
+      "title_si": "පැය 72 ගංවතුර ආරක්ෂක සැලැස්ම: වී",
+      "title_ta": "72 மணி நேர வெள்ள மீட்புத் திட்டம்: நெல்",
+      "timeline": [
+        {
+          "phase": "t_minus_72h",
+          "offset_hours": -72,
+          "text_en": "Clear field drainage canals and outlets, and check bunds for weak spots.",
+          "text_si": "කුඹුරේ ජලය බැස යන කාණු සහ පිටවාන් පිරිසිදු කර, නියරවල දුර්වල තැන් පරීක්ෂා කරන්න.",
+          "text_ta": "வயல் வடிகால் வாய்க்கால்கள் மற்றும் நீர் வெளியேறும் வழிகளை சுத்தம் செய்து, வரப்புகளில் பலவீனமான இடங்களைச் சரிபார்க்கவும்."
+        },
+        {
+          "phase": "t_minus_48h",
+          "offset_hours": -48,
+          "text_en": "Do not apply fertilizer or agrochemicals. If the crop is ready, harvest early and dry the grain on high ground.",
+          "text_si": "පොහොර හෝ කෘෂි රසායන යොදන්න එපා. අස්වැන්න නෙළීමට සූදානම් නම්, කලින් නෙළා වී උස් තැනක වියළන්න.",
+          "text_ta": "உரம் அல்லது வேளாண் இரசாயனங்களை இட வேண்டாம். பயிர் தயாராக இருந்தால், முன்கூட்டியே அறுவடை செய்து நெல்லை உயரமான இடத்தில் உலர்த்தவும்."
+        },
+        {
+          "phase": "t_minus_24h",
+          "offset_hours": -24,
+          "text_en": "Move seed paddy, fertilizer bags, chemicals and pumps to a safe, high place.",
+          "text_si": "බිත්තර වී, පොහොර මලු, රසායන ද්‍රව්‍ය සහ පොම්ප ආරක්ෂිත උස් ස්ථානයකට ගෙන යන්න.",
+          "text_ta": "விதை நெல், உர மூட்டைகள், இரசாயனங்கள் மற்றும் பம்புகளை பாதுகாப்பான உயரமான இடத்திற்கு மாற்றவும்."
+        },
+        {
+          "phase": "during",
+          "offset_hours": 0,
+          "text_en": "Stay out of flood water and fields. Follow Disaster Management Centre instructions (hotline 117).",
+          "text_si": "ගංවතුරට සහ කුඹුරුවලට ඇතුළු නොවන්න. ආපදා කළමනාකරණ මධ්‍යස්ථානයේ උපදෙස් පිළිපදින්න (ඇමතුම් අංකය 117).",
+          "text_ta": "வெள்ள நீரிலும் வயல்களிலும் இறங்க வேண்டாம். அனர்த்த முகாமைத்துவ நிலையத்தின் அறிவுறுத்தல்களைப் பின்பற்றவும் (அழைப்பு எண் 117)."
+        },
+        {
+          "phase": "after",
+          "offset_hours": 24,
+          "text_en": "When the water recedes, drain the field, photograph the damage and send a 1-tap SOS report in the Farmer App. Ask your Agriculture Instructor before re-fertilizing.",
+          "text_si": "ජලය බැස ගිය පසු කුඹුරෙන් ජලය ඉවත් කර, හානිය ඡායාරූප ගෙන Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න. නැවත පොහොර යෙදීමට පෙර කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
+          "text_ta": "நீர் வடிந்த பின் வயலில் உள்ள நீரை வெளியேற்றி, சேதத்தைப் புகைப்படம் எடுத்து Farmer App மூலம் 1-Tap SOS அறிக்கையை அனுப்பவும். மீண்டும் உரமிடும் முன் விவசாயப் போதனாசிரியரிடம் ஆலோசிக்கவும்."
+        }
+      ],
+      "fallback_alert": {
+        "si": {
+          "headline": "ගංවතුර අවදානම: ඔබේ කුඹුර ආරක්ෂා කරගන්න",
+          "action_steps": [
+            "කුඹුරේ කාණු සහ පිටවාන් පිරිසිදු කරන්න.",
+            "පොහොර හෝ කෘෂි රසායන යොදන්න එපා.",
+            "බිත්තර වී සහ පොහොර උස් තැනකට ගෙන යන්න."
+          ],
+          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කර පොහොර නවත්වන්න. App හි Done/SOS බලන්න"
+        },
+        "ta": {
+          "headline": "வெள்ள அபாயம்: உங்கள் வயலைப் பாதுகாக்கவும்",
+          "action_steps": [
+            "வயல் வடிகால்களை சுத்தம் செய்யவும்.",
+            "உரம் அல்லது இரசாயனங்களை இட வேண்டாம்.",
+            "விதை நெல் மற்றும் உரத்தை உயரமான இடத்திற்கு மாற்றவும்."
+          ],
+          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகால் சுத்தம் செய்க, உரம் இடாதீர். App Done/SOS"
+        },
+        "en": {
+          "headline": "Flood risk: protect your paddy field",
+          "action_steps": [
+            "Clear field drains and outlets.",
+            "Do not apply fertilizer or agrochemicals.",
+            "Move seed paddy and fertilizer to high ground."
+          ],
+          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Clear drains, pause fertilizer, move seed to high ground. Confirm in Farmer App."
+        }
+      },
+      "officer_actions_en": [
+        "Send geo-filtered SMS to affected DS/GN",
+        "Review HIGH relief reports first",
+        "Prepare claim slips for confirmed damage"
+      ]
+    },
+    {
+      "plan_id": "rp_flood_vegetable",
+      "hazard": "flood",
+      "applies_to_hazards": [
+        "flood",
+        "heavy_rain"
+      ],
+      "crop_ids": [
+        "chilli",
+        "tomato",
+        "carrot",
+        "potato"
+      ],
+      "disease_ids": [
+        "tomato_late_blight",
+        "potato_late_blight",
+        "tomato_bacterial_wilt"
+      ],
+      "trigger": {
+        "min_risk_pct": 80,
+        "max_eta_hours": 72,
+        "auto_sms": true
+      },
+      "title_en": "72h flood rescue plan: vegetables",
+      "title_si": "පැය 72 ගංවතුර ආරක්ෂක සැලැස්ම: එළවළු",
+      "title_ta": "72 மணி நேர வெள்ள மீட்புத் திட்டம்: காய்கறிகள்",
+      "timeline": [
+        {
+          "phase": "t_minus_72h",
+          "offset_hours": -72,
+          "text_en": "Open drains between beds and on slopes so water can flow out quickly.",
+          "text_si": "වතුර ඉක්මනින් බැස යන ලෙස පාත්ති අතර සහ බෑවුම්වල කාණු කපන්න.",
+          "text_ta": "நீர் விரைவாக வெளியேற பாத்திகளுக்கு இடையிலும் சரிவுகளிலும் வடிகால்களைத் திறக்கவும்."
+        },
+        {
+          "phase": "t_minus_48h",
+          "offset_hours": -48,
+          "text_en": "Harvest produce that is ready. Stake tomato and chilli plants and earth up potato rows.",
+          "text_si": "නෙළීමට සූදානම් අස්වැන්න නෙළන්න. තක්කාලි සහ මිරිස් පැළවලට ආධාරක දී, අර්තාපල් පේළිවලට පස් ගොඩ කරන්න.",
+          "text_ta": "அறுவடைக்குத் தயாரான விளைச்சலை அறுவடை செய்யவும். தக்காளி, மிளகாய் செடிகளுக்கு முட்டுக் கொடுத்து, உருளைக்கிழங்கு வரிசைகளுக்கு மண் அணைக்கவும்."
+        },
+        {
+          "phase": "t_minus_24h",
+          "offset_hours": -24,
+          "text_en": "Do not spray or apply fertilizer before heavy rain. Store seed, fertilizer and chemicals on high ground.",
+          "text_si": "තද වැස්සට පෙර ඉසීම හෝ පොහොර යෙදීම නොකරන්න. බීජ, පොහොර සහ රසායන උස් තැනක තබන්න.",
+          "text_ta": "கனமழைக்கு முன் தெளிக்கவோ உரமிடவோ வேண்டாம். விதை, உரம் மற்றும் இரசாயனங்களை உயரமான இடத்தில் வைக்கவும்."
+        },
+        {
+          "phase": "during",
+          "offset_hours": 0,
+          "text_en": "Stay away from flood water and landslide-prone slopes. Follow Disaster Management Centre instructions (hotline 117).",
+          "text_si": "ගංවතුරෙන් සහ නාය යාමේ අවදානම් බෑවුම්වලින් ඈත් වන්න. ආපදා කළමනාකරණ මධ්‍යස්ථානයේ උපදෙස් පිළිපදින්න (ඇමතුම් අංකය 117).",
+          "text_ta": "வெள்ள நீர் மற்றும் மண்சரிவு அபாயமுள்ள சரிவுகளிலிருந்து விலகி இருக்கவும். அனர்த்த முகாமைத்துவ நிலையத்தின் அறிவுறுத்தல்களைப் பின்பற்றவும் (அழைப்பு எண் 117)."
+        },
+        {
+          "phase": "after",
+          "offset_hours": 24,
+          "text_en": "Remove rotting or wilted plants from the field. Watch for late blight and wilt and use Plant Doctor. Send a 1-tap SOS report in the Farmer App for damage.",
+          "text_si": "කුණු වූ හෝ මැලවුණු පැළ කෙතෙන් ඉවත් කරන්න. අංගමාරය සහ මැලවීම ගැන සොයා බලා Plant Doctor භාවිත කරන්න. හානි සඳහා Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න.",
+          "text_ta": "அழுகிய அல்லது வாடிய செடிகளை வயலிலிருந்து அகற்றவும். இலைக்கருகல் மற்றும் வாடல் நோயைக் கவனித்து Plant Doctor ஐப் பயன்படுத்தவும். சேதத்திற்கு Farmer App மூலம் 1-Tap SOS அனுப்பவும்."
+        }
+      ],
+      "fallback_alert": {
+        "si": {
+          "headline": "ගංවතුර අවදානම: ඔබේ එළවළු වගාව ආරක්ෂා කරගන්න",
+          "action_steps": [
+            "පාත්ති අතර කාණු කපන්න.",
+            "තද වැස්සට පෙර ඉසීම නවත්වන්න.",
+            "සූදානම් අස්වැන්න කලින් නෙළන්න."
+          ],
+          "sms_template": "ගංවතුර අවදානම {risk_pct}%, පැය {eta_hours}කින්. පාත්ති කාණු කපා ඉසීම නවත්වන්න. App Done/SOS බලන්න"
+        },
+        "ta": {
+          "headline": "வெள்ள அபாயம்: உங்கள் காய்கறிப் பயிரைப் பாதுகாக்கவும்",
+          "action_steps": [
+            "பாத்திகளுக்கு இடையில் வடிகால் அமைக்கவும்.",
+            "கனமழைக்கு முன் தெளிப்பதை நிறுத்தவும்.",
+            "தயாரான விளைச்சலை முன்கூட்டியே அறுவடை செய்யவும்."
+          ],
+          "sms_template": "வெள்ள அபாயம் {risk_pct}%, {eta_hours} மணியில். பாத்தி வடிகால் அமைத்து தெளிக்காதீர். App Done/SOS"
+        },
+        "en": {
+          "headline": "Flood risk: protect your vegetable beds",
+          "action_steps": [
+            "Open drains between beds.",
+            "Stop spraying before heavy rain.",
+            "Harvest ready produce early."
+          ],
+          "sms_template": "Nova Alert: Flood risk {risk_pct}% in {eta_hours}h. Open drains between beds, stop spraying, harvest ready produce. Confirm in Farmer App."
+        }
+      },
+      "officer_actions_en": [
+        "Send geo-filtered SMS to affected DS/GN",
+        "Flag landslide-prone GN to DMC",
+        "Route surplus harvest via Zero-Waste Salvage"
+      ]
+    },
+    {
+      "plan_id": "rp_drought_all",
+      "hazard": "drought",
+      "applies_to_hazards": [
+        "drought",
+        "heat"
+      ],
+      "crop_ids": [
+        "paddy",
+        "chilli",
+        "tomato",
+        "carrot",
+        "potato"
+      ],
+      "disease_ids": [
+        "chilli_leaf_curl"
+      ],
+      "trigger": {
+        "min_risk_pct": 60,
+        "max_eta_hours": 72,
+        "auto_sms": false
+      },
+      "title_en": "72h drought action plan",
+      "title_si": "පැය 72 නියඟ ක්‍රියාකාරී සැලැස්ම",
+      "title_ta": "72 மணி நேர வறட்சி செயல் திட்டம்",
+      "timeline": [
+        {
+          "phase": "t_minus_72h",
+          "offset_hours": -72,
+          "text_en": "Check your irrigation turn with the Farmer Organization and repair canal leaks.",
+          "text_si": "ගොවි සංවිධානය සමඟ ඔබේ ජල වාරය තහවුරු කර, ඇළ මාර්ගවල කාන්දු අලුත්වැඩියා කරන්න.",
+          "text_ta": "விவசாய அமைப்புடன் உங்கள் நீர்ப்பாசன முறையை உறுதிப்படுத்தி, வாய்க்கால் கசிவுகளைச் சரிசெய்யவும்."
+        },
+        {
+          "phase": "t_minus_48h",
+          "offset_hours": -48,
+          "text_en": "Water early in the morning or in the evening, and cover the soil with straw or dry leaves.",
+          "text_si": "උදේ පාන්දර හෝ සවස ජලය දී, පිදුරු හෝ වියළි කොළවලින් පස වසන්න.",
+          "text_ta": "அதிகாலை அல்லது மாலையில் நீர் பாய்ச்சி, வைக்கோல் அல்லது காய்ந்த இலைகளால் மண்ணை மூடவும்."
+        },
+        {
+          "phase": "t_minus_24h",
+          "offset_hours": -24,
+          "text_en": "Give water first to plots that are flowering or fruiting.",
+          "text_si": "මල් පිපෙන හෝ ඵල හටගන්නා අවධියේ ඇති බිම් කොටස්වලට මුලින්ම ජලය දෙන්න.",
+          "text_ta": "பூக்கும் அல்லது காய்க்கும் நிலையில் உள்ள நிலங்களுக்கு முதலில் நீர் கொடுக்கவும்."
+        },
+        {
+          "phase": "during",
+          "offset_hours": 0,
+          "text_en": "Do not apply fertilizer to dry soil and avoid spraying in the midday heat.",
+          "text_si": "වියළි පසට පොහොර යොදන්න එපා. දහවල් තද රශ්මියේ ඉසීමෙන් වළකින්න.",
+          "text_ta": "காய்ந்த மண்ணில் உரமிட வேண்டாம். நண்பகல் வெப்பத்தில் தெளிப்பதைத் தவிர்க்கவும்."
+        },
+        {
+          "phase": "after",
+          "offset_hours": 24,
+          "text_en": "Report crop loss with a 1-tap SOS in the Farmer App. Ask your Agriculture Instructor about short-duration varieties for next season.",
+          "text_si": "බෝග හානිය Farmer App හරහා 1-Tap SOS මගින් වාර්තා කරන්න. ඊළඟ කන්නයට කෙටි කාලීන ප්‍රභේද ගැන කෘෂිකර්ම උපදේශකගෙන් විමසන්න.",
+          "text_ta": "பயிர் இழப்பை Farmer App மூலம் 1-Tap SOS ஆகத் தெரிவிக்கவும். அடுத்த பருவத்திற்கான குறுகிய கால இனங்கள் பற்றி விவசாயப் போதனாசிரியரிடம் கேட்கவும்."
+        }
+      ],
+      "fallback_alert": {
+        "si": {
+          "headline": "නියඟ අවදානම: ජලය ඉතිරි කරගන්න",
+          "action_steps": [
+            "උදේ හෝ සවස පමණක් ජලය දෙන්න.",
+            "පිදුරු හෝ වියළි කොළවලින් පස වසන්න.",
+            "මල් පිපෙන බිම්වලට මුලින් ජලය දෙන්න."
+          ],
+          "sms_template": "නියඟ අවදානම {risk_pct}%, පැය {eta_hours}කින්. උදේ/සවස ජලය දී වසුන් යොදන්න. App Done/SOS බලන්න"
+        },
+        "ta": {
+          "headline": "வறட்சி அபாயம்: நீரைச் சேமிக்கவும்",
+          "action_steps": [
+            "காலை அல்லது மாலையில் மட்டும் நீர் பாய்ச்சவும்.",
+            "வைக்கோலால் மண்ணை மூடவும்.",
+            "பூக்கும் நிலங்களுக்கு முதலில் நீர் கொடுக்கவும்."
+          ],
+          "sms_template": "வறட்சி அபாயம் {risk_pct}%, {eta_hours} மணியில். காலை/மாலை நீர் பாய்ச்சி மூடாக்கு இடுக. App Done/SOS"
+        },
+        "en": {
+          "headline": "Drought risk: save water now",
+          "action_steps": [
+            "Water only in the early morning or evening.",
+            "Cover the soil with straw or dry leaves.",
+            "Water flowering plots first."
+          ],
+          "sms_template": "Nova Alert: Drought risk {risk_pct}% in {eta_hours}h. Water morning/evening only, mulch soil, water flowering plots first. Check Farmer App."
+        }
+      },
+      "officer_actions_en": [
+        "Coordinate irrigation turns with Farmer Organizations",
+        "Prioritise relief for flowering-stage plots",
+        "Prepare claim slips for confirmed loss"
+      ]
+    },
+    {
+      "plan_id": "rp_disease_rain",
+      "hazard": "disease",
+      "applies_to_hazards": [
+        "disease",
+        "heavy_rain"
+      ],
+      "crop_ids": [
+        "paddy",
+        "chilli",
+        "tomato",
+        "carrot",
+        "potato"
+      ],
+      "disease_ids": [
+        "paddy_blast",
+        "paddy_bacterial_leaf_blight",
+        "chilli_leaf_curl",
+        "chilli_anthracnose",
+        "tomato_late_blight",
+        "tomato_bacterial_wilt",
+        "carrot_leaf_blight",
+        "potato_late_blight"
+      ],
+      "trigger": {
+        "min_risk_pct": 60,
+        "max_eta_hours": 72,
+        "auto_sms": false
+      },
+      "title_en": "72h disease containment plan",
+      "title_si": "පැය 72 රෝග පාලන සැලැස්ම",
+      "title_ta": "72 மணி நேர நோய்க் கட்டுப்பாட்டுத் திட்டம்",
+      "timeline": [
+        {
+          "phase": "t_minus_72h",
+          "offset_hours": -72,
+          "text_en": "Check every plot and take a Plant Doctor photo of any spotted or curled leaf.",
+          "text_si": "සෑම බිම් කොටසක්ම පරීක්ෂා කර, ලප ඇති හෝ හැකිළුණු කොළවල Plant Doctor ඡායාරූපයක් ගන්න.",
+          "text_ta": "ஒவ்வொரு நிலத்தையும் பரிசோதித்து, புள்ளிகள் அல்லது சுருண்ட இலைகளை Plant Doctor மூலம் புகைப்படம் எடுக்கவும்."
+        },
+        {
+          "phase": "t_minus_48h",
+          "offset_hours": -48,
+          "text_en": "Remove and destroy infected leaves or plants. Do not leave them in the field or use them as compost.",
+          "text_si": "රෝගී කොළ හෝ පැළ ඉවත් කර විනාශ කරන්න. ඒවා කෙතේ තබන්න හෝ කොම්පෝස්ට් ලෙස යොදන්න එපා.",
+          "text_ta": "நோயுற்ற இலைகள் அல்லது செடிகளை அகற்றி அழிக்கவும். அவற்றை வயலில் விடவோ உரமாகப் பயன்படுத்தவோ வேண்டாம்."
+        },
+        {
+          "phase": "t_minus_24h",
+          "offset_hours": -24,
+          "text_en": "Improve drainage and air flow between plants. Clean tools after working in an infected plot.",
+          "text_si": "පැළ අතර ජලය බැස යාම සහ වාතාශ්‍රය වැඩි කරන්න. රෝගී බිමක වැඩ කළ පසු උපකරණ පිරිසිදු කරන්න.",
+          "text_ta": "செடிகளுக்கு இடையே வடிகால் மற்றும் காற்றோட்டத்தை மேம்படுத்தவும். நோயுற்ற நிலத்தில் வேலை செய்த பின் கருவிகளைச் சுத்தம் செய்யவும்."
+        },
+        {
+          "phase": "during",
+          "offset_hours": 0,
+          "text_en": "Spray only in the 48h Safe Spray Window and only a product your Agriculture Instructor recommends.",
+          "text_si": "පැය 48 ආරක්ෂිත ඉසීමේ කාලය තුළ පමණක්, කෘෂිකර්ම උපදේශක නිර්දේශ කරන ද්‍රව්‍යයක් පමණක් ඉසින්න.",
+          "text_ta": "48 மணி நேர பாதுகாப்பான தெளிப்பு நேரத்தில் மட்டும், விவசாயப் போதனாசிரியர் பரிந்துரைக்கும் மருந்தை மட்டும் தெளிக்கவும்."
+        },
+        {
+          "phase": "after",
+          "offset_hours": 24,
+          "text_en": "If the disease spreads, send a 1-tap SOS report with a photo in the Farmer App.",
+          "text_si": "රෝගය පැතිරෙන්නේ නම්, ඡායාරූපයක් සමඟ Farmer App හරහා 1-Tap SOS වාර්තාවක් යවන්න.",
+          "text_ta": "நோய் பரவினால், புகைப்படத்துடன் Farmer App மூலம் 1-Tap SOS அறிக்கையை அனுப்பவும்."
+        }
+      ],
+      "fallback_alert": {
+        "si": {
+          "headline": "රෝග අවදානම: වැස්සට පෙර වගාව පරීක්ෂා කරන්න",
+          "action_steps": [
+            "රෝගී කොළ ඉවත් කර විනාශ කරන්න.",
+            "වැසි ඇති විට ඉසීමෙන් වළකින්න.",
+            "කෘෂිකර්ම උපදේශකගෙන් උපදෙස් ගන්න."
+          ],
+          "sms_template": "රෝග අවදානම {risk_pct}%. රෝගී කොළ ඉවත් කර වැසි විට ඉසින්න එපා. App Plant Doctor/SOS බලන්න"
+        },
+        "ta": {
+          "headline": "நோய் அபாயம்: மழைக்கு முன் பயிரைச் சரிபார்க்கவும்",
+          "action_steps": [
+            "நோயுற்ற இலைகளை அகற்றி அழிக்கவும்.",
+            "மழை நேரத்தில் தெளிப்பதைத் தவிர்க்கவும்.",
+            "விவசாயப் போதனாசிரியரிடம் ஆலோசனை பெறவும்."
+          ],
+          "sms_template": "நோய் அபாயம் {risk_pct}%. நோயுற்ற இலை அகற்றி மழையில் தெளிக்காதீர். App Plant Doctor/SOS பார்க்க"
+        },
+        "en": {
+          "headline": "Disease risk: check your crop before the rain",
+          "action_steps": [
+            "Remove and destroy infected leaves.",
+            "Do not spray when rain is expected.",
+            "Ask your Agriculture Instructor for advice."
+          ],
+          "sms_template": "Nova Alert: Disease risk {risk_pct}%. Remove infected leaves, do not spray before rain, ask your AI Officer. Check Farmer App."
+        }
+      },
+      "officer_actions_en": [
+        "Cluster Plant Doctor reports by GN",
+        "Alert neighbouring GN if spread is confirmed",
+        "Escalate unknown symptoms to DOA plant protection"
+      ]
+    },
+    {
+      "plan_id": "rp_heavy_rain_all",
+      "hazard": "heavy_rain",
+      "applies_to_hazards": [
+        "heavy_rain",
+        "flood"
+      ],
+      "crop_ids": [
+        "paddy",
+        "chilli",
+        "tomato",
+        "carrot",
+        "potato"
+      ],
+      "disease_ids": [
+        "paddy_blast",
+        "chilli_anthracnose",
+        "tomato_late_blight",
+        "potato_late_blight"
+      ],
+      "trigger": {
+        "min_risk_pct": 60,
+        "max_eta_hours": 72,
+        "auto_sms": false
+      },
+      "title_en": "72h heavy rain protection plan",
+      "title_si": "පැය 72 තද වැසි ආරක්ෂක සැලැස්ම",
+      "title_ta": "72 மணி நேர கனமழை பாதுகாப்புத் திட்டம்",
+      "timeline": [
+        {
+          "phase": "t_minus_72h",
+          "offset_hours": -72,
+          "text_en": "Check field drains and raised-bed outlets; clear leaves and silt before rain begins.",
+          "text_si": "වැස්ස ආරම්භ වීමට පෙර කුඹුරු කාණු සහ පාත්ති පිටවාන් පරීක්ෂා කර කොළ හා රොන්මඩ ඉවත් කරන්න.",
+          "text_ta": "மழை தொடங்கும் முன் வயல் வடிகால்கள் மற்றும் பாத்தி நீர் வழிகளைச் சரிபார்த்து இலைகள் மற்றும் வண்டலை அகற்றவும்."
+        },
+        {
+          "phase": "t_minus_48h",
+          "offset_hours": -48,
+          "text_en": "Pause all fertilizer top-dressing and foliar spraying to avoid chemical runoff into waterways.",
+          "text_si": "ජල මාර්ගවලට රසායන සේදී යාම වැළැක්වීමට පොහොර යෙදීම සහ කොළවලට ඉසීම නවත්වන්න.",
+          "text_ta": "நீர்நிலைகளில் இரசாயனங்கள் அடித்துச் செல்லப்படுவதைத் தடுக்க உரமிடுவதையும் இலைத் தெளிப்பையும் நிறுத்தவும்."
+        },
+        {
+          "phase": "t_minus_24h",
+          "offset_hours": -24,
+          "text_en": "Harvest mature produce, stake tall vegetable plants, and secure nurseries against heavy downpours.",
+          "text_si": "පැසුණු අස්වැන්න නෙළා, උස එළවළු පැළවලට ආධාරක සවි කර, තවාන් තද වැස්සෙන් ආරක්ෂා කරන්න.",
+          "text_ta": "முதிர்ந்த விளைச்சலை அறுவடை செய்து, உயரமான காய்கறிச் செடிகளுக்கு முட்டுக் கொடுத்து, நாற்றங்கால்களைப் பாதுகாக்கவும்."
+        },
+        {
+          "phase": "during",
+          "offset_hours": 0,
+          "text_en": "Avoid waterlogged plots and unstable hill slopes; monitor water levels safely.",
+          "text_si": "ජලයෙන් යටවූ කෙත් සහ නාය යාමේ අවදානම් බෑවුම්වලට නොයන්න; ආරක්ෂිතව ජල මට්ටම නිරීක්ෂණය කරන්න.",
+          "text_ta": "நீர் தேங்கிய வயல்கள் மற்றும் நிலச்சரிவு அபாயமுள்ள சரிவுகளுக்குச் செல்ல வேண்டாம்; பாதுகாப்பாக நீர் மட்டத்தைக் கண்காணிக்கவும்."
+        },
+        {
+          "phase": "after",
+          "offset_hours": 24,
+          "text_en": "Drain standing water promptly, inspect leaves with Plant Doctor, and send 1-tap SOS if damaged.",
+          "text_si": "රැඳී ඇති ජලය ඉක්මනින් බැස යාමට සලස්වා Plant Doctor මගින් කොළ පරීක්ෂා කරන්න; හානි නම් 1-Tap SOS යවන්න.",
+          "text_ta": "தேங்கிய நீரை உடனே வெளியேற்றி Plant Doctor மூலம் இலைகளைச் சரிபார்க்கவும்; சேதம் இருந்தால் 1-Tap SOS அனுப்பவும்."
+        }
+      ],
+      "fallback_alert": {
+        "si": {
+          "headline": "තද වැසි අවදානම: පොහොර ඉසීම නවත්වා කාණු පිරිසිදු කරන්න",
+          "action_steps": [
+            "වගා කාණු හා පිටවාන් පිරිසිදු කරන්න.",
+            "පැය 48 තුළ පොහොර හෝ ඉසීම නවත්වන්න.",
+            "පැසුණු අස්වැන්න කලින් නෙළා ගන්න."
+          ],
+          "sms_template": "තද වැසි අවදානම {risk_pct}%, පැය {eta_hours}කින්. කාණු පිරිසිදු කර පොහොර නවත්වන්න. App Done/SOS"
+        },
+        "ta": {
+          "headline": "கனமழை அபாயம்: தெளிப்பதை நிறுத்தி வடிகால்களை சுத்தம் செய்யவும்",
+          "action_steps": [
+            "வயல் வடிகால் வழிகளை சுத்தம் செய்யவும்.",
+            "48 மணி நேரத்தில் உரம் மற்றும் தெளிப்பை நிறுத்தவும்.",
+            "தயாரான விளைச்சலை முன்கூட்டியே அறுவடை செய்யவும்."
+          ],
+          "sms_template": "கனமழை அபாயம் {risk_pct}%, {eta_hours} மணியில். வடிகால் சுத்தம் செய்க, உரம் தெளிக்காதீர். App Done/SOS"
+        },
+        "en": {
+          "headline": "Heavy rain risk: pause spraying and clear drains",
+          "action_steps": [
+            "Clear field drains and outlets.",
+            "Pause fertilizer and foliar sprays for 48h.",
+            "Harvest mature crops early."
+          ],
+          "sms_template": "Nova Alert: Heavy rain risk {risk_pct}% in {eta_hours}h. Clear drains, pause fertilizer & sprays, harvest ready crops. Check Farmer App."
+        }
+      },
+      "officer_actions_en": [
+        "Broadcast rain-safe spray advisory to affected DS",
+        "Monitor high-risk GN drainage bottlenecks",
+        "Coordinate rapid triage for any reported crop loss"
+      ]
+    }
+  ],
+  "hazard_windows": {
+    "flood": [
+      {
+        "window": "0-6h",
+        "si": [
+          "ගංවතුරට හෝ ගලා යන ජලයට ඇතුළු නොවී ආරක්ෂිත උස් ස්ථානයක රැඳී සිටින්න.",
+          "බිත්තර වී, පොහොර, උපකරණ සහ ජල පොම්ප වහාම උස් ස්ථානයකට ගෙන යන්න.",
+          "ආපදා කළමනාකරණ මධ්‍යස්ථානයේ (117) උපදෙස් අනුගමනය කර හානි සඳහා Farmer App SOS යවන්න."
+        ],
+        "ta": [
+          "வெள்ள நீரில் இறங்காமல் பாதுகாப்பான உயரமான இடத்தில் இருக்கவும்.",
+          "விதை நெல், உரம், கருவிகள் மற்றும் நீர் பம்புகளை உடனே உயரமான இடத்திற்கு மாற்றவும்.",
+          "அனர்த்த முகாமைத்துவ நிலைய (117) அறிவுறுத்தலைப் பின்பற்றி சேதம் இருந்தால் Farmer App SOS அனுப்பவும்."
+        ],
+        "en": [
+          "Stay out of flood water and remain on safe high ground.",
+          "Move seed paddy, fertilizer bags, tools, and water pumps to higher ground immediately.",
+          "Follow DMC hotline (117) guidance and send a Farmer App SOS report for confirmed damage."
+        ]
+      },
+      {
+        "window": "6-24h",
+        "si": [
+          "සූදානම් අස්වැන්න වහාම නෙළා උස් ආරක්ෂිත ස්ථානයක වියළා ගබඩා කරන්න.",
+          "පොහොර හා කෘෂි රසායන යෙදීම සම්පූර්ණයෙන් නවත්වන්න.",
+          "එළවළු පැළවලට ආධාරක සවි කර ප්‍රධාන පිටවාන් විවෘතව තබන්න."
+        ],
+        "ta": [
+          "அறுவடைக்குத் தயாரான விளைச்சலை உடனே அறுவடை செய்து பாதுகாப்பான உயரமான இடத்தில் சேமிக்கவும்.",
+          "உரம் மற்றும் வேளாண் இரசாயனங்களை இடுவதை முழுமையாக நிறுத்தவும்.",
+          "காய்கறிச் செடிகளுக்கு முட்டுக் கொடுத்து பிரதான நீர் வெளியேறும் வழிகளைத் திறந்து வைக்கவும்."
+        ],
+        "en": [
+          "Harvest ready crops early and store grain/produce on dry high ground.",
+          "Stop all fertilizer and agrochemical applications completely.",
+          "Stake vegetable plants and keep main field outlets open."
+        ]
+      },
+      {
+        "window": "24-72h",
+        "si": [
+          "කුඹුරු හා පාත්ති අතර ජල බැස යාමේ කාණු පිරිසිදු කර නියරවල දුර්වල තැන් ශක්තිමත් කරන්න.",
+          "බෑවුම් වගා බිම්වල අමතර ජල බැස යාමේ කාණු කපා පස් ගොඩ කරන්න.",
+          "කෘෂිකර්ම උපදේශක සහ ගොවි සංවිධානය සමඟ ප්‍රාදේශීය අනතුරු ඇඟවීම් පරීක්ෂා කරන්න."
+        ],
+        "ta": [
+          "வயல் மற்றும் பாத்தி வடிகால்களை சுத்தம் செய்து வரப்புகளின் பலவீனமான இடங்களை பலப்படுத்தவும்.",
+          "சரிவு நிலப் பயிர்களில் கூடுதல் வடிகால் வெட்டி மண் அணைக்கவும்.",
+          "விவசாயப் போதனாசிரியர் மற்றும் விவசாய அமைப்புடன் உள்ளூர் எச்சரிக்கைகளைச் சரிபார்க்கவும்."
+        ],
+        "en": [
+          "Clear field and bed drainage canals and reinforce weak bund sections.",
+          "Cut relief drains on sloped plots and earth up potato/vegetable ridges.",
+          "Coordinate with your Agriculture Instructor and Farmer Organization on local flood alerts."
+        ]
+      }
+    ],
+    "drought": [
+      {
+        "window": "0-6h",
+        "si": [
+          "මල් පිපෙන හා ඵල හටගන්නා බිම් කොටස්වලට උදේ පාන්දර හෝ සවස පමණක් ජලය සපයන්න.",
+          "වියළි පසට පොහොර යෙදීම හෝ දහවල් තද අව්වේ ඉසීම සිදු නොකරන්න.",
+          "පවතින ජලය පිදුරු හෝ වියළි කොළ වසුන් යොදා වාෂ්පීකරණයෙන් ආරක්ෂා කරන්න."
+        ],
+        "ta": [
+          "பூக்கும் மற்றும் காய்க்கும் நிலங்களுக்கு அதிகாலை அல்லது மாலையில் மட்டும் நீர் பாய்ச்சவும்.",
+          "காய்ந்த மண்ணில் உரமிடுவதையோ நண்பகல் வெப்பத்தில் தெளிப்பதையோ தவிர்க்கவும்.",
+          "வைக்கோல் அல்லது காய்ந்த இலை மூடாக்கு இட்டு மண் ஈரப்பதத்தைக் காக்கவும்."
+        ],
+        "en": [
+          "Prioritize flowering and fruiting plots with early morning or evening irrigation only.",
+          "Do not apply fertilizer onto dry soil or spray during midday heat.",
+          "Conserve remaining moisture with straw or dry leaf mulch."
+        ]
+      },
+      {
+        "window": "6-24h",
+        "si": [
+          "ජල කාන්දු වළක්වා පසේ තෙතමනය රැක ගැනීමට පිදුරු වසුන් යොදන්න.",
+          "ජලය සඳහා තරඟ කරන වල් පැළෑටි ඉවත් කරන්න.",
+          "වියළි කාලගුණයේ බහුල කූඩිත්තන්/මයිටාවන් (කොළ කොඩවීම) සඳහා පත්‍ර පරීක්ෂා කරන්න."
+        ],
+        "ta": [
+          "நீர் ஆவியாதலைத் தடுக்க பாத்திகளில் வைக்கோல் அல்லது இலை மூடாக்கு போடவும்.",
+          "மண் ஈரப்பதத்திற்காகப் போட்டியிடும் களைகளை அகற்றவும்.",
+          "வறட்சியில் அதிகரிக்கும் பூச்சிகள் (இலைச் சுருட்டு) குறித்து இலைகளைப் பரிசோதிக்கவும்."
+        ],
+        "en": [
+          "Apply organic mulch across beds to reduce evaporation losses.",
+          "Weed plots carefully so weeds do not compete for scarce soil moisture.",
+          "Inspect crops for dry-weather sap-sucking pests such as thrips and whiteflies."
+        ]
+      },
+      {
+        "window": "24-72h",
+        "si": [
+          "ගොවි සංවිධානය සමඟ ඇළ මාර්ග හා වැව් ජල වාර කාලසටහන තහවුරු කර කාන්දු අලුත්වැඩියා කරන්න.",
+          "වගා ළිං හා ජල පොම්ප සූදානම් කර ජල භාවිතය සැලසුම් කරන්න.",
+          "ඊළඟ කන්නය සඳහා කෙටි කාලීන හා නියඟයට ඔරොත්තු දෙන ප්‍රභේද ගැන කෘෂිකර්ම උපදේශකගෙන් විමසන්න."
+        ],
+        "ta": [
+          "விவசாய அமைப்புடன் பாசன முறை அட்டவணையை உறுதிப்படுத்தி வாய்க்கால் கசிவுகளைச் சரிசெய்யவும்.",
+          "கிணறு மற்றும் நீர் பம்புகளைத் தயார்படுத்தி நீர் பயன்பாட்டைத் திட்டமிடவும்.",
+          "அடுத்த பருவத்திற்கு வறட்சியைத் தாங்கும் குறுகிய கால பயிர் இனங்கள் பற்றி ஆலோசிக்கவும்."
+        ],
+        "en": [
+          "Confirm rotational irrigation turns with your Farmer Organization and repair canal leaks.",
+          "Service agricultural wells/pumps and schedule low-loss irrigation cycles.",
+          "Consult your Agriculture Instructor on drought-tolerant and short-duration varieties."
+        ]
+      }
+    ],
+    "heavy_rain": [
+      {
+        "window": "0-6h",
+        "si": [
+          "ඉදිරි පැය කිහිපයේ තද වැසි නිසා සියලු පොහොර හා කෘෂි රසායන ඉසීම් වහාම නවත්වන්න.",
+          "වතුර රැඳෙන පහත් බිම් හා නාය යාමේ අවදානම් බෑවුම්වලින් ඉවත් වන්න.",
+          "තවාන් සහ නෙළූ අස්වැන්න ආවරණය කර ආරක්ෂිතව තබන්න."
+        ],
+        "ta": [
+          "அடுத்த சில மணி நேரத்தில் கனமழை பெய்யவுள்ளதால் அனைத்து உரமிடல் மற்றும் தெளிப்புப் பணிகளை நிறுத்தவும்.",
+          "நீர் தேங்கும் தாழ்வான இடங்கள் மற்றும் சரிவுகளிலிருந்து விலகி இருக்கவும்.",
+          "நாற்றங்கால்கள் மற்றும் அறுவடை செய்த பொருட்களைப் பாதுகாப்பாக மூடி வைக்கவும்."
+        ],
+        "en": [
+          "Halt all fertilizer spreading and foliar spraying immediately ahead of imminent downpours.",
+          "Stay clear of waterlogged low tracts and unstable hillside slopes.",
+          "Cover nurseries and protect harvested produce under waterproof shelter."
+        ]
+      },
+      {
+        "window": "6-24h",
+        "si": [
+          "පැසුණු අස්වැන්න කලින් නෙළා, තක්කාලි/මිරිස් පැළවලට ආධාරක සවි කරන්න.",
+          "වැස්සෙන් රෝග පැතිරීම වැළැක්වීමට රෝගී පහළ කොළ සහ කුණු වූ කරල් ඉවත් කරන්න.",
+          "ප්‍රධාන ජල බැස යාමේ කාණු අවහිර වී ඇත්දැයි පරීක්ෂා කර පිරිසිදු කරන්න."
+        ],
+        "ta": [
+          "முதிர்ந்த விளைச்சலை முன்கூட்டியே அறுவடை செய்து, தக்காளி/மிளகாய் செடிகளுக்கு முட்டுக் கொடுக்கவும்.",
+          "மழையால் நோய் பரவுவதைத் தடுக்க நோயுற்ற கீழ் இலைகள் மற்றும் அழுகிய காய்களை அகற்றவும்.",
+          "பிரதான வடிகால் வாய்க்கால்களில் அடைப்பு இருந்தால் சுத்தம் செய்யவும்."
+        ],
+        "en": [
+          "Harvest mature produce early and stake tomato/chilli plants securely.",
+          "Prune infected lower leaves and pick rotting pods to limit rain-splash disease spread.",
+          "Inspect and clear any blockages in main drainage channels."
+        ]
+      },
+      {
+        "window": "24-72h",
+        "si": [
+          "වැසි පැමිණීමට පෙර පාත්ති අතර කාණු ගැඹුරු කර අර්තාපල් හා කැරට් පාත්තිවලට පස් ගොඩ කරන්න.",
+          "පැය 48 ආරක්ෂිත ඉසීමේ කාලය පරීක්ෂා කර වැසි ඇති දිනවල පොහොර යෙදීම කල් දමන්න.",
+          "වැස්සට පසු කොළ රෝග ලක්ෂණ Plant Doctor මගින් පරීක්ෂා කිරීමට සූදානම් වන්න."
+        ],
+        "ta": [
+          "மழைக்கு முன் பாத்தி வடிகால்களை ஆழப்படுத்தி உருளைக்கிழங்கு, கரட் பாத்திகளுக்கு மண் அணைக்கவும்.",
+          "48 மணி நேர பாதுகாப்பான தெளிப்பு நேரத்தைச் சரிபார்த்து மழை நாட்களில் உரமிடுவதை ஒத்திவைக்கவும்.",
+          "மழைக்குப் பின் இலை நோய் அறிகுறிகளை Plant Doctor மூலம் சரிபார்க்கத் தயாராக இருக்கவும்."
+        ],
+        "en": [
+          "Deepen inter-bed drains and earth up potato and carrot ridges before rains arrive.",
+          "Check the 48h Safe Spray Window and defer top-dressing until dry weather returns.",
+          "Monitor foliage after rain using Plant Doctor to catch blight early."
+        ]
+      }
+    ]
+  }
+}

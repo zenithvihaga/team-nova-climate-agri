@@ -1,0 +1,151 @@
+{
+  "meta": {
+    "version": "1.1",
+    "updated": "2026-12-06",
+    "currency": "LKR",
+    "area_unit": "acre",
+    "note": "5 verified core crops. These crop_id values join to core_crops in data/ds_divisions.json. Other crops in main_crops are served by the Universal Crop Explorer.",
+    "cost_note": "cost_per_acre_rs values are team assumptions (one season, LKR per acre). They have not yet been checked line by line against the published DOA SEPC Cost of Cultivation tables."
+  },
+  "crops": [
+    {
+      "crop_id": "paddy",
+      "name_si": "වී",
+      "name_ta": "நெல்",
+      "name_en": "Paddy (Rice)",
+      "seasons": [
+        "yala",
+        "maha"
+      ],
+      "soil_types": [
+        "low_humic_gley",
+        "alluvial",
+        "reddish_brown_earth",
+        "red_yellow_podzolic"
+      ],
+      "water_need": "high",
+      "days_to_harvest": 105,
+      "cost_per_acre_rs": {
+        "seed": 12000,
+        "fertilizer": 28000,
+        "labour": 48000,
+        "other": 22000,
+        "total": 110000
+      },
+      "flood_sensitivity": "medium",
+      "verified": true,
+      "source": "Department of Agriculture (DOA) Sri Lanka — Rice Research and Development Institute (RRDI) & SEPC Cost of Cultivation (reference used for the estimate; figures not yet verified)",
+      "cost_basis": "assumption"
+    },
+    {
+      "crop_id": "chilli",
+      "name_si": "මිරිස්",
+      "name_ta": "மிளகாய்",
+      "name_en": "Chilli",
+      "seasons": [
+        "yala",
+        "maha"
+      ],
+      "soil_types": [
+        "reddish_brown_earth",
+        "sandy_loam",
+        "non_calcic_brown"
+      ],
+      "water_need": "medium",
+      "days_to_harvest": 85,
+      "cost_per_acre_rs": {
+        "seed": 18000,
+        "fertilizer": 52000,
+        "labour": 115000,
+        "other": 40000,
+        "total": 225000
+      },
+      "flood_sensitivity": "high",
+      "verified": true,
+      "source": "Department of Agriculture (DOA) Sri Lanka — Field Crops Research and Development Institute (FCRDI) & SEPC Cost of Cultivation (reference used for the estimate; figures not yet verified)",
+      "cost_basis": "assumption"
+    },
+    {
+      "crop_id": "tomato",
+      "name_si": "තක්කාලි",
+      "name_ta": "தக்காளி",
+      "name_en": "Tomato",
+      "seasons": [
+        "yala",
+        "maha"
+      ],
+      "soil_types": [
+        "reddish_brown_earth",
+        "red_yellow_podzolic",
+        "well_drained_loam"
+      ],
+      "water_need": "medium",
+      "days_to_harvest": 80,
+      "cost_per_acre_rs": {
+        "seed": 22000,
+        "fertilizer": 55000,
+        "labour": 105000,
+        "other": 48000,
+        "total": 230000
+      },
+      "flood_sensitivity": "high",
+      "verified": true,
+      "source": "Department of Agriculture (DOA) Sri Lanka — Horticultural Crops Research and Development Institute (HORDI) & SEPC Cost of Cultivation (reference used for the estimate; figures not yet verified)",
+      "cost_basis": "assumption"
+    },
+    {
+      "crop_id": "carrot",
+      "name_si": "කැරට්",
+      "name_ta": "கரட்",
+      "name_en": "Carrot",
+      "seasons": [
+        "yala",
+        "maha"
+      ],
+      "soil_types": [
+        "red_yellow_podzolic",
+        "deep_sandy_loam"
+      ],
+      "water_need": "medium",
+      "days_to_harvest": 95,
+      "cost_per_acre_rs": {
+        "seed": 32000,
+        "fertilizer": 58000,
+        "labour": 110000,
+        "other": 35000,
+        "total": 235000
+      },
+      "flood_sensitivity": "high",
+      "verified": true,
+      "source": "Department of Agriculture (DOA) Sri Lanka — HORDI Up-Country Vegetable Guide & SEPC Cost of Cultivation (reference used for the estimate; figures not yet verified)",
+      "cost_basis": "assumption"
+    },
+    {
+      "crop_id": "potato",
+      "name_si": "අර්තාපල්",
+      "name_ta": "உருளைக்கிழங்கு",
+      "name_en": "Potato",
+      "seasons": [
+        "yala",
+        "maha"
+      ],
+      "soil_types": [
+        "red_yellow_podzolic",
+        "well_drained_loam"
+      ],
+      "water_need": "medium",
+      "days_to_harvest": 105,
+      "cost_per_acre_rs": {
+        "seed": 145000,
+        "fertilizer": 72000,
+        "labour": 118000,
+        "other": 45000,
+        "total": 380000
+      },
+      "flood_sensitivity": "high",
+      "verified": true,
+      "source": "Department of Agriculture (DOA) Sri Lanka — Agriculture Research Station Seetha Eliya & SEPC Cost of Cultivation (reference used for the estimate; figures not yet verified)",
+      "cost_basis": "assumption"
+    }
+  ]
+}
