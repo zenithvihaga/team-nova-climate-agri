@@ -1,141 +1,119 @@
-<h1 align="center">AgriNova — Climate-Smart Agri &amp; Disaster AI (Team Nova)</h1>
+# AgriNova — Climate-Smart Agriculture & Disaster Resilience AI (Team Nova)
 
-<p align="center">
-  <strong>AI Kasthiram Buildathon 2026 · DevFest Sri Lanka · Track 2 — Sustainability</strong><br/>
-  Dual-Portal PWA + DS/GN Geo-Targeted Normal SMS Engine for Sri Lankan Farmers &amp; Government Officers
-</p>
+**AI Kasthiram Buildathon 2026 · DevFest Sri Lanka · Track: Sustainability**  
+*Trilingual (EN / SI / TA + Singlish & Tanglish) Dual-Portal Web Application + Zone-Locked Live SMS Engine for Sri Lankan Farmers & Agricultural Officers*
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Google%20AI-Gemini%20%2B%20ADK-14532d?style=for-the-badge&amp;logo=google" alt="Google Gemini + ADK" />
-  <img src="https://img.shields.io/badge/Backend-FastAPI%20%2B%20Twilio%20SMS-b45309?style=for-the-badge&amp;logo=fastapi" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/Frontend-React%20PWA%20%2B%20Leaflet-1d4ed8?style=for-the-badge&amp;logo=react" alt="React PWA" />
-  <img src="https://img.shields.io/badge/Languages-සිංහල%20|%20தமிழ்%20|%20EN-065f46?style=for-the-badge" alt="Trilingual" />
-</p>
-
-> **Prototype Scope:** Built as a **12 Divisional Secretariat (DS) Division pilot** across **Kalutara**, **Anuradhapura**, and **Nuwara Eliya** (`3 districts × 4 DS`). All demo datasets are transparently tagged `"demo_data": true` and per-acre impact savings are clearly labeled as deterministic `model_estimate` values.
+- **Future Vision Video (60s — Beyond the Farm):** [Watch on Google Drive](https://drive.google.com/file/d/1h6Z2CTMtIfDF4o4lU-cRDUo45GSKObvj/view?usp=sharing)
+- **Pitch & Docs:** `docs/AgriNova_Pitch_Deck.pdf` · `docs/api_contract.md` · `docs/qa/test3_dec08.md`
 
 ---
 
 ## 1. Project Overview
+AgriNova connects Sri Lankan smallholder farmers (on smartphones or basic feature phones) and Divisional Secretariat (DS) Agricultural Officers in one closed-loop climate-resilience platform. **Google Gemini (`gemini-3.5-flash`) + Google ADK** operate inside deterministic Python truth guardrails (72-hour climate risk index, 48-hour Rain-Guard spray safety, zone-locked Officer RBAC, 5-gate Notify.lk live SMS controls, and deterministic water/fertilizer/kWh/CO2e/LKR savings).
 
-**AgriNova** connects smallholder farmers (using smartphones or basic button phones) and government agriculture/disaster officers on one coordinated network. Instead of exposing raw meteorological `mm` bulletins or leaving AI to guess safety-critical thresholds, AgriNova wraps **Google Gemini + ADK** inside deterministic Python guardrails (48h Rain Guard, DS jurisdiction zone-locks, SMS segment/unit enforcement, and sourced per-acre impact accounting).
-
-### Pitch & Documentation
-- **Pitch Deck (PDF):** [`docs/AgriNova_Pitch_Deck.pdf`](docs/AgriNova_Pitch_Deck.pdf) (10 slides)
-- **Pitch Deck (Markdown):** [`docs/pitch_deck.md`](docs/pitch_deck.md)
-- **Locked API Contract:** [`docs/api_contract.md`](docs/api_contract.md)
-- **QA Gate Logs:** [`docs/qa/test1_dec06.md`](docs/qa/test1_dec06.md) · [`docs/qa/test2_dec07.md`](docs/qa/test2_dec07.md)
+> **Prototype Scope:** Covers 12 DS divisions across Kalutara (Wet), Anuradhapura (Dry), and Nuwara Eliya (Up-Country) and 5 pilot crops (`paddy`, `chilli`, `tomato`, `carrot`, `potato`). Climate risk banners are clearly labeled as prototype rule-based indices—not official DMC or Meteorology Department warnings.
 
 ---
 
-## 2. Problem & Solution
+## 2. Key Features
 
-| Problem in Sri Lankan Smallholder Farming | AgriNova Solution |
-| :--- | :--- |
-| Technical rainfall forecasts (`45 mm`) don't tell farmers when to spray or drain fields. | Plain-language **Risk % + ETA** alerts in **Sinhala, Tamil & English** + **48h Safe Spray Window**. |
-| Spraying agrochemicals before unannounced rain causes costly runoff and water pollution. | **Rain-Safe Plant Doctor** blocks spray recommendations when 48h rain probability `>= 60%` or rainfall `>= 15 mm`, with zero specific chemical dosages. |
-| Rural button-phone farmers are excluded from smartphone/internet-only apps. | **DS/GN Geo-Targeted Normal SMS** (`<= 96` UTF-16 SI/TA, `<= 159` GSM-7 EN) with two-way `Reply 1 = Done` & `Reply 2 = Damage SOS`. |
-| Officers lack DS-scoped SOS triage and cross-district crop balance visibility. | **Zone-Locked Officer Portal** (`AGRI-KAL-BUL-2026`), cooldown-protected broadcasts, AI-ranked triage, and Zero-Waste Crop Balance routing. |
+### Farmer Portal (Trilingual EN / SI / TA)
+- **Live 72h Weather & Climate Risk:** Open-Meteo hourly forecast with cached 12-DS fallback, Green/Yellow/Red risk index, and safe field spray windows.
+- **My Farm & Beginner Soil Vision:** Plot management plus multimodal Gemini soil-photo assessment, ranked suitable crops, and a 4-part per-acre LKR cost breakdown (Seed, Fertilizer, Labour, Machinery).
+- **Smart Daily Farming Tasks & Impact Tracker:** One-tap protective actions (e.g., skip irrigation, defer fertilizer before rain) that deterministically calculate water (L), fertilizer (kg), pump kWh, CO2e, and LKR savings.
+- **AI Plant Doctor (Rain-Safe Vision):** Multimodal Gemini leaf diagnosis paired with deterministic 48h Rain-Guard safety warnings and non-chemical DOA prevention steps.
+- **Universal AI Crop Explorer:** Verified pilot crop specs plus Google Search-grounded guides via ADK with Singlish/Tanglish/typo crop name resolution.
+- **Disaster Protection & One-Tap SOS:** Verified Sri Lankan emergency hotlines (`117` DMC, `1920` DOA, `119`/`1990`) and one-tap plot damage/SOS reporting.
+- **Live Gemini AI Assistant (`POST /api/ai/chat`):** Floating trilingual assistant supporting English, Sinhala, Tamil, Singlish, and Tanglish with IP rate limiting and safe fallback.
 
----
-
-## 3. Key Features
-
-### Farmer Portal (Trilingual Mobile-First PWA + Feature-Phone SMS)
-- **Live + 10-Year Weather & 48h Safe Spray Window:** Fetches Open-Meteo 72h forecast + 10-year historical anomaly (`GET /api/weather/{ds_id}`) and surfaces safe 3h+ daylight spray blocks (`wind < 15 km/h`, `rain = 0 mm`).
-- **Rain-Safe Vision Plant Doctor (`POST /api/plant-doctor`):** Leaf photo check across 8 common Sri Lankan diseases (`data/diseases.json`) paired with deterministic 48h Rain Guard and non-dosage DOA IPM steps.
-- **Beginner Soil Mode (`POST /api/crop-plan`):** Soil photo + budget check against 5 DOA-referenced core crops (`paddy`, `chilli`, `tomato`, `carrot`, `potato` in `data/crops.json`).
-- **72h Pre-Disaster Rescue Plans (`data/rescue_plans.json`):** Action checklists for `flood`, `drought`, and `heavy_rain` across `0-6h`, `6-24h`, and `24-72h` windows in `si`, `ta`, and `en`.
-- **Deterministic Impact Counter (`POST /api/todo-complete`):** Tracks action-triggered savings (`4,000 L` water, `15 kg` fertilizer, `Rs. 4,500`, `2.5 kWh` energy, `46.2 kg CO2e` per acre protected).
-
-### Government Officer Portal (DS Zone-Locked)
-- **Officer Zone-Lock (`POST /api/auth/officer-claim`):** Special DS codes (`AGRI-{DISTRICT}-{DS}-2026`) or single-use invites (`NOVA-INV-...`) bind one officer per DS division (`403 DS_ALREADY_CLAIMED` on duplicates).
-- **DS-Scoped Broadcasts & Cooldown (`POST /api/alerts/send`):** Derives `ds_id` strictly from verified JWT—never from request bodies—and enforces a 30-minute per-DS cooldown (`429 SMS_COOLDOWN`).
-- **Damage Reports & Officer Dashboard (`POST /api/damage-report`, `GET /api/officer/dashboard`):** Aggregates DS-isolated damage reports, completed farmer actions, impact totals, and SMS logs.
-- **Kalutara Monsoon Flood Demo (`data/flood_scenario.json`):** Demonstrates `KAL-BUL` **92% risk / ETA 6h** override, **8/8** Kalutara farmer delivery with **0/16** leak to Anuradhapura/Nuwara Eliya, and **3.5 acres → `161.7 kg CO2e` saved** (`@ 46.2 kg/acre`).
+### Agricultural Officer Portal (Zone-Locked DS RBAC)
+- **Geospatial DS Risk Map & Analytics:** Leaflet map scoped strictly to the officer's authorized DS division, Crop Intelligence, and privacy-masked Farmer Directory.
+- **Geo-Targeted Live SMS (`Notify.lk`):** 5-gate server-protected live trilingual SMS dispatch verified end-to-end on real Sri Lankan mobile phones (`SLTMobitel`), reaching feature-phone farmers without internet.
+- **Relief Triage, Zero-Waste Supply & PDF Reports:** Prioritized SOS damage triage queue, regional crop surplus/deficit transfer guidance, and print-ready PDF report generation.
 
 ---
 
-## 4. Tech Stack & Architecture
+## 3. System Architecture
 
-- **AI & Agents (`ai/`):** Python, Google Gemini (`google-genai`), Google ADK (`google-adk`), Pydantic v2 (`RiskAlertOut`, `PlantDiagnosis`, `SoilCropPlan`, `CropExplorerOut`, `TriageResult`), `AI_MODE=auto|live|cache`.
-- **Backend & Data (`backend/`, `data/`):** Python 3.11+, FastAPI, SQLite (`backend/db.py` + migrations), PyJWT (`HS256`), `bcrypt`, Open-Meteo API + 12 offline DS JSON fallbacks, Twilio SMS + dry-run engine.
-- **Frontend (`frontend/`):** React 18 + Vite + Tailwind + Leaflet PWA *(scaffolded; UI integration scheduled for Day 3)*.
+```mermaid
+flowchart TD
+    UI["React + Vite Frontend<br/>(EN / SI / TA)"] --> FP["Farmer Portal"]
+    UI --> OP["Officer Portal<br/>(Zone-Locked RBAC)"]
 
-```text
-Farmer PWA (SI/TA/EN) ──┐                      ┌──► Open-Meteo Forecast & 10y Archive
-Officer Map (Zone-Lock) ┼─► FastAPI (backend/) ┼──► Offline Fallback JSON (12 DS files)
-Feature Phone (SMS 1/2) ┘   (JWT, SQLite,      └──► nova_ai (ai/ — Gemini + ADK)
-                             Rain Guard,            └─► AI_MODE=auto|live|cache
-                             Impact Counter)
+    FP --> API["FastAPI Backend<br/>(JWT + Rate Limits)"]
+    OP --> API
+
+    API --> DB["SQLite (nova.db)<br/>Plots, Tasks & SOS"]
+    API --> M4["M4 Deterministic Engine<br/>Risk Index & Rain-Guard"]
+    API --> SMS["5-Gate SMS Controller<br/>(EN / SI / TA)"]
+    API --> CHAT["/api/ai/chat<br/>Trilingual Assistant"]
+    API --> AI["ai_adapter.py<br/>run_feature()"]
+
+    M4 --> OM["Open-Meteo 72h<br/>Weather API"]
+    M4 --> DATA["crops.json +<br/>ds_divisions.json"]
+    SMS --> NTF["Notify.lk Gateway<br/>(Live Feature-Phone SMS)"]
+
+    AI --> R1["explain_risk"]
+    AI --> R2["diagnose (Plant Vision)"]
+    AI --> R3["plan_from_soil (Soil Vision)"]
+    AI --> R4["triage"]
+    AI --> R5["explore_crop"]
+
+    R1 --> FB["run_with_fallback()<br/>Timeout + 117/1920 Safe"]
+    R2 --> FB
+    R3 --> FB
+    R4 --> FB
+    CHAT --> FB
+    R5 -->|"verified crop"| DATA
+    R5 -->|"unverified crop"| CS["crop_search_agent (ADK)"]
+
+    FB --> GEM["Gemini API<br/>(gemini-3.5-flash · AI Studio)"]
+
+    ROOT["nova_root (ADK Root Agent)"] --> T1["get_crop_info"]
+    ROOT --> T2["list_diseases"]
+    ROOT --> T3["get_ds_info"]
+    ROOT --> T4["AgentTool(crop_search_agent)"]
+    T4 --> CS
+    CS --> GS["google_search Grounding"]
 ```
 
 ---
 
-## 5. Dataset & Validation Summary
-
-All datasets live in `data/` using strict `snake_case` keys and `KAL-BUL` `ds_id` format:
-
-| Dataset / Script | Contents & Coverage |
-| :--- | :--- |
-| [`data/ds_divisions.json`](data/ds_divisions.json) | **12 DS Divisions** (`KAL-BUL/AGA/PAL/BER`, `ANU-NUW/KEK/THA/MED`, `NUE-NUE/WAL/HAN/KOT`), trilingual names, lat/lon, DOA soil zones, GN samples, core crops |
-| [`data/crops.json`](data/crops.json) & [`data/diseases.json`](data/diseases.json) | **5 core crops** (`paddy`, `chilli`, `tomato`, `carrot`, `potato`) + **8 diseases** (DOA-style, zero chemical dosages, `rain_sensitive`) |
-| [`data/sample_farmers.json`](data/sample_farmers.json) | **24 synthetic demo farmers** (`+94700000001`–`+94700000024`), 2 per DS across all 12 DS (`"demo_data": true`) |
-| [`data/fallback/`](data/fallback) & [`data/mock/`](data/mock) | **12 offline weather JSONs** + API envelope mocks (`weather_KAL-BUL.json`, `dashboard.json`) |
-| [`data/test_images/`](data/test_images) | **11 labeled test images** (`leaf_01..08.jpg`, `soil_01..03.jpg`) + [`LABELS.md`](data/test_images/LABELS.md) |
-| [`data/impact_factors.json`](data/impact_factors.json) | Per-acre factors (`4000 L`, `15 kg`, `Rs. 4500`, `2.5 kWh`, `46.2 kg CO2e`) with explicit `assumption` & `source` |
-| [`data/rescue_plans.json`](data/rescue_plans.json) | **3 hazards (`flood`, `drought`, `heavy_rain`) × 3 windows (`0-6h`, `6-24h`, `24-72h`) × 3 languages** + `rp_disease_rain` |
-| [`data/supply_demand.json`](data/supply_demand.json) | **22 DS entries + 15 district summaries (`5 crops × 3 districts`)** + salvage transfer matches (`"demo_data": true`) |
-| [`data/flood_scenario.json`](data/flood_scenario.json) | Kalutara 4-DS flood override (`KAL-BUL` 92% / ETA 6h), geo-filter proof (8 KAL vs 16 ANU/NUE), 3.5-acre impact summary |
-| [`data/demo_inputs.json`](data/demo_inputs.json) | **63 deterministic AI inputs** (`8` leaf, `3` soil, `36` risk alerts, `10` crop explorer, `6` triage) |
-
-### Verified Automated Checks
-- `python data/scripts/validate_data.py` → **24 JSON files checked · `RESULT: PASS` (0 errors, 8 existing warnings)**
-- `pytest ai/tests -q` (with `PYTHONPATH=ai`) → **96 passed**
-- `pytest backend/tests -q` → **174 passed, 1 skipped** (`test_real_nova_ai_cache_mode` skipped when `nova_ai` is not co-installed)
+## 4. Verified Automated Tests
+- **Backend (`pytest backend -q`):** `653 passed, 7 skipped` (including `/api/ai/chat`, RBAC zone-lock, Rain-Guard, Notify.lk SMS gates)
+- **AI / ADK (`cd ai && pytest tests -q`):** `215 passed` (schemas, safety guardrails, Singlish/Tanglish crop search, fallback)
+- **Frontend (`cd frontend && npm test`):** `34 passed` Vitest tests + clean production `npm run build`
+- **Data Truth Validator (`python data/scripts/validate_data.py`):** `RESULT: PASS` (0 errors)
 
 ---
 
-## 6. Quick Setup & Run Instructions
+## 5. Quick Setup & Run Instructions
 
-Run from the repository root (`team-nova-climate-agri/`):
-
+### Backend (FastAPI — Port 8000)
 ```powershell
-# 1. Create virtual environment & install backend dependencies
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r backend\requirements.txt
 
-# 2. Validate all datasets (stdlib only — no extra deps needed)
-python data\scripts\validate_data.py
-
-# 3. Run automated test suites
-$env:PYTHONPATH = "ai"
-pytest ai\tests -q
-pytest backend\tests -q
-
-# 4. Initialize isolated demo DB & start FastAPI server (PowerShell)
 $env:NOVA_SKIP_DOTENV = "1"
-$env:JWT_SECRET = "local-dev-secret-at-least-32-bytes-long-12345"
+$env:JWT_SECRET = "local-dev-secret-at-least-32-bytes-long-12345678"
 $env:DEMO_MODE = "1"
 $env:SMS_DRY_RUN = "1"
-$env:AI_MODE = "cache"
+$env:AI_MODE = "auto"
+$env:GEMINI_MODEL = "gemini-3.5-flash"
+$env:GEMINI_API_KEY = "YOUR_GOOGLE_AI_STUDIO_KEY"
 $env:NOVA_DATA_DIR = "data"
 $env:NOVA_AI_PATH = "ai"
+
 python -m backend.manage init-db
 python -m backend.manage seed-demo
 uvicorn backend.main:app --reload --port 8000
 ```
 
-> Open Swagger UI at `http://127.0.0.1:8000/docs` or `GET http://127.0.0.1:8000/health`. See [`backend/MANUAL_TESTING.md`](backend/MANUAL_TESTING.md) for full curl/PowerShell walkthroughs.
-
----
-
-## 7. Team Nova Roles
-
-| Member | Ownership | Scope |
-| :--- | :--- | :--- |
-| **Member 1 (Team Lead)** | `ai/` | Google Gemini + ADK agents, Pydantic v2 schemas, prompts, smoke runner & AI cache |
-| **Member 2** | `backend/` | FastAPI endpoints, SQLite migrations, PyJWT/bcrypt auth, Open-Meteo, Rain Guard, Impact Counter & Twilio SMS |
-| **Member 3** | `frontend/` | Mobile-first React 18 PWA, Leaflet DS Risk Map, trilingual UI & voice playback *(in progress)* |
-| **Member 4** | `data/`, `docs/`, `README.md` | 12-DS truth datasets, data validator, API contract sync, QA test gates & Pitch Deck |
+### Frontend (React + Vite — Port 5173)
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173` (Demo Farmer: `0700000001` / `NovaDemo#2026` · Demo Officer Claim Codes: `AGRI-KAL-BUL-2026`, `AGRI-ANU-KEK-2026`).
